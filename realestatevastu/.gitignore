@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+references/*.pdf
+research/page_register_v1.1.jsonl
