@@ -22,7 +22,4 @@ assert len(rows) == 827
 payload = {'pages': rows, 'cells': [cell(r,c) for r in range(1,10) for c in range(1,10)]}
 data = 'window.VASTU_DATA = ' + json.dumps(payload, ensure_ascii=False).replace('</','<\\/') + ';\n'
 (root / 'site' / 'data.js').write_text(data, encoding='utf-8')
-html = (root / 'site' / 'index.html').read_text(encoding='utf-8')
-assert '<script src="data.js"></script>' in html
-(root / 'index.html').write_text(html.replace('<script src="data.js"></script>', '<script>' + data + '</script>'), encoding='utf-8')
-print('2,233 master records verified; website rebuilt.')
+print('2,233 baseline master records verified; Reference 01 browser data rebuilt. Current v1.3 app and Reference 02 CSVs left unchanged.')
