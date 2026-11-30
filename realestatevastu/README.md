@@ -1,20 +1,19 @@
-# Real Estate Vastu — Research Studio v1.1
+# Real Estate Vastu — Property Intelligence v1.3
 
-Independent research project. Open `index.html` in any modern browser, or serve `site/index.html` with `site/data.js`. Both implement the same offline prototype with side-by-side inputs and results, an 81-Pada inspector, 827 searchable Reference 01 page notes, entrance/Vedha/sleeping checks and the traditional perimeter Āyādi calculator.
+Open `index.html` via a static web server. The client questionnaire, animated 81-Pada Mandala, detailed report, research synopsis, searchable page registers and Āyādi calculator are one integrated application. The former `site/index.html` now redirects to the research section. No answer data is transmitted by the app.
 
-## Research archive
+## Research status
+- Reference 01: 827/827 pages documented at sequential visual-overview level.
+- Reference 02: 116/882 pages documented at topic level, with first 100 and pages 101–116 stored in separate CSV files. Earlier v1.2 partial status superseded.
+- Reference 03: 524 indexed pages; sequential review pending.
+- 943/2,233 pages documented at overview level. Complete verse-level verification and final scoring weights remain pending.
 
-- `research/model_v0.1.md` through `research/model_v1.1.md`: preserved model versions.
-- `research/REF001_batch_*.csv`: nine sequential batch registers.
-- `research/REF001_complete_page_register_v1.1.csv`: consolidated 827-page register.
-- `research/REF001_completion_audit_v1.1.md`: verification limits and completion audit.
-- `research/*engine*.py`: seven executable rule prototypes.
-- `research/master-register/part-01.jsonl` through `part-15.jsonl`: all 2,233 master page records in original order. Run `python build.py` to reassemble the original master file and regenerate the modular and standalone website data.
+The baseline v1.1 master register remains in 15 JSONL parts; Reference 02 review notes are separate CSV overlays read by the website. `build.py` verifies the baseline checksum and rebuilds Reference 01 browser data only; it no longer overwrites the live interface. Prior research versions remain intact.
 
-Original source PDFs and the binary reference scan and original ZIP remain in the separate local archive; no source-book PDF is included here. This repository is public as authorized. The noindex tag is not access control. No lender portal files or navigation are modified.
+## Assessment and limitations
+The four-step form produces a conditional purchase recommendation and a source-linked report of traditional matches, concerns, gaps, applicable remedies, practical due diligence and actions. Report is printable / saveable as PDF through browser print and downloadable as JSON. The tool is not a professional appraisal, inspection or a scientifically validated predictor of wealth or health. No final 100-point score is assigned. Original books are retained separately. Public GitHub repository authorized by owner; noindex is not access control.
 
-## Research limits
+## Verification
+The v1.3 HTML passed JavaScript syntax and 12 rule-logic tests. Local Chromium tests covered mobile and desktop widths, 81-cell grid, form/report, verdict changes, REF-001 search and reset, with no page JavaScript errors; Reference 02 CSV network responses were mocked in the local browser test. Production hosting not independently verified.
 
-The assessment is traditional Vastu compatibility, not a validated predictor of wealth, health, or success. No final 100-point weights have been assigned. Reference 01 is complete at the sequential visual-overview level; full Sanskrit verification and sequential review of References 02 and 03 are pending. Do not compromise building safety for traditional preferences.
-
-Run each Python engine directly to execute its self-tests. For future batches, retain previous model versions and update the registers, applicability rules and source citations together.
+Next source page for sequential research: REF-002 PDF 117.
