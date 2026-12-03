@@ -6,7 +6,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const fmt=n=>Number(n||0).toLocaleString('en-CA',{style:'currency',currency:'CAD',maximumFractionDigits:0});
 const fmtDate=d=>d?new Date(d).toLocaleDateString('en-CA'):'—';
 const errText=e=>e?.message||'Please try again.';
-const db=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const db=window.supabase.createClient(URL,KEY,{auth:{storageKey:'vfc-broker-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 let user=null,profile=null,apps=[],selected=null,detailData=null,working=false,listSort='newest',statusFilter='all',productFilter='all';
 function notice(text,bad=false,auth=false){const el=$(auth?'loginNotice':'notice');if(!el)return;el.textContent=text;el.className=bad?'portal-alert error':'portal-alert';el.hidden=!text;}
 function authorized(){return Boolean(user&&profile?.role==='broker'&&profile?.active)}
@@ -302,7 +302,7 @@ async function openFile(id,scroll=true){
 
  $('refreshDecision').onclick=e=>busyRun(e.currentTarget,async()=>{await refreshChatCounts();await refreshDecision(id);});
  $('refreshChat').onclick=()=>refreshDealChat(id).catch(e=>notice(errText(e),true));
- $('messageForm').onsubmit=e=>{e.preventDefault();const form=e.currentTarget,body=String(new FormData(form).get('body')).trim();if(!body)return;busyRun(e.submitter||form.querySelector('button'),async()=>{const r=await db.rpc('vfc_deal_chat_send',{p_application:id,p_body:body});if(r.error)throw r.error;form.reset();await refreshDealChat(id);})};
+ $('messageForm').onsubmit=e=>{e.preventDefault();const form=e.currentTarget,body=String(new FormData(form).get('body')).trim();if(!body)return;busyRun(e.submitter||form.querySelector('button'),async()=>{const identity=await db.auth.getUser();if(identity.error||identity.data.user?.id!==user.id)throw Error('Broker session changed. Please sign in again.');const r=await db.rpc('vfc_deal_chat_send',{p_application:id,p_body:body});if(r.error)throw r.error;form.reset();await refreshDealChat(id);})};
  $('uploadedDocsDisclosure').open=libraryOpen;$('uploadDisclosure').open=uploadOpen;
  groupDealDocs();updateDealMessageIndicator();
  $('uploadForm').onsubmit=e=>{e.preventDefault();const form=e.currentTarget,button=e.submitter||form.querySelector('button');busyRun(button,async()=>{
