@@ -225,7 +225,7 @@ async function openFile(id,scroll=true){
  const sharedIds=new Set((shared.data||[]).map(x=>x.document_id));
  const signed=detailData.signing.find(x=>x.status==='signed'&&x.current_version),pending=detailData.signing.find(x=>x.current_version&&x.status==='pending'&&new Date(x.expires_at).getTime()>Date.now());
  const cleanTest=a.business_name.startsWith('TEST - ')&&String(a.clients?.email||'').endsWith('@example.invalid');
- const d=details.data||{},canEdit=['draft','submitted','under_review','additional_documents_required'].includes(a.status);
+ const d=details.data||{},canEdit=['draft','submitted','under_review','additional_documents_required','conditional_approval','approved'].includes(a.status);
  const tab=(key,name,count,side=false)=>'<button type="button" id="'+(side?'deal-side-':'file-tab-')+key+'" aria-controls="file-panel-'+key+'" data-file-tab="'+key+'">'+name+(count==null?'':' <span class="file-tab-count">'+count+'</span>')+(side&&key==='activity'?' <span class="unread-chip deal-menu-message-count" id="dealUnread" hidden></span>':'')+'</button>';
  const panel=(key)=>'<div role="region" id="file-panel-'+key+'" aria-labelledby="fileSectionTitle" data-file-panel="'+key+'" hidden>';
  const fileNav=(side=false)=>tab('information','Client &amp; Business',null,side)+tab('documents','Documents',detailData.docs.length+(signed?1:0),side)+tab('signing','Application &amp; Signing',null,side)+tab('activity','Messages &amp; Activity',null,side);
@@ -262,6 +262,7 @@ async function openFile(id,scroll=true){
  $('editClientInfo').onclick=()=>{setEditing(true);form.querySelector('input:not(:disabled)')?.focus({preventScroll:true});};
  $('cancelClientEdit').onclick=()=>{if(working)return;form.reset();setEditing(false);$('editClientInfo').focus({preventScroll:true});notice('');};
  form.onsubmit=e=>{e.preventDefault();if(!isEditingInfo())return;busyRun(e.submitter||$('saveClientEdit'),async()=>{
+ if(['approved','conditional_approval'].includes(a.status)&&!confirm('Saving this revision returns the application to Under Review. Previous approval and signed documents remain in history. Continue?'))return;
  const p=Object.fromEntries(new FormData(form).entries());
  const {error}=await db.rpc('vfc_broker_edit_application',{p_application:id,p_payload:p});
  if(error)throw error;
