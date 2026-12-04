@@ -312,7 +312,7 @@ async function openFile(id,scroll=true){
  let completed=0,failures=[];
  for(let i=0;i<files.length;i++){const file=files[i];button.textContent='Uploading '+(i+1)+'/'+files.length+'…';try{
  const ext=extensions[file.type];if(!ext)throw Error('Unsupported file type');const header=new Uint8Array(await file.slice(0,8).arrayBuffer());if(!signatures[file.type](header))throw Error('Invalid file format');
- const buffer=await file.arrayBuffer(),digest=await crypto.subtle.digest('SHA-256',buffer),sha=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('');const path=id+'/'+user.id+'/'+crypto.randomUUID()+'.'+ext;
+ const buffer=await file.arrayBuffer(),digest=await crypto.subtle.digest('SHA-256',buffer),sha=[...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('');const app=apps.find(a=>a.id===id);if(!app||!app.application_number)throw Error('Application number unavailable');const category=String(f.get('category'));const safeName=file.name.replace(/\.[^.]+$/,'').replace(/[^A-Za-z0-9_-]/g,'_').slice(0,80)||'document';const path='VFC-'+String(app.application_number).padStart(4,'0')+'/'+category+'/'+user.id+'_'+crypto.randomUUID()+'_'+safeName+'.'+ext;
  const uploaded=await db.storage.from('application-documents').upload(path,file,{contentType:file.type,upsert:false});if(uploaded.error)throw uploaded.error;
  const {error}=await db.rpc('register_document',{p_application:id,p_storage_path:path,p_filename:file.name.slice(0,180),p_mime:file.type,p_size:file.size,p_sha256:sha,p_category:String(f.get('category')),p_visibility:'broker_admin'});if(error)throw Error('Stored but registration failed; contact support before retrying');
  completed++;
