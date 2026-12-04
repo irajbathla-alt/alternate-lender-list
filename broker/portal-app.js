@@ -51,9 +51,9 @@ function notificationRow(n,a){
 }
 function renderDashboardNotifications(){
  const root=$('dashboardNotifications');if(!root)return;const own=new Map(apps.map(a=>[a.id,a]));const rows=dashboardUpdates.filter(n=>!n.application_id||own.has(n.application_id)),unread=rows.filter(n=>!n.read_at).length;
- const general=rows.filter(n=>isFinancingUpdate(n)||notificationBucket(n,own.get(n.application_id))==='general'),visibleRows=unreadOnly?general.filter(n=>!n.read_at):general;
- const count=$('notificationCount'),generalUnread=general.filter(n=>!n.read_at).length;count.textContent=String(generalUnread);count.hidden=!generalUnread;
- const bellRows=rows.filter(n=>(n.event_type==='message_received'||isFinancingUpdate(n)));const bellUnread=bellRows.filter(n=>!n.read_at).length;$('brokerBellCount').textContent=bellUnread||'';$('brokerBellPanel').innerHTML=bellRows.slice(0,10).map(n=>{const a=own.get(n.application_id);return '<button type="button" data-bell-id="'+esc(n.id)+'"><b>'+esc(a?'VFC-'+String(a.application_number).padStart(4,'0')+' · '+(a.clients?.full_name||a.business_name):'Deal message')+'</b><small>'+esc(a?.business_name||'')+' · '+(n.event_type==='message_received'?(n.read_at?'Message':'New message'):n.title+(n.read_at?'':' · New'))+'</small></button>'}).join('')||'<p>No messages</p>';const rail=$('railUnread');if(rail){rail.textContent=String(unread);rail.hidden=!unread;}
+ const general=rows,visibleRows=unreadOnly?general.filter(n=>!n.read_at):general;
+ const count=$('notificationCount');count.textContent=String(unread);count.hidden=!unread;
+ const bellRows=[...rows.filter(n=>!n.read_at),...rows.filter(n=>n.read_at)];$('brokerBellCount').textContent=unread||'';$('brokerBellPanel').innerHTML=bellRows.slice(0,10).map(n=>{const a=own.get(n.application_id);return '<button type="button" data-bell-id="'+esc(n.id)+'"><b>'+esc(a?'VFC-'+String(a.application_number).padStart(4,'0')+' · '+(a.clients?.full_name||a.business_name):'Deal message')+'</b><small>'+esc(a?.business_name||'')+' · '+(n.event_type==='message_received'?(n.read_at?'Message':'New message'):n.title+(n.read_at?'':' · New'))+'</small></button>'}).join('')||'<p>No updates</p>';const rail=$('railUnread');if(rail){rail.textContent=String(unread);rail.hidden=!unread;}
  $('generalUpdates').hidden=!general.length;
  const html=visibleRows.map(n=>notificationRow(n,own.get(n.application_id))).join('');
  const content=html||'<p class="subtle">No unread updates.</p>';if(root.dataset.content!==content){root.innerHTML=content;root.dataset.content=content;}
