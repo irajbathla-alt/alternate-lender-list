@@ -10,28 +10,49 @@ const db=window.supabase.createClient(URL,KEY,{auth:{storageKey:'vfc-broker-auth
 let user=null,profile=null,apps=[],selected=null,detailData=null,working=false,listSort='newest',statusFilter='all',productFilter='all';
 function notice(text,bad=false,auth=false){const el=$(auth?'loginNotice':'notice');if(!el)return;el.textContent=text;el.className=bad?'portal-alert error':'portal-alert';el.hidden=!text;}
 function authorized(){return Boolean(user&&profile?.role==='broker'&&profile?.active)}
-const gmailButton=document.createElement('button');
-gmailButton.type='button';gmailButton.textContent='Gmail';gmailButton.hidden=true;
-$('logout').before(gmailButton);
+const settingsDialog=$('brokerSettings');
+const gmailButton=$('brokerGmailAction');
+const gmailStatus=$('brokerGmailStatus');
+let connectedGmail=null;
 async function gmail(action,params={}){
  const {data,error}=await db.functions.invoke('vfc-gmail',{body:{action,...params}});
  if(error)throw error;
  if(data?.error)throw Error(data.error);
  return data;
 }
-gmailButton.onclick=()=>busyRun(gmailButton,async()=>{
- const {email}=await gmail('status');
- if(email){
-  if(!confirm('Gmail is connected as '+email+'. Disconnect this account from VFC Sign?'))return;
-  await gmail('disconnect');notice('Gmail disconnected from VFC Sign. You can also remove the authorization in your Google Account.');return;
- }
- if(isEditingInfo()){notice('Save or cancel your changes before connecting Gmail.',true);return;}
- const {url}=await gmail('connect');
- const destination=new window.URL(url);
- if(destination.origin!==URL||destination.pathname!=='/functions/v1/vfc-gmail/authorize')throw Error('Invalid Gmail connection address.');
- location.assign(destination.href);
+function showGmailStatus(email){
+ connectedGmail=email;
+ gmailStatus.textContent=email?'Connected as '+email:'Connect Gmail to send signing invitations from your Google account.';
+ gmailButton.textContent=email?'Disconnect Gmail':'Connect Gmail';
+ gmailButton.hidden=false;
+}
+$('openBrokerSettings').onclick=async()=>{
+ if(!authorized()||settingsDialog.open)return;
+ gmailButton.hidden=true;
+ gmailStatus.textContent='Checking Gmail connection…';
+ settingsDialog.showModal();
+ try{const {email}=await gmail('status');showGmailStatus(email);}
+ catch(error){gmailStatus.textContent='Could not check Gmail. Close Settings and try again.';}
+};
+gmailButton.onclick=()=>busyRun(null,async()=>{
+ if(!authorized())return;
+ gmailButton.disabled=true;
+ try{
+  if(connectedGmail){
+   if(!confirm('Disconnect '+connectedGmail+' from VFC Sign?'))return;
+   await gmail('disconnect');
+   showGmailStatus(null);
+   return;
+  }
+  if(isEditingInfo()){gmailStatus.textContent='Save or cancel your application changes before connecting Gmail.';return;}
+  const {url}=await gmail('connect');
+  const destination=new window.URL(url);
+  if(destination.origin!==URL||destination.pathname!=='/functions/v1/vfc-gmail/authorize')throw Error('Invalid Gmail connection address.');
+  location.assign(destination.href);
+ }catch(error){gmailStatus.textContent=errText(error);}
+ finally{gmailButton.disabled=false;}
 });
-function gate(){gmailButton.hidden=!authorized(); $('loginPanel').hidden=authorized();$('appView').hidden=!authorized();$('logout').hidden=!authorized();$('brokerBell').hidden=!authorized();if(!authorized())$('brokerBellPanel').hidden=true; }
+function gate(){if(!authorized()&&settingsDialog.open)settingsDialog.close(); $('loginPanel').hidden=authorized();$('appView').hidden=!authorized();$('logout').hidden=!authorized();$('brokerBell').hidden=!authorized();if(!authorized())$('brokerBellPanel').hidden=true; }
 async function loadIdentity(){
  const {data,error}=await db.auth.getUser();user=error?null:data.user;profile=null;
  if(user){const r=await db.from('profiles').select('id,role,active,full_name').eq('id',user.id).maybeSingle();if(r.error)throw r.error;profile=r.data;}
