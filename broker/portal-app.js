@@ -27,8 +27,8 @@ gmailButton.onclick=()=>busyRun(gmailButton,async()=>{
  }
  if(isEditingInfo()){notice('Save or cancel your changes before connecting Gmail.',true);return;}
  const {url}=await gmail('connect');
- const destination=new URL(url);
- if(destination.origin!==new URL(URL).origin||destination.pathname!=='/functions/v1/vfc-gmail/authorize')throw Error('Invalid Gmail connection address.');
+ const destination=new window.URL(url);
+ if(destination.origin!==URL||destination.pathname!=='/functions/v1/vfc-gmail/authorize')throw Error('Invalid Gmail connection address.');
  location.assign(destination.href);
 });
 function gate(){gmailButton.hidden=!authorized(); $('loginPanel').hidden=authorized();$('appView').hidden=!authorized();$('logout').hidden=!authorized();$('brokerBell').hidden=!authorized();if(!authorized())$('brokerBellPanel').hidden=true; }
