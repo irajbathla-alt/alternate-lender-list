@@ -396,7 +396,86 @@ async function openFile(id,scroll=true){
 
  // File opens in its own workspace; no scrolling below the Deals list.
 }
-$('loginForm').onsubmit=async e=>{e.preventDefault();const button=e.submitter;await busyRun(button,async()=>{const {email,password}=Object.fromEntries(new FormData(e.currentTarget));const {error}=await db.auth.signInWithPassword({email:String(email).trim(),password:String(password)});if(error)throw error;notice('',false,true);await loadIdentity()})};
+const googleIntent='vfc-broker-google-intent';
+const googleStorage={
+ getItem:key=>key.endsWith('-code-verifier')?sessionStorage.getItem(key):null,
+ setItem:(key,value)=>{if(key.endsWith('-code-verifier'))sessionStorage.setItem(key,value);},
+ removeItem:key=>sessionStorage.removeItem(key),
+};
+function googleAuth(){
+ return window.supabase.createClient(URL,KEY,{auth:{storageKey:'vfc-broker-oauth-v1',storage:googleStorage,
+  flowType:'pkce',persistSession:true,autoRefreshToken:false,detectSessionInUrl:false}});
+}
+async function onboarding(action,params={}){
+ const {data,error}=await db.rpc('vfc_broker_onboarding',{p_action:action,p_data:params});
+ if(error)throw error;
+ return data;
+}
+function renderBrokerSignup(result){
+ const candidate=Boolean(user&&result?.google&&!authorized()&&profile?.role!=='admin');
+ $('loginForm').hidden=candidate;
+ $('resetPassword').hidden=candidate;
+ $('brokerGoogleSignup').hidden=candidate;
+ $('brokerGoogleSwitch').hidden=!candidate;
+ $('brokerAccessRequest').hidden=!candidate||Boolean(result.status);
+ if(!candidate)return;
+ if(!result.status){
+  $('brokerRequestName').value=user.user_metadata?.full_name||user.user_metadata?.name||'';
+  notice('Enter your details to request broker access.',false,true);
+  return;
+ }
+ const statusMessage={
+  pending:'Your broker request is pending admin approval.',
+  rejected:'Your broker request was declined. Contact VFC for help.',
+  inactive:'Your broker access is inactive. Contact VFC for help.',
+  approved:'Broker access is unavailable. Contact VFC for help.',
+ };
+ notice(statusMessage[result.status]||'Contact VFC about your broker access.',false,true);
+}
+async function loadBrokerEntry(){
+ await loadIdentity();
+ if(!user||authorized()||profile?.role==='admin'){renderBrokerSignup(null);return;}
+ const result=await onboarding('mine').catch(()=>null);
+ renderBrokerSignup(result);
+}
+async function finishGoogleSignup(){
+ if(sessionStorage.getItem(googleIntent)!=='start')return;
+ sessionStorage.removeItem(googleIntent);
+ const callback=new window.URL(location.href);
+ const code=callback.searchParams.get('code');
+ const failed=callback.searchParams.has('error')||new URLSearchParams(callback.hash.slice(1)).has('error');
+ if(!code&&!failed)return;
+ history.replaceState(history.state,'',callback.pathname);
+ if(!code)throw Error('Google sign-in could not be completed. Try again.');
+ const {data,error}=await googleAuth().auth.exchangeCodeForSession(code);
+ if(error||!data.session)throw error||Error('Google sign-in could not be completed.');
+ const session=data.session;
+ const response=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
+ if(response.error)throw response.error;
+}
+$('brokerGoogleSignup').onclick=e=>busyRun(e.currentTarget,async()=>{
+ sessionStorage.setItem(googleIntent,'start');
+ const {error}=await googleAuth().auth.signInWithOAuth({provider:'google',options:{
+  redirectTo:location.origin+'/broker/',queryParams:{prompt:'select_account'},
+ }});
+ if(error){sessionStorage.removeItem(googleIntent);throw error;}
+});
+$('brokerAccessRequest').onsubmit=e=>{
+ e.preventDefault();
+ const form=e.currentTarget;
+ return busyRun(e.submitter,async()=>{
+  const {name,phone}=Object.fromEntries(new FormData(form));
+  const result=await onboarding('request',{name,phone});
+  renderBrokerSignup({...result,google:true});
+ });
+};
+$('brokerGoogleSwitch').onclick=e=>busyRun(e.currentTarget,async()=>{
+ const {error}=await db.auth.signOut({scope:'local'});
+ if(error)throw error;
+ await loadBrokerEntry();
+ notice('',false,true);
+});
+$('loginForm').onsubmit=async e=>{e.preventDefault();const button=e.submitter;await busyRun(button,async()=>{const {email,password}=Object.fromEntries(new FormData(e.currentTarget));const {error}=await db.auth.signInWithPassword({email:String(email).trim(),password:String(password)});if(error)throw error;notice('',false,true);await loadBrokerEntry()})};
 $('resetPassword').onclick=e=>busyRun(e.currentTarget,async()=>{const email=$('loginEmail').value.trim();if(!email)throw Error('Enter your account email first.');const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/broker/'});if(error)throw error;notice('If the email belongs to an account, password reset instructions have been sent.',false,true)});
 $('logout').onclick=e=>busyRun(e.currentTarget,async()=>{if(isEditingInfo()&&!confirm('Discard unsaved changes and log out?'))return;const uid=user.id;const {error}=await db.auth.signOut();if(error)throw error;clearWorkspace(uid);user=null;profile=null;selected=null;fileRequest++;apps=[];dashboardUpdates=[];chatCounts.clear();metricFilter='all';unreadOnly=false;$('unreadOnly').checked=false;$('search').value='';statusFilter='all';productFilter='all';listSort='newest';$('statusFilter').value='all';$('productFilter').value='all';$('sortFilter').value='newest';renderDashboardNotifications();$('detail').innerHTML='';showWorkspace('dashboard',false);gate();notice('You have signed out.',false,true)});
 
@@ -448,7 +527,7 @@ $('cards').onclick=e=>{const bell=e.target.closest('[data-deal-bell]');if(bell){
 $('application').onsubmit=e=>{e.preventDefault();const form=e.currentTarget;busyRun(e.submitter,async()=>{const f=new FormData(form);if(!f.get('email'))throw Error('Client email is required for secure intake.');const payload=Object.fromEntries(f.entries());payload.amount=payload.requestedAmount;delete payload.requestedAmount;const {data,error}=await db.rpc('broker_create_full_application',{p_payload:payload});if(error)throw error;notice('Application saved securely to your broker account.');form.reset();await refresh();await openFile(data)})};
 async function syncPortal(){if(document.hidden||!authorized()||working||chatPolling)return;chatPolling=true;const owner=user.id;try{const r=await db.from('applications').select('id,status,submitted_at').eq('broker_id',owner).limit(250);if(r.error)throw r.error;if(!authorized()||user.id!==owner){chatPolling=false;return;}for(const row of r.data||[]){const a=apps.find(x=>x.id===row.id);if(a)Object.assign(a,row);}if(workspaceView==='dashboard'||workspaceView==='deals')render();const opened=apps.find(a=>a.id===selected);if(opened&&$('openedFile')&&!isEditingInfo()&&!working){const editable=['draft','submitted','under_review','additional_documents_required','conditional_approval','approved'].includes(opened.status);if(editable!==!!$('editClientInfo'))await openFile(opened.id,false);}}catch(e){console.warn('Status sync failed',e.message);}try{await Promise.allSettled([refreshDashboardNotifications(),selected&&activeFileTab==='activity'?refreshDealChat(selected):refreshChatCounts(),selected&&activeFileTab==='activity'?refreshDecision(selected):Promise.resolve()]);}finally{chatPolling=false;}}
 setInterval(syncPortal,5000);window.addEventListener('focus',syncPortal);document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncPortal()});
-(async()=>{try{await loadIdentity();if(authorized()&&['#gmail=connected','#gmail=failed'].includes(location.hash)){
+(async()=>{try{let googleError=null;try{await finishGoogleSignup();}catch(error){googleError=error;}await loadBrokerEntry();if(googleError&&!authorized())notice(errText(googleError),true,true);if(authorized()&&['#gmail=connected','#gmail=failed'].includes(location.hash)){
  const connected=location.hash==='#gmail=connected';
  history.replaceState(null,'',location.pathname+location.search);
  notice(connected?'Gmail connected. Signing invitations will use your connected Google account.':'Gmail could not be connected. Try again from the Gmail menu.',!connected);
