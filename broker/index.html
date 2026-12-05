@@ -793,6 +793,8 @@ body:has(#loginPanel:not([hidden]))>.demo-banner{display:none}
 #loginPanel :is(h1,p,label,button,.broker-auth-divider,.broker-auth-create){text-align:left;text-transform:capitalize}
 #loginPanel .broker-auth-divider::before{display:none}
 #loginPanel input{text-transform:none}
+#loginPanel #loginForm input{min-height:42px;padding-block:8px}
+#loginPanel .broker-google-signup{justify-content:center;text-align:center}
 </style></head><body><header class="tfc-top"><div class="tfc-brand">Vancouver Finance Company Inc. · Broker</div><nav class="tfc-nav"><button onclick="location.href='../'">Website</button><button type="button" id="brokerBell" hidden aria-label="Deal message notifications">🔔 <span id="brokerBellCount"></span></button><div id="brokerBellPanel" hidden></div><button type="button" id="logout" hidden>Log Out</button></nav></header><div class="demo-banner">BROKER WORKSPACE · Supabase-connected document tracking · No client accounts required.</div><section id="loginPanel" class="broker-auth" aria-label="Broker account access">
   <div class="broker-auth-heading">
     <p class="broker-auth-label">Vancouver Finance Company Inc.</p>
