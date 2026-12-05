@@ -428,9 +428,71 @@ async function openFile(id,scroll=true){
  const updatePicks=()=>{const all=picks(),n=all.filter(x=>x.checked).length;$('selectedDocCount').textContent=String(n);$('shareDocs').disabled=n===0;$('selectAllDocs').disabled=all.length===0;$('selectAllDocs').checked=all.length>0&&n===all.length;$('selectAllDocs').indeterminate=n>0&&n<all.length;};
  picks().forEach(x=>x.onchange=updatePicks);$('selectAllDocs').onchange=e=>{picks().forEach(x=>x.checked=e.target.checked);updatePicks()};updatePicks();
  $('shareDocs').onclick=e=>{const ids=picks().filter(x=>x.checked).map(x=>x.value);if(!ids.length||!confirm('Send '+ids.length+' selected document(s) to the secure Admin inbox?'))return;busyRun(null,async()=>{const button=e.currentTarget||$('shareDocs');if(button)button.disabled=true;try{const r=await db.rpc('vfc_share_documents',{p_application:id,p_documents:ids});if(r.error)throw r.error;notice(r.data+' new document(s) sent to Admin inbox. No email sent.');await openFile(id,false);}finally{if(button?.isConnected)updatePicks();}})};
- const dialog=$('docPreviewDialog');const clearPreview=()=>{$('docPreviewBody').replaceChildren();$('openDocPreview').removeAttribute('href');};
- $('closeDocPreview').onclick=()=>dialog.close();dialog.addEventListener('close',clearPreview);
- async function previewUrl(url,name,mime){$('docPreviewTitle').textContent=name;$('openDocPreview').href=url;const node=document.createElement(mime==='application/pdf'?'iframe':'img');node.src=url;node.referrerPolicy='no-referrer';if(mime==='application/pdf'){node.title='PDF preview';}else{node.alt=name;}$('docPreviewBody').replaceChildren(node);if(!dialog.open)dialog.showModal();}
+ const dialog=$('docPreviewDialog'),previewBody=$('docPreviewBody'),previewOpen=$('openDocPreview');
+ let previewAbort=null,previewTask=null;
+ function clearPreview(){
+  previewAbort?.abort();previewAbort=null;
+  if(previewTask){Promise.resolve(previewTask.destroy()).catch(()=>{});previewTask=null;}
+  previewBody.replaceChildren();previewBody.classList.remove('is-pdf');
+  previewOpen.removeAttribute('href');
+ }
+ $('closeDocPreview').onclick=()=>dialog.close();
+ dialog.addEventListener('close',clearPreview);
+ async function renderBrokerPdf(url){
+  const controller=new AbortController();
+  previewAbort=controller;
+  const isCurrent=()=>previewAbort===controller&&dialog.open&&dialog.isConnected;
+  previewBody.textContent='Loading PDF…';
+  try{
+   const base='https://cdn.jsdelivr.net/npm/pdfjs-dist@5.7.284/legacy/build/';
+   const [lib,response]=await Promise.all([import(base+'pdf.min.mjs'),fetch(url,{cache:'no-store',signal:controller.signal})]);
+   if(!response.ok)throw Error('Document could not be loaded');
+   const bytes=await response.arrayBuffer();
+   if(!isCurrent())return;
+   lib.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.mjs';
+   const task=lib.getDocument({data:bytes,isEvalSupported:false,enableXfa:false});
+   previewTask=task;
+   const doc=await task.promise;
+   if(!isCurrent())return;
+   previewBody.replaceChildren();
+   for(let n=1;n<=Math.min(doc.numPages,30);n++){
+    if(!isCurrent())return;
+    const page=await doc.getPage(n);
+    if(!isCurrent())return;
+    const viewport=page.getViewport({scale:1});
+    const width=Math.max(100,previewBody.clientWidth-20);
+    const scale=Math.min(2,Math.max(.5,width/viewport.width)*Math.min(window.devicePixelRatio||1,1.5));
+    const vp=page.getViewport({scale});
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);
+    canvas.style.width=Math.min(viewport.width,width)+'px';
+    canvas.setAttribute('aria-label','PDF page '+n);
+    previewBody.append(canvas);
+    await page.render({canvasContext:canvas.getContext('2d'),viewport:vp}).promise;
+    page.cleanup();
+   }
+   if(doc.numPages>30&&isCurrent()){
+    const note=document.createElement('p');
+    note.textContent='First 30 pages shown. Open / Download for the full document.';
+    previewBody.append(note);
+   }
+  }catch{
+   if(isCurrent())previewBody.textContent='PDF preview could not load. Use Open / Download to view the document.';
+  }
+ }
+ function previewUrl(url,name,mime){
+  if(!dialog.isConnected)return;
+  clearPreview();
+  $('docPreviewTitle').textContent=name;
+  previewOpen.href=url;
+  const pdf=mime==='application/pdf'||/\.pdf$/i.test(name);
+  previewBody.classList.toggle('is-pdf',pdf);
+  if(!dialog.open)dialog.showModal();
+  if(pdf){void renderBrokerPdf(url);return;}
+  const image=document.createElement('img');
+  image.src=url;image.alt=name;image.referrerPolicy='no-referrer';
+  previewBody.replaceChildren(image);
+ }
  async function docUrl(doc,download=false){if(!doc||!['pending','clean'].includes(doc.scan_status))throw Error('Document unavailable');const r=await db.storage.from('application-documents').createSignedUrl(doc.storage_path,120,download?{download:doc.original_filename}:{});if(r.error)throw r.error;return r.data.signedUrl;}
  document.querySelectorAll('.doc-preview').forEach(button=>button.onclick=()=>busyRun(button,async()=>{const doc=detailData.docs.find(x=>x.id===button.dataset.id);await previewUrl(await docUrl(doc),doc.original_filename,doc.mime_type)}));
  document.querySelectorAll('.doc-download').forEach(button=>button.onclick=()=>busyRun(button,async()=>{const doc=detailData.docs.find(x=>x.id===button.dataset.id);const link=document.createElement('a');link.href=await docUrl(doc,true);link.rel='noopener noreferrer';link.click()}));
