@@ -515,8 +515,45 @@ async function onboarding(action,params={}){
  if(error)throw error;
  return data;
 }
+function setBrokerEmailSignup(open){
+ $('loginPanel').dataset.mode=open?'email-signup':'login';
+ $('brokerEmailSignupTitle').hidden=!open;
+ $('brokerEmailSignupForm').hidden=!open;
+ $('backToBrokerLogin').hidden=!open;
+ $('loginForm').hidden=open;
+ $('resetPassword').hidden=open;
+ if(open)$('brokerEmailSignupForm').elements.email.focus();
+}
+$('openBrokerEmailSignup').onclick=()=>{
+ notice('',false,true);
+ setBrokerEmailSignup(true);
+};
+$('backToBrokerLogin').onclick=()=>{
+ $('brokerEmailSignupForm').reset();
+ notice('',false,true);
+ setBrokerEmailSignup(false);
+ $('loginEmail').focus();
+};
+$('brokerEmailSignupForm').onsubmit=e=>{
+ e.preventDefault();
+ const form=e.currentTarget;
+ return busyRun(e.submitter,async()=>{
+  const {email,password}=Object.fromEntries(new FormData(form));
+  const {data,error}=await db.auth.signUp({
+   email:String(email).trim(),password:String(password),
+   options:{emailRedirectTo:location.origin+'/broker/',data:{vfc_broker_signup:true}},
+  });
+  if(error)throw error;
+  form.reset();
+  setBrokerEmailSignup(false);
+  $('loginEmail').value=String(email).trim();
+  if(data.session){await loadBrokerEntry();return;}
+  notice('Check your inbox for a verification link. If you already have an account, sign in or reset your password.',false,true);
+ });
+};
 function renderBrokerSignup(result){
- const candidate=Boolean(user&&result?.google&&!authorized()&&profile?.role!=='admin');
+ const candidate=Boolean(user&&(result?.eligible||result?.google)&&!authorized()&&profile?.role!=='admin');
+ if(candidate)setBrokerEmailSignup(false);
  $('loginForm').hidden=candidate;
  $('resetPassword').hidden=candidate;
  $('brokerGoogleSignup').hidden=candidate;
@@ -570,8 +607,8 @@ $('brokerAccessRequest').onsubmit=e=>{
  return busyRun(e.submitter,async()=>{
   const {name,phone}=Object.fromEntries(new FormData(form));
   const result=await onboarding('request',{name,phone});
-  renderBrokerSignup({...result,google:true});
-  if(result.status==='pending')await offerGmailDuringSignup();
+  renderBrokerSignup(result);
+  if(result.status==='pending'&&result.google)await offerGmailDuringSignup();
  });
 };
 $('brokerGoogleSwitch').onclick=e=>busyRun(e.currentTarget,async()=>{
