@@ -794,7 +794,7 @@ body:has(#loginPanel:not([hidden]))>.demo-banner{display:none}
 #loginPanel .broker-auth-divider::before{display:none}
 #loginPanel input{text-transform:none}
 #loginPanel #loginForm input{min-height:42px;padding-block:8px}
-#loginPanel .broker-google-signup{justify-content:center;text-align:center}
+#loginPanel .broker-google-signup{display:flex;width:fit-content;max-width:100%;min-height:40px;margin-inline:auto;padding:7px 16px;justify-content:center;text-align:center}
 </style></head><body><header class="tfc-top"><div class="tfc-brand">Vancouver Finance Company Inc. · Broker</div><nav class="tfc-nav"><button onclick="location.href='../'">Website</button><button type="button" id="brokerBell" hidden aria-label="Deal message notifications">🔔 <span id="brokerBellCount"></span></button><div id="brokerBellPanel" hidden></div><button type="button" id="logout" hidden>Log Out</button></nav></header><div class="demo-banner">BROKER WORKSPACE · Supabase-connected document tracking · No client accounts required.</div><section id="loginPanel" class="broker-auth" aria-label="Broker account access">
   <div class="broker-auth-heading">
     <p class="broker-auth-label">Vancouver Finance Company Inc.</p>
@@ -803,7 +803,7 @@ body:has(#loginPanel:not([hidden]))>.demo-banner{display:none}
   </div>
   <div id="loginNotice" class="portal-alert" role="status" hidden></div>
   <form id="loginForm">
-    <label>Email address<input id="loginEmail" name="email" type="email" autocomplete="username" required placeholder="broker@company.com"></label>
+    <label>Email address<input id="loginEmail" name="email" type="email" autocomplete="username" required value="advisor@vancouverfinancecompany.com"></label>
     <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
     <button type="submit" class="btn">Sign in</button>
   </form>
