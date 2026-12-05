@@ -1,0 +1,219 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
+
+const base = Deno.env.get("SUPABASE_URL") + "/functions/v1/vfc-gmail";
+const clientId = Deno.env.get("VFC_GMAIL_CLIENT_ID");
+const clientSecret = Deno.env.get("VFC_GMAIL_CLIENT_SECRET");
+const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+const portal = "https://www.vancouverfinancecompany.com";
+const allowedOrigins = [portal, "https://vancouverfinancecompany.com"];
+const scope = "https://www.googleapis.com/auth/gmail.send";
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+function encode(bytes: Uint8Array) {
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+  }
+  return btoa(binary);
+}
+const urlEncode = (bytes: Uint8Array) => encode(bytes).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+const random = () => urlEncode(crypto.getRandomValues(new Uint8Array(32)));
+const digest = async (value: string) => new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
+const hash = async (value: string) => Array.from(await digest(value), byte => byte.toString(16).padStart(2, "0")).join("");
+const address = (value: unknown): value is string =>
+  typeof value === "string" && value.length <= 254 && /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(value);
+
+async function encryptionKey() {
+  const material = await crypto.subtle.importKey("raw", encoder.encode(clientSecret!), "HKDF", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({
+    name: "HKDF", hash: "SHA-256", salt: encoder.encode(base), info: encoder.encode("VFC Gmail refresh token v1"),
+  }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+
+async function encrypt(value: string, broker: string) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: encoder.encode(broker) },
+    await encryptionKey(), encoder.encode(value));
+  return encode(iv) + "." + encode(new Uint8Array(ciphertext));
+}
+
+async function decrypt(value: string, broker: string) {
+  const [iv, ciphertext] = value.split(".").map(part => Uint8Array.from(atob(part), char => char.charCodeAt(0)));
+  return decoder.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData: encoder.encode(broker) },
+    await encryptionKey(), ciphertext));
+}
+
+function json(origin: string, status: number, data: unknown) {
+  return Response.json(data, { status, headers: {
+    "Cache-Control": "no-store", "Access-Control-Allow-Origin": origin, "Vary": "Origin",
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+  } });
+}
+
+function redirect(url: string, cookie?: string) {
+  const headers = new Headers({ Location: url, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+  if (cookie) headers.set("Set-Cookie", cookie);
+  return new Response(null, { status: 303, headers });
+}
+
+const cookieAttrs = "; Path=/functions/v1/vfc-gmail/callback; Secure; HttpOnly; SameSite=Lax";
+const finish = (status: string) => redirect(portal + "/broker/#gmail=" + status, "vfc_gmail_browser=" + cookieAttrs + "; Max-Age=0");
+
+async function activeBroker(id: string) {
+  const { data } = await db.from("profiles").select("role,active").eq("id", id).maybeSingle();
+  return data?.active === true && data.role === "broker";
+}
+
+async function googleToken(fields: Record<string, string>) {
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", body: new URLSearchParams({ client_id: clientId!, client_secret: clientSecret!, ...fields }),
+    signal: AbortSignal.timeout(10000),
+  });
+  return { ok: response.ok, data: await response.json() };
+}
+
+async function browserFlow(req: Request, url: URL) {
+  const state = url.searchParams.get("state") || "";
+  if (!/^[\w-]{43}$/.test(state)) return finish("failed");
+  const stateHash = await hash(state);
+  const now = new Date().toISOString();
+  if (url.pathname.endsWith("/authorize")) {
+    const browser = random();
+    const { data } = await db.from("vfc_gmail_oauth_states").update({ browser_hash: await hash(browser) })
+      .eq("state_hash", stateHash).is("browser_hash", null).gt("expires_at", now).select("verifier").maybeSingle();
+    if (!data) return finish("failed");
+    const query = new URLSearchParams({
+      client_id: clientId!, redirect_uri: base + "/callback", response_type: "code",
+      scope: scope + " openid email", prompt: "consent select_account", access_type: "offline",
+      state, code_challenge: urlEncode(await digest(data.verifier)), code_challenge_method: "S256",
+    });
+    return redirect("https://accounts.google.com/o/oauth2/v2/auth?" + query,
+      "vfc_gmail_browser=" + browser + cookieAttrs + "; Max-Age=600");
+  }
+  const browser = req.headers.get("cookie")?.match(/(?:^|;\s*)vfc_gmail_browser=([\w-]{43})(?:;|$)/)?.[1];
+  if (!browser) return finish("failed");
+  const { data: flow } = await db.from("vfc_gmail_oauth_states").delete().eq("state_hash", stateHash)
+    .eq("browser_hash", await hash(browser)).gt("expires_at", now).select("broker_id,verifier").maybeSingle();
+  const code = url.searchParams.get("code");
+  if (!flow || !code || !(await activeBroker(flow.broker_id))) return finish("failed");
+  const token = await googleToken({
+    grant_type: "authorization_code", code, code_verifier: flow.verifier, redirect_uri: base + "/callback",
+  });
+  if (!token.ok || typeof token.data.refresh_token !== "string" || typeof token.data.access_token !== "string"
+      || !String(token.data.scope).split(" ").includes(scope)) return finish("failed");
+  const identity = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+    headers: { Authorization: "Bearer " + token.data.access_token }, signal: AbortSignal.timeout(10000),
+  });
+  if (!identity.ok) return finish("failed");
+  const { email, email_verified } = await identity.json();
+  if (email_verified !== true || !address(email)) return finish("failed");
+  const { error } = await db.from("vfc_gmail_connections").upsert({
+    broker_id: flow.broker_id, email, encrypted_refresh_token: await encrypt(token.data.refresh_token, flow.broker_id),
+  });
+  return finish(error ? "failed" : "connected");
+}
+
+async function sendInvitation(brokerId: string, input: Record<string, unknown>) {
+  if (typeof input.token !== "string" || !/^[a-f0-9]{64}$/.test(input.token)
+      || typeof input.signing_id !== "string" || !/^[0-9a-f-]{36}$/i.test(input.signing_id)) {
+    return { error: "Invalid signing request." };
+  }
+  const { data: rec } = await db.from("vfc_signing_links")
+    .select("id,application_id,signer_name,signer_email,status,token_hash,expires_at,application_snapshot")
+    .eq("id", input.signing_id).eq("broker_id", brokerId).maybeSingle();
+  if (!rec || rec.status !== "pending" || Date.parse(rec.expires_at) <= Date.now()
+      || (await hash(input.token)) !== rec.token_hash || !address(rec.signer_email)) {
+    return { error: "Signing request is unavailable." };
+  }
+  const { data: connection } = await db.from("vfc_gmail_connections").select("email,encrypted_refresh_token")
+    .eq("broker_id", brokerId).maybeSingle();
+  if (!connection || !address(connection.email)) return { error: "Connect Gmail before sending." };
+
+  const token = await googleToken({
+    grant_type: "refresh_token", refresh_token: await decrypt(connection.encrypted_refresh_token, brokerId),
+  });
+  if (!token.ok || typeof token.data.access_token !== "string") {
+    return { error: "Gmail authorization is unavailable. Reconnect Gmail and try again." };
+  }
+  const { error: claimed } = await db.from("vfc_gmail_invitation_attempts").insert({ signing_id: rec.id, status: "sending" });
+  if (claimed) return { error: "An email has already been attempted for this signing link." };
+  const snapshot = rec.application_snapshot || {};
+  const amount = snapshot.requested_amount == null ? "Not provided" : "CAD $" + Number(snapshot.requested_amount).toLocaleString("en-CA");
+  const body = [
+    "Hello " + String(rec.signer_name || "").slice(0, 150) + ",", "",
+    "Please review and electronically sign your Vancouver Finance Company financing application using the secure link below:", "",
+    portal + "/sign/?token=" + input.token, "",
+    "Business: " + String(snapshot.business_name || "").slice(0, 300),
+    "Product: " + String(snapshot.product || "").slice(0, 100), "Amount: " + amount, "",
+    "No login is required. Your link expires in 72 hours.", "", "Thank you,", "Vancouver Finance Company Inc.",
+  ].join("\r\n");
+  const mime = [
+    "From: " + connection.email, "To: " + rec.signer_email, "Subject: Please sign your Vancouver Finance Company application",
+    "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "",
+    (encode(encoder.encode(body)).match(/.{1,76}/g) || []).join("\r\n"), "",
+  ].join("\r\n");
+  const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+    method: "POST", headers: { Authorization: "Bearer " + token.data.access_token, "Content-Type": "application/json" },
+    body: JSON.stringify({ raw: urlEncode(encoder.encode(mime)) }), signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) {
+    if ([400, 401, 403, 429].includes(response.status)) {
+      await db.from("vfc_gmail_invitation_attempts").delete().eq("signing_id", rec.id);
+      return { error: "Gmail rejected the invitation. Check the connected account and try again." };
+    }
+    return { error: "Gmail delivery could not be confirmed. Check Sent before resending." };
+  }
+  const message = await response.json();
+  const [progress, audit] = await Promise.all([
+    db.from("vfc_gmail_invitation_attempts").update({ status: "sent" }).eq("signing_id", rec.id),
+    db.from("audit_logs").insert({
+      application_id: rec.application_id, actor_id: brokerId, action: "signing_link_emailed", entity_type: "application",
+      entity_id: rec.application_id, metadata: { signing_id: rec.id, email_provider: "gmail", gmail_message_id: message.id },
+    }),
+  ]);
+  return { email_status: "sent", audit_recorded: !audit.error && !progress.error };
+}
+
+Deno.serve(async (req: Request) => {
+  const url = new URL(req.url);
+  const origin = req.headers.get("Origin") || "";
+  const browserRoute = req.method === "GET" && /\/(authorize|callback)$/.test(url.pathname);
+  if (req.method === "OPTIONS" && allowedOrigins.includes(origin)) return json(origin, 200, {});
+  try {
+    if (browserRoute) return clientId && clientSecret ? await browserFlow(req, url) : finish("failed");
+    if (req.method !== "POST" || !allowedOrigins.includes(origin)) return json("", 403, { error: "Request forbidden." });
+    const bearer = req.headers.get("Authorization")?.match(/^Bearer (\S+)$/i)?.[1];
+    if (!bearer) return json(origin, 401, { error: "Broker sign-in required." });
+    const { data } = await db.auth.getUser(bearer);
+    const person = data.user;
+    if (!person) return json(origin, 401, { error: "Broker sign-in required." });
+    if (!(await activeBroker(person.id))) return json(origin, 403, { error: "Broker access required." });
+    if (!clientId || !clientSecret) return json(origin, 503, { error: "Gmail OAuth is not configured." });
+    const input = await req.json();
+    if (input.action === "status") {
+      const { data: connection, error } = await db.from("vfc_gmail_connections").select("email").eq("broker_id", person.id).maybeSingle();
+      if (error) return json(origin, 503, { error: "Gmail connection status is unavailable." });
+      return json(origin, 200, { email: connection?.email || null });
+    }
+    if (input.action === "connect") {
+      const state = random();
+      const { error } = await db.from("vfc_gmail_oauth_states").insert({
+        state_hash: await hash(state), broker_id: person.id, verifier: random(),
+        expires_at: new Date(Date.now() + 600000).toISOString(),
+      });
+      if (error) return json(origin, 503, { error: "Could not start Gmail authorization." });
+      await db.from("vfc_gmail_oauth_states").delete().lt("expires_at", new Date().toISOString());
+      return json(origin, 200, { url: base + "/authorize?state=" + state });
+    }
+    if (input.action === "disconnect") {
+      const { error } = await db.from("vfc_gmail_connections").delete().eq("broker_id", person.id);
+      return json(origin, error ? 503 : 200, error ? { error: "Could not disconnect Gmail." } : { disconnected: true });
+    }
+    if (input.action === "send_invitation") return json(origin, 200, await sendInvitation(person.id, input));
+    return json(origin, 400, { error: "Unknown Gmail request." });
+  } catch {
+    return browserRoute ? finish("failed") : json(origin, 503, { error: "Gmail request could not be confirmed." });
+  }
+});
