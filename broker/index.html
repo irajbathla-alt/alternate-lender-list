@@ -765,8 +765,8 @@ body:has(#loginPanel:not([hidden])){box-sizing:border-box;display:flex;flex-dire
 body:has(#loginPanel:not([hidden]))>.tfc-top{flex:none;background:#272727!important}
 body:has(#loginPanel:not([hidden]))>.demo-banner{display:none}
 #loginPanel.broker-auth{box-sizing:border-box;width:min(calc(100% - 24px),450px);margin:auto;padding:clamp(16px,5vw,38px);background:#333;color:#f5f5f5;border:1px solid #494949;border-radius:20px;font-family:'DM Sans',Arial,sans-serif}
-#loginPanel .broker-auth-heading{margin-bottom:20px;text-align:center}
-#loginPanel .broker-auth-label{margin:0 0 9px;font-size:10px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:#c4c4c4}
+#loginPanel .broker-auth-heading{margin-bottom:20px;text-align:left}
+#loginPanel .broker-auth-label{margin:0 0 9px;font-size:10px;font-weight:600;letter-spacing:.09em;text-transform:capitalize;color:#c4c4c4}
 #loginPanel h1{font-family:'Cormorant Garamond',Georgia,serif;font-size:clamp(29px,5vw,37px);font-weight:500;letter-spacing:-.025em;line-height:1.08;margin:0 0 7px}
 #loginPanel p{font-size:13px;line-height:1.5;color:#d0d0d0;margin:0}
 #loginPanel form{display:grid;gap:12px;margin:0}
@@ -777,19 +777,22 @@ body:has(#loginPanel:not([hidden]))>.demo-banner{display:none}
 #loginPanel .btn{position:relative;width:100%;min-height:44px;margin:0;padding:9px 14px;border-radius:999px;font:600 13px/1.4 'DM Sans',Arial,sans-serif;letter-spacing:0;text-transform:none;transition:background-color .16s,border-color .16s}
 #loginPanel form .btn{background:#f3f3f3;color:#202020;border:1px solid #f3f3f3}
 #loginPanel form .btn:hover{background:#dedede}
-#loginPanel .broker-google-signup{display:inline-flex;align-items:center;justify-content:center;gap:9px;border-radius:999px;background:#fff;color:#1f1f1f;border:1px solid #747775;font:500 13px/1.4 Roboto,Arial,sans-serif}
+#loginPanel .broker-google-signup{display:inline-flex;align-items:center;justify-content:flex-start;gap:9px;border-radius:999px;background:#fff;color:#1f1f1f;border:1px solid #747775;font:500 13px/1.4 Roboto,Arial,sans-serif}
 #loginPanel .broker-google-signup::before{content:"";flex:0 0 18px;width:18px;height:18px;background:url('https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg') center/contain no-repeat}
 #loginPanel .broker-google-signup:hover{background:#f7f8f8}
 #loginPanel .broker-auth-divider{display:flex;align-items:center;gap:10px;margin:15px 0;color:#c4c4c4;font-size:12px}
 #loginPanel .broker-auth-divider::before,#loginPanel .broker-auth-divider::after{content:"";flex:1;border-top:1px solid #565656}
 #loginPanel .broker-textbtn{background:none;border:0;margin:0;padding:6px 0;color:#f1f1f1;font:600 13px/1.4 'DM Sans',Arial,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 #loginPanel :is(#resetPassword,#brokerGoogleSwitch){margin-top:10px}
-#loginPanel .broker-auth-create{margin-top:12px;padding-top:12px;border-top:1px solid #565656;text-align:center;font-size:12px;color:#d0d0d0}
+#loginPanel .broker-auth-create{margin-top:12px;padding-top:12px;border-top:1px solid #565656;text-align:left;font-size:12px;color:#d0d0d0}
 #loginPanel #loginNotice{margin:0 0 14px}
 #loginPanel .broker-auth-request-title,#loginPanel [hidden],#loginPanel[hidden]{display:none}
 #loginPanel:has(#brokerGoogleSwitch:not([hidden])) :is(.broker-auth-login-title,.broker-auth-divider,.broker-auth-create){display:none}
 #loginPanel:has(#brokerGoogleSwitch:not([hidden])) .broker-auth-request-title{display:block}
 @media(prefers-reduced-motion:reduce){#loginPanel .btn{transition:none}}
+#loginPanel :is(h1,p,label,button,.broker-auth-divider,.broker-auth-create){text-align:left;text-transform:capitalize}
+#loginPanel .broker-auth-divider::before{display:none}
+#loginPanel input{text-transform:none}
 </style></head><body><header class="tfc-top"><div class="tfc-brand">Vancouver Finance Company Inc. · Broker</div><nav class="tfc-nav"><button onclick="location.href='../'">Website</button><button type="button" id="brokerBell" hidden aria-label="Deal message notifications">🔔 <span id="brokerBellCount"></span></button><div id="brokerBellPanel" hidden></div><button type="button" id="logout" hidden>Log Out</button></nav></header><div class="demo-banner">BROKER WORKSPACE · Supabase-connected document tracking · No client accounts required.</div><section id="loginPanel" class="broker-auth" aria-label="Broker account access">
   <div class="broker-auth-heading">
     <p class="broker-auth-label">Vancouver Finance Company Inc.</p>
