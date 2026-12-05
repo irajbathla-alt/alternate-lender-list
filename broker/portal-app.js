@@ -10,7 +10,28 @@ const db=window.supabase.createClient(URL,KEY,{auth:{storageKey:'vfc-broker-auth
 let user=null,profile=null,apps=[],selected=null,detailData=null,working=false,listSort='newest',statusFilter='all',productFilter='all';
 function notice(text,bad=false,auth=false){const el=$(auth?'loginNotice':'notice');if(!el)return;el.textContent=text;el.className=bad?'portal-alert error':'portal-alert';el.hidden=!text;}
 function authorized(){return Boolean(user&&profile?.role==='broker'&&profile?.active)}
-function gate(){ $('loginPanel').hidden=authorized();$('appView').hidden=!authorized();$('logout').hidden=!authorized();$('brokerBell').hidden=!authorized();if(!authorized())$('brokerBellPanel').hidden=true; }
+const gmailButton=document.createElement('button');
+gmailButton.type='button';gmailButton.textContent='Gmail';gmailButton.hidden=true;
+$('logout').before(gmailButton);
+async function gmail(action,params={}){
+ const {data,error}=await db.functions.invoke('vfc-gmail',{body:{action,...params}});
+ if(error)throw error;
+ if(data?.error)throw Error(data.error);
+ return data;
+}
+gmailButton.onclick=()=>busyRun(gmailButton,async()=>{
+ const {email}=await gmail('status');
+ if(email){
+  if(!confirm('Gmail is connected as '+email+'. Disconnect this account from VFC Sign?'))return;
+  await gmail('disconnect');notice('Gmail disconnected from VFC Sign. You can also remove the authorization in your Google Account.');return;
+ }
+ if(isEditingInfo()){notice('Save or cancel your changes before connecting Gmail.',true);return;}
+ const {url}=await gmail('connect');
+ const destination=new URL(url);
+ if(destination.origin!==new URL(URL).origin||destination.pathname!=='/functions/v1/vfc-gmail/authorize')throw Error('Invalid Gmail connection address.');
+ location.assign(destination.href);
+});
+function gate(){gmailButton.hidden=!authorized(); $('loginPanel').hidden=authorized();$('appView').hidden=!authorized();$('logout').hidden=!authorized();$('brokerBell').hidden=!authorized();if(!authorized())$('brokerBellPanel').hidden=true; }
 async function loadIdentity(){
  const {data,error}=await db.auth.getUser();user=error?null:data.user;profile=null;
  if(user){const r=await db.from('profiles').select('id,role,active,full_name').eq('id',user.id).maybeSingle();if(r.error)throw r.error;profile=r.data;}
@@ -270,6 +291,7 @@ async function openFile(id,scroll=true){
  })};
  }
  if($('sendForSignature'))$('sendForSignature').onclick=e=>{if(isEditingInfo()){notice('Save or cancel your changes before sending the application.',true);return;}if((pending||e.currentTarget.dataset.pending==='true')&&!confirm('Resend the invitation? This replaces the previous signing link.'))return;return busyRun(e.currentTarget,async()=>{
+ const connection=await gmail('status').catch(()=>null);
  const {data:token,error}=await db.rpc('vfc_broker_create_signing_link',{p_application:id});
  if(error||!token)throw error||Error('Unable to create signing request.');
  const link=location.origin+'/sign/?token='+token;
@@ -283,6 +305,22 @@ async function openFile(id,scroll=true){
  const active=await db.rpc('vfc_broker_signing_history',{p_application:id});
  if(selected!==id)return;
  if(!active.error&&active.data?.length){const record=active.data[0];$('signingHistory').innerHTML=signingRows(active.data);$('signingProgress').innerHTML=signingProgress(record);document.querySelectorAll('#openedFile .sign-state').forEach(badge=>{badge.textContent='Awaiting signature';badge.className='sign-state is-pending';});const trigger=$('sendForSignature');if(trigger){trigger.dataset.pending='true';trigger.textContent='Resend Invitation';}
+ if(!connection){notice('Gmail status is unavailable. Open the email draft to send the signing link.',true);return;}
+ if(connection.email){
+  try{
+   const mailed=await gmail('send_invitation',{signing_id:record.id,token});
+   if(selected!==id)return;
+   if(mailed.email_status!=='sent')throw Error('Gmail delivery was not confirmed. Check Sent before resending.');
+   $('signingEmailPanel').innerHTML='<div class="broker-link-ready"><b>Signing invitation sent through Gmail.</b></div>';
+   notice(mailed.audit_recorded?'Signing email sent and logged.':'Gmail sent the signing email. The audit entry could not be confirmed.',!mailed.audit_recorded);
+  }catch(error){
+   if(selected!==id)return;
+   const message=$('signingEmailPanel').querySelector('p');
+   if(message)message.textContent='The signing link is ready. Check Gmail Sent before sending another copy.';
+   notice(errText(error),true);
+  }
+  return;
+ }
  const mailed=await db.functions.invoke('vfc-sign',{body:{action:'send_invitation',signing_id:record.id,token}});
  if(selected!==id)return;
  if(!mailed.error&&mailed.data?.email_status==='sent'){$('signingEmailPanel').innerHTML='<div class="broker-link-ready"><b>Signing email sent successfully through Apps Script.</b></div>';notice('Signing email sent and logged.')}else notice('Signing link created; open the email draft to send it.');
@@ -389,5 +427,9 @@ $('cards').onclick=e=>{const bell=e.target.closest('[data-deal-bell]');if(bell){
 $('application').onsubmit=e=>{e.preventDefault();const form=e.currentTarget;busyRun(e.submitter,async()=>{const f=new FormData(form);if(!f.get('email'))throw Error('Client email is required for secure intake.');const payload=Object.fromEntries(f.entries());payload.amount=payload.requestedAmount;delete payload.requestedAmount;const {data,error}=await db.rpc('broker_create_full_application',{p_payload:payload});if(error)throw error;notice('Application saved securely to your broker account.');form.reset();await refresh();await openFile(data)})};
 async function syncPortal(){if(document.hidden||!authorized()||working||chatPolling)return;chatPolling=true;const owner=user.id;try{const r=await db.from('applications').select('id,status,submitted_at').eq('broker_id',owner).limit(250);if(r.error)throw r.error;if(!authorized()||user.id!==owner){chatPolling=false;return;}for(const row of r.data||[]){const a=apps.find(x=>x.id===row.id);if(a)Object.assign(a,row);}if(workspaceView==='dashboard'||workspaceView==='deals')render();const opened=apps.find(a=>a.id===selected);if(opened&&$('openedFile')&&!isEditingInfo()&&!working){const editable=['draft','submitted','under_review','additional_documents_required','conditional_approval','approved'].includes(opened.status);if(editable!==!!$('editClientInfo'))await openFile(opened.id,false);}}catch(e){console.warn('Status sync failed',e.message);}try{await Promise.allSettled([refreshDashboardNotifications(),selected&&activeFileTab==='activity'?refreshDealChat(selected):refreshChatCounts(),selected&&activeFileTab==='activity'?refreshDecision(selected):Promise.resolve()]);}finally{chatPolling=false;}}
 setInterval(syncPortal,5000);window.addEventListener('focus',syncPortal);document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncPortal()});
-(async()=>{try{await loadIdentity();}catch(e){gate();notice('Unable to connect: '+errText(e),true,true)}})();
+(async()=>{try{await loadIdentity();if(authorized()&&['#gmail=connected','#gmail=failed'].includes(location.hash)){
+ const connected=location.hash==='#gmail=connected';
+ history.replaceState(null,'',location.pathname+location.search);
+ notice(connected?'Gmail connected. Signing invitations will use your connected Google account.':'Gmail could not be connected. Try again from the Gmail menu.',!connected);
+ }}catch(e){gate();notice('Unable to connect: '+errText(e),true,true)}})();
 })();
