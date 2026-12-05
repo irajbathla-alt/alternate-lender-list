@@ -790,11 +790,10 @@ body:has(#loginPanel:not([hidden]))>.demo-banner{display:none}
 #loginPanel:has(#brokerGoogleSwitch:not([hidden])) :is(.broker-auth-login-title,.broker-auth-divider,.broker-auth-create){display:none}
 #loginPanel:has(#brokerGoogleSwitch:not([hidden])) .broker-auth-request-title{display:block}
 #loginPanel[data-mode="email-signup"] :is(.broker-auth-login-title,.broker-auth-create){display:none}
-#loginPanel[data-mode="email-signup"] #brokerEmailSignupForm{margin-top:14px}
 #loginPanel #backToBrokerLogin{margin-top:8px}
 @media(prefers-reduced-motion:reduce){#loginPanel .btn{transition:none}}
 #loginPanel :is(h1,p,label,button,.broker-auth-divider,.broker-auth-create){text-align:left;text-transform:capitalize}
-#loginPanel .broker-auth-divider::before{display:none}
+#loginPanel .broker-auth-divider{text-align:center}
 #loginPanel input{text-transform:none}
 #loginPanel #loginForm input{min-height:42px;padding-block:8px}
 #loginPanel .broker-google-signup{justify-content:center;text-align:center}
@@ -812,15 +811,15 @@ body:has(#loginPanel:not([hidden]))>.demo-banner{display:none}
     <button type="submit" class="btn">Sign in</button>
   </form>
   <button type="button" id="resetPassword" class="broker-textbtn">Forgot password?</button>
-  <div class="broker-auth-divider"><span>or</span></div>
-  <button type="button" id="brokerGoogleSignup" class="btn broker-google-signup">Continue with Google</button>
-  <div class="broker-auth-create">New to the portal? <button type="button" class="broker-textbtn" id="openBrokerEmailSignup">Create a broker account</button></div>
   <form id="brokerEmailSignupForm" hidden>
     <label>Email address<input name="email" type="email" autocomplete="username" required placeholder="broker@company.com"></label>
     <label>Password<input name="password" type="password" autocomplete="new-password" minlength="8" required aria-describedby="brokerPasswordHelp"></label>
     <p id="brokerPasswordHelp">Use at least 8 characters.</p>
     <button type="submit" class="btn">Create account</button>
   </form>
+  <div class="broker-auth-divider"><span>or</span></div>
+  <button type="button" id="brokerGoogleSignup" class="btn broker-google-signup">Continue with Google</button>
+  <div class="broker-auth-create">New to the portal? <button type="button" class="broker-textbtn" id="openBrokerEmailSignup">Create a broker account</button></div>
   <button type="button" id="backToBrokerLogin" class="broker-textbtn" hidden>Back to sign in</button>
   <form id="brokerAccessRequest" hidden>
     <label>Full name<input id="brokerRequestName" name="name" autocomplete="name" minlength="2" maxlength="120" required></label>
