@@ -26,6 +26,25 @@ async function startGmailConnection(){
  if(destination.origin!==URL||destination.pathname!=='/functions/v1/vfc-gmail/authorize')throw Error('Invalid Gmail connection address.');
  location.assign(destination.href);
 }
+function showSigningGmailStatus(status, message, connectLabel){
+ if(!status?.isConnected)return;
+ status.textContent=message;
+ const button=$('signingGmailConnect');
+ if(button){
+  button.hidden=!connectLabel;
+  button.textContent=connectLabel||'Connect Gmail';
+ }
+}
+async function refreshSigningGmailStatus(){
+ const status=$('signingGmailStatus');
+ if(!status)return;
+ try{
+  const {email}=await gmail('status');
+  showSigningGmailStatus(status,email?'Gmail connected as '+email:'Gmail is not connected.',email?null:'Connect Gmail');
+ }catch{
+  showSigningGmailStatus(status,'Gmail status is unavailable. Email drafts are available.');
+ }
+}
 async function offerGmailDuringSignup(){
  try{
   const {email}=await gmail('status');
@@ -56,6 +75,7 @@ gmailButton.onclick=()=>busyRun(null,async()=>{
    if(!confirm('Disconnect '+connectedGmail+' from VFC Sign?'))return;
    await gmail('disconnect');
    showGmailStatus(null);
+   await refreshSigningGmailStatus();
    return;
   }
   if(isEditingInfo()){gmailStatus.textContent='Save or cancel your application changes before connecting Gmail.';return;}
@@ -290,7 +310,7 @@ async function openFile(id,scroll=true){
 
  '</div>'+
  panel('signing')+
- '<section class="broker-workflow-panel"><div class="broker-workflow-title"><div><h3>Client Application &amp; Signing</h3><p class="subtle">Send the application to the client by email. No client account required.</p></div><div class="broker-actions">'+(canEdit&&!signed?'<button type="button" class="btn" id="sendForSignature">'+(pending?'Resend Invitation':detailData.signing.some(x=>x.status==='signed')?'Send Revised Application for Signature':'Send Application for Signature')+'</button>':'')+'</div></div><div id="signingEmailPanel"></div><div class="broker-sign-summary"><span class="sign-state '+(signed?'is-signed':pending?'is-pending':'')+'">'+esc(signingStatus(signed||pending||detailData.signing.find(x=>x.current_version)))+'</span><button type="button" class="btn secondary" id="refreshSignature">Refresh Status</button></div><div id="signingProgress">'+signingProgress(signed||pending||detailData.signing.find(x=>x.current_version))+'</div><div id="signingHistory">'+signingRows(detailData.signing)+'</div></section>'+
+ '<section class="broker-workflow-panel"><div class="broker-workflow-title"><div><h3>Client Application &amp; Signing</h3><p class="subtle">Send the application to the client by email. No client account required.</p></div><div class="broker-actions">'+(canEdit&&!signed?'<button type="button" class="btn" id="sendForSignature">'+(pending?'Resend Invitation':detailData.signing.some(x=>x.status==='signed')?'Send Revised Application for Signature':'Send Application for Signature')+'</button>':'')+'</div></div>'+(canEdit&&!signed?'<div class="broker-actions"><span class="subtle" id="signingGmailStatus" role="status">Checking Gmail connection…</span><button type="button" class="btn secondary" id="signingGmailConnect" hidden>Connect Gmail</button></div>':'')+'<div id="signingEmailPanel"></div><div class="broker-sign-summary"><span class="sign-state '+(signed?'is-signed':pending?'is-pending':'')+'">'+esc(signingStatus(signed||pending||detailData.signing.find(x=>x.current_version)))+'</span><button type="button" class="btn secondary" id="refreshSignature">Refresh Status</button></div><div id="signingProgress">'+signingProgress(signed||pending||detailData.signing.find(x=>x.current_version))+'</div><div id="signingHistory">'+signingRows(detailData.signing)+'</div></section>'+
 
  '<div class="broker-actions"><button class="btn secondary" id="downloadPdf">Download Draft PDF</button><button class="btn" id="submitAdmin" '+(a.submitted_at?'disabled':'')+'>'+(a.submitted_at?'Submitted to Admin':'Submit to Admin')+'</button>'+(cleanTest&&!a.submitted_at?'<button class="btn secondary" id="testSubmit">Submit Fictional TEST File</button>':'')+'</div><p class="subtle">Submission requires a recorded electronic signature and accepted required checklist items. The test exception accepts only fictional records without documents.</p>'+
 
@@ -322,6 +342,14 @@ async function openFile(id,scroll=true){
  setEditing(false);await refresh(false);notice('Information saved with an audit entry.');
  })};
  }
+ const signingGmailButton=$('signingGmailConnect');
+ if(signingGmailButton){
+  signingGmailButton.onclick=()=>busyRun(signingGmailButton,async()=>{
+   if(isEditingInfo()){notice('Save or cancel your application changes before connecting Gmail.',true);return;}
+   await startGmailConnection();
+  });
+  void refreshSigningGmailStatus();
+ }
  if($('sendForSignature'))$('sendForSignature').onclick=e=>{if(isEditingInfo()){notice('Save or cancel your changes before sending the application.',true);return;}if((pending||e.currentTarget.dataset.pending==='true')&&!confirm('Resend the invitation? This replaces the previous signing link.'))return;return busyRun(e.currentTarget,async()=>{
  const connection=await gmail('status').catch(()=>null);
  const {data:token,error}=await db.rpc('vfc_broker_create_signing_link',{p_application:id});
@@ -332,7 +360,7 @@ async function openFile(id,scroll=true){
  const draft='mailto:'+encodeURIComponent(a.clients?.email||'')+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
  if(selected!==id)return;
  const trigger=$('sendForSignature');if(trigger)trigger.dataset.pending='true';
- const panel=$('signingEmailPanel');panel.innerHTML='<div class="broker-link-ready"><p><b>Secure signing link created.</b> Automatic email is not confirmed. Open the email draft and press Send, or copy the confidential link.</p><div class="broker-actions"><a class="btn" href="'+esc(draft)+'" id="signingMailDraft">Open Signing Email</a><button type="button" class="btn secondary" id="copySigningLink">Copy Signing Link</button></div></div>';
+ const panel=$('signingEmailPanel');panel.innerHTML='<div class="broker-link-ready"><p><b>Secure signing link created.</b> Automatic email is not confirmed. Open the email draft and press Send, or copy the confidential link.</p><div class="broker-actions"><a class="btn" href="'+esc(draft)+'" id="signingMailDraft">Open Email Draft</a><button type="button" class="btn secondary" id="copySigningLink">Copy Signing Link</button></div></div>';
  $('copySigningLink').onclick=async()=>{await navigator.clipboard.writeText(link);notice('Signing link copied. Treat it as confidential.')};
  const active=await db.rpc('vfc_broker_signing_history',{p_application:id});
  if(selected!==id)return;
@@ -348,8 +376,11 @@ async function openFile(id,scroll=true){
   }catch(error){
    if(selected!==id)return;
    const message=$('signingEmailPanel').querySelector('p');
-   if(message)message.textContent='The signing link is ready. Check Gmail Sent before sending another copy.';
-   notice(errText(error),true);
+   const reason=errText(error);
+   const reconnect=reason.includes('Reconnect Gmail');
+   if(reconnect)showSigningGmailStatus($('signingGmailStatus'),'Gmail authorization expired or was revoked.','Reconnect Gmail');
+   if(message)message.textContent=reconnect?'The signing link is ready. Open the email draft to send it now.':'The signing link is ready. Check Gmail Sent before sending another copy.';
+   notice(reason,true);
   }
   return;
  }
