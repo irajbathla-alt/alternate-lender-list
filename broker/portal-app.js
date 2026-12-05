@@ -20,6 +20,21 @@ async function gmail(action,params={}){
  if(data?.error)throw Error(data.error);
  return data;
 }
+async function startGmailConnection(){
+ const {url}=await gmail('connect');
+ const destination=new window.URL(url);
+ if(destination.origin!==URL||destination.pathname!=='/functions/v1/vfc-gmail/authorize')throw Error('Invalid Gmail connection address.');
+ location.assign(destination.href);
+}
+async function offerGmailAfterGoogleSignIn(){
+ if(!authorized())return;
+ try{
+  const {email}=await gmail('status');
+  if(!email)await startGmailConnection();
+ }catch{
+  notice('You are signed in. Gmail setup is unavailable right now. You can try again in Settings.',true);
+ }
+}
 function showGmailStatus(email){
  connectedGmail=email;
  gmailStatus.textContent=email?'Connected as '+email:'Connect Gmail to send signing invitations from your Google account.';
@@ -45,10 +60,7 @@ gmailButton.onclick=()=>busyRun(null,async()=>{
    return;
   }
   if(isEditingInfo()){gmailStatus.textContent='Save or cancel your application changes before connecting Gmail.';return;}
-  const {url}=await gmail('connect');
-  const destination=new window.URL(url);
-  if(destination.origin!==URL||destination.pathname!=='/functions/v1/vfc-gmail/authorize')throw Error('Invalid Gmail connection address.');
-  location.assign(destination.href);
+  await startGmailConnection();
  }catch(error){gmailStatus.textContent=errText(error);}
  finally{gmailButton.disabled=false;}
 });
@@ -452,6 +464,7 @@ async function finishGoogleSignup(){
  const session=data.session;
  const response=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
  if(response.error)throw response.error;
+ return true;
 }
 $('brokerGoogleSignup').onclick=e=>busyRun(e.currentTarget,async()=>{
  sessionStorage.setItem(googleIntent,'start');
@@ -527,7 +540,7 @@ $('cards').onclick=e=>{const bell=e.target.closest('[data-deal-bell]');if(bell){
 $('application').onsubmit=e=>{e.preventDefault();const form=e.currentTarget;busyRun(e.submitter,async()=>{const f=new FormData(form);if(!f.get('email'))throw Error('Client email is required for secure intake.');const payload=Object.fromEntries(f.entries());payload.amount=payload.requestedAmount;delete payload.requestedAmount;const {data,error}=await db.rpc('broker_create_full_application',{p_payload:payload});if(error)throw error;notice('Application saved securely to your broker account.');form.reset();await refresh();await openFile(data)})};
 async function syncPortal(){if(document.hidden||!authorized()||working||chatPolling)return;chatPolling=true;const owner=user.id;try{const r=await db.from('applications').select('id,status,submitted_at').eq('broker_id',owner).limit(250);if(r.error)throw r.error;if(!authorized()||user.id!==owner){chatPolling=false;return;}for(const row of r.data||[]){const a=apps.find(x=>x.id===row.id);if(a)Object.assign(a,row);}if(workspaceView==='dashboard'||workspaceView==='deals')render();const opened=apps.find(a=>a.id===selected);if(opened&&$('openedFile')&&!isEditingInfo()&&!working){const editable=['draft','submitted','under_review','additional_documents_required','conditional_approval','approved'].includes(opened.status);if(editable!==!!$('editClientInfo'))await openFile(opened.id,false);}}catch(e){console.warn('Status sync failed',e.message);}try{await Promise.allSettled([refreshDashboardNotifications(),selected&&activeFileTab==='activity'?refreshDealChat(selected):refreshChatCounts(),selected&&activeFileTab==='activity'?refreshDecision(selected):Promise.resolve()]);}finally{chatPolling=false;}}
 setInterval(syncPortal,5000);window.addEventListener('focus',syncPortal);document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncPortal()});
-(async()=>{try{let googleError=null;try{await finishGoogleSignup();}catch(error){googleError=error;}await loadBrokerEntry();if(googleError&&!authorized())notice(errText(googleError),true,true);if(authorized()&&['#gmail=connected','#gmail=failed'].includes(location.hash)){
+(async()=>{try{let googleError=null;let signedInWithGoogle=false;try{signedInWithGoogle=await finishGoogleSignup();}catch(error){googleError=error;}await loadBrokerEntry();if(signedInWithGoogle)await offerGmailAfterGoogleSignIn();if(googleError&&!authorized())notice(errText(googleError),true,true);if(authorized()&&['#gmail=connected','#gmail=failed'].includes(location.hash)){
  const connected=location.hash==='#gmail=connected';
  history.replaceState(null,'',location.pathname+location.search);
  notice(connected?'Gmail connected. Signing invitations will use your connected Google account.':'Gmail could not be connected. Try again from the Gmail menu.',!connected);
