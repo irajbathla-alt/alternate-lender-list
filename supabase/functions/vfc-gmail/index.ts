@@ -66,6 +66,11 @@ async function activeBroker(id: string) {
   return data?.active === true && data.role === "broker";
 }
 
+async function pendingGmailSignup(id: string) {
+  const { data } = await db.rpc("vfc_gmail_pending_signup", { p_user: id });
+  return data === true;
+}
+
 async function googleToken(fields: Record<string, string>) {
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST", body: new URLSearchParams({ client_id: clientId!, client_secret: clientSecret!, ...fields }),
@@ -93,25 +98,37 @@ async function browserFlow(req: Request, url: URL) {
       "vfc_gmail_browser=" + browser + cookieAttrs + "; Max-Age=600");
   }
   const browser = req.headers.get("cookie")?.match(/(?:^|;\s*)vfc_gmail_browser=([\w-]{43})(?:;|$)/)?.[1];
-  if (!browser) return finish("failed");
+  if (!browser) { console.warn("gmail callback: browser binding missing"); return finish("failed"); }
   const { data: flow } = await db.from("vfc_gmail_oauth_states").delete().eq("state_hash", stateHash)
     .eq("browser_hash", await hash(browser)).gt("expires_at", now).select("broker_id,verifier").maybeSingle();
   const code = url.searchParams.get("code");
-  if (!flow || !code || !(await activeBroker(flow.broker_id))) return finish("failed");
+  if (!flow || !code || !(await activeBroker(flow.broker_id)) && !(await pendingGmailSignup(flow.broker_id))) { console.warn("gmail callback: state or broker check failed"); return finish("failed"); }
   const token = await googleToken({
     grant_type: "authorization_code", code, code_verifier: flow.verifier, redirect_uri: base + "/callback",
   });
-  if (!token.ok || typeof token.data.refresh_token !== "string" || typeof token.data.access_token !== "string"
-      || !String(token.data.scope).split(" ").includes(scope)) return finish("failed");
+  if (!token.ok) {
+    const known = ["invalid_client", "invalid_grant", "unauthorized_client", "invalid_request"];
+    console.warn("gmail callback: token exchange rejected", known.includes(token.data.error) ? token.data.error : "other");
+    return finish("failed");
+  }
+  if (typeof token.data.refresh_token !== "string" || typeof token.data.access_token !== "string"
+      || !String(token.data.scope).split(" ").includes(scope)) {
+    console.warn("gmail callback: token or send permission missing", {
+      refresh: typeof token.data.refresh_token === "string", access: typeof token.data.access_token === "string",
+      send: String(token.data.scope).split(" ").includes(scope),
+    });
+    return finish("failed");
+  }
   const identity = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
     headers: { Authorization: "Bearer " + token.data.access_token }, signal: AbortSignal.timeout(10000),
   });
-  if (!identity.ok) return finish("failed");
+  if (!identity.ok) { console.warn("gmail callback: identity lookup rejected", identity.status); return finish("failed"); }
   const { email, email_verified } = await identity.json();
-  if (email_verified !== true || !address(email)) return finish("failed");
+  if (email_verified !== true || !address(email)) { console.warn("gmail callback: verified identity missing"); return finish("failed"); }
   const { error } = await db.from("vfc_gmail_connections").upsert({
     broker_id: flow.broker_id, email, encrypted_refresh_token: await encrypt(token.data.refresh_token, flow.broker_id),
   });
+  if (error) console.warn("gmail callback: connection storage failed");
   return finish(error ? "failed" : "connected");
 }
 
@@ -189,9 +206,13 @@ Deno.serve(async (req: Request) => {
     const { data } = await db.auth.getUser(bearer);
     const person = data.user;
     if (!person) return json(origin, 401, { error: "Broker sign-in required." });
-    if (!(await activeBroker(person.id))) return json(origin, 403, { error: "Broker access required." });
-    if (!clientId || !clientSecret) return json(origin, 503, { error: "Gmail OAuth is not configured." });
     const input = await req.json();
+    const approved = await activeBroker(person.id);
+    const setupAction = input.action === "status" || input.action === "connect";
+    if (!approved && !(setupAction && await pendingGmailSignup(person.id))) {
+      return json(origin, 403, { error: "Broker access required." });
+    }
+    if (!clientId || !clientSecret) return json(origin, 503, { error: "Gmail OAuth is not configured." });
     if (input.action === "status") {
       const { data: connection, error } = await db.from("vfc_gmail_connections").select("email").eq("broker_id", person.id).maybeSingle();
       if (error) return json(origin, 503, { error: "Gmail connection status is unavailable." });
@@ -214,6 +235,7 @@ Deno.serve(async (req: Request) => {
     if (input.action === "send_invitation") return json(origin, 200, await sendInvitation(person.id, input));
     return json(origin, 400, { error: "Unknown Gmail request." });
   } catch {
+    if (browserRoute) console.warn("gmail callback: unexpected server error");
     return browserRoute ? finish("failed") : json(origin, 503, { error: "Gmail request could not be confirmed." });
   }
 });
