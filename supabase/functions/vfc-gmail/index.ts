@@ -132,10 +132,10 @@ async function browserFlow(req: Request, url: URL) {
   return finish(error ? "failed" : "connected");
 }
 
-function signingMessage(from: string, to: string, subject: string, description: string, link: string) {
+function signingMessage(from: string, to: string, subject: string, description: string, link: string, pnwLink?: string) {
   const boundary = "vfc-" + crypto.randomUUID();
-  const plain = ["Hello,", "", description, "", "Please Review and Sign: " + link, "", "Vancouver Finance Company Inc."].join("\r\n");
-  const html = `<!doctype html><html lang="en"><body style="margin:0;background:#edf3fa;font-family:Arial,sans-serif;color:#263342"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:22px 12px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#fff;border:1px solid #dbe4ee;border-radius:12px;text-align:left"><tr><td style="padding:26px"><p style="margin:0 0 14px;font-size:12px;letter-spacing:1px;color:#355575">VANCOUVER FINANCE COMPANY INC.</p><h1 style="margin:0 0 16px;font-size:22px;font-weight:500">Signature requested</h1><p style="margin:0 0 12px;line-height:1.5">Hello,</p><p style="margin:0 0 22px;line-height:1.5">${description}</p><table role="presentation" cellspacing="0" cellpadding="0"><tr><td bgcolor="#0866e5" style="border-radius:8px"><a href="${link}" style="display:inline-block;padding:12px 18px;color:#fff;font-size:15px;font-weight:600;text-decoration:none">Please Review and Sign</a></td></tr></table></td></tr></table></td></tr></table></body></html>`;
+  const plain = ["Hello,", "", description, "", "Please Review and Sign: " + link, ...(pnwLink ? ["", "Complete and sign your Personal Net Worth Statement: " + pnwLink] : []), "", "Vancouver Finance Company Inc."].join("\r\n");
+  const html = `<!doctype html><html lang="en"><body style="margin:0;background:#edf3fa;font-family:Arial,sans-serif;color:#263342"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:22px 12px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#fff;border:1px solid #dbe4ee;border-radius:12px;text-align:left"><tr><td style="padding:26px"><p style="margin:0 0 14px;font-size:12px;letter-spacing:1px;color:#355575">VANCOUVER FINANCE COMPANY INC.</p><h1 style="margin:0 0 16px;font-size:22px;font-weight:500">Signature requested</h1><p style="margin:0 0 12px;line-height:1.5">Hello,</p><p style="margin:0 0 22px;line-height:1.5">${description}</p><table role="presentation" cellspacing="0" cellpadding="0"><tr><td bgcolor="#0866e5" style="border-radius:8px"><a href="${link}" style="display:inline-block;padding:12px 18px;color:#fff;font-size:15px;font-weight:600;text-decoration:none">Please Review and Sign</a></td></tr>${pnwLink ? `<tr><td style="padding-top:12px"><a href="${pnwLink}" style="display:inline-block;background:#0866e5;border-radius:8px;padding:12px 18px;color:#fff;font-size:15px;font-weight:600;text-decoration:none">Complete and Sign Net Worth Statement</a></td></tr>` : ""}</table></td></tr></table></td></tr></table></body></html>`;
   const part = (type: string, content: string) => [
     "--" + boundary,
     "Content-Type: " + type + "; charset=UTF-8",
@@ -162,6 +162,20 @@ async function sendInvitation(brokerId: string, input: Record<string, unknown>) 
       || (await hash(input.token)) !== rec.token_hash || !address(rec.signer_email)) {
     return { error: "Signing request is unavailable." };
   }
+  let pnwRequest;
+  if (input.pnw_request_id !== undefined || input.pnw_token !== undefined) {
+    if (typeof input.pnw_token !== "string" || !/^[a-f0-9]{64}$/.test(input.pnw_token)
+        || typeof input.pnw_request_id !== "string" || !/^[0-9a-f-]{36}$/i.test(input.pnw_request_id)) {
+      return { error: "Invalid net worth statement link." };
+    }
+    const { data } = await db.from("vfc_pnw_requests")
+      .select("id,signer_email,token_hash,expires_at,created_at")
+      .eq("id", input.pnw_request_id).eq("application_id", rec.application_id).eq("broker_id", brokerId)
+      .is("revoked_at", null).is("signed_at", null).is("send_state", null).maybeSingle();
+    if (!data || data.signer_email !== rec.signer_email || Date.parse(data.expires_at) <= Date.now()
+        || data.token_hash !== await hash(input.pnw_token)) return { error: "Net worth statement link is unavailable." };
+    pnwRequest = data;
+  }
   const { data: connection } = await db.from("vfc_gmail_connections").select("email,encrypted_refresh_token")
     .eq("broker_id", brokerId).maybeSingle();
   if (!connection || !address(connection.email)) return { error: "Connect Gmail before sending." };
@@ -174,10 +188,19 @@ async function sendInvitation(brokerId: string, input: Record<string, unknown>) 
   }
   const { error: claimed } = await db.from("vfc_gmail_invitation_attempts").insert({ signing_id: rec.id, status: "sending" });
   if (claimed) return { error: "An email has already been attempted for this signing link." };
+  if (pnwRequest) {
+    const { data } = await db.from("vfc_pnw_requests").update({ send_state: "sending" })
+      .eq("id", pnwRequest.id).is("send_state", null).is("revoked_at", null).select("id").maybeSingle();
+    if (!data) {
+      await db.from("vfc_gmail_invitation_attempts").delete().eq("signing_id", rec.id);
+      return { error: "Net worth statement could not be added." };
+    }
+  }
   const mime = signingMessage(connection.email, rec.signer_email,
-    "Please sign your Vancouver Finance Company application",
-    "Please review and electronically sign your financing application.",
-    portal + "/sign/?token=" + input.token);
+    pnwRequest ? "Please sign your Vancouver Finance Company forms" : "Please sign your Vancouver Finance Company application",
+    pnwRequest ? "Please review and sign your financing application, then complete and sign your Personal Net Worth Statement." : "Please review and electronically sign your financing application.",
+    portal + "/sign/?token=" + input.token,
+    pnwRequest ? portal + "/pnw/#" + input.pnw_token : undefined);
   const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
     method: "POST", headers: { Authorization: "Bearer " + token.data.access_token, "Content-Type": "application/json" },
     body: JSON.stringify({ raw: urlEncode(encoder.encode(mime)) }), signal: AbortSignal.timeout(15000),
@@ -185,9 +208,16 @@ async function sendInvitation(brokerId: string, input: Record<string, unknown>) 
   if (!response.ok) {
     if ([400, 401, 403, 429].includes(response.status)) {
       await db.from("vfc_gmail_invitation_attempts").delete().eq("signing_id", rec.id);
+      if (pnwRequest) await db.from("vfc_pnw_requests").update({ send_state: "failed" }).eq("id", pnwRequest.id);
       return { error: "Gmail rejected the invitation. Check the connected account and try again." };
     }
     return { error: "Gmail delivery could not be confirmed. Check Sent before resending." };
+  }
+  if (pnwRequest) {
+    await db.from("vfc_pnw_requests").update({ send_state: "sent" }).eq("id", pnwRequest.id);
+    await db.from("vfc_pnw_requests").update({ revoked_at: new Date().toISOString() })
+      .eq("application_id", rec.application_id).eq("broker_id", brokerId)
+      .lt("created_at", pnwRequest.created_at).is("signed_at", null).is("revoked_at", null);
   }
   const message = await response.json();
   const [progress, audit] = await Promise.all([
