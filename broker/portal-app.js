@@ -751,7 +751,7 @@ function renderPersonalNetWorth(app, details, panel) {
  ];
  const form=document.createElement('form');
  form.addEventListener('submit',event=>event.preventDefault());
- form.innerHTML='<h3>Personal Net Worth Statement</h3><p class="subtle">Fill in what you know. The client can complete or correct the editable PDF. Download it, then attach it to the email draft before sending.</p>';
+ form.innerHTML='<div class="file-section-heading"><h3>Personal Net Worth Statement</h3><div class="inline-edit-actions"><button type="button" class="btn secondary" id="editPnw" aria-label="Edit personal net worth statement" title="Edit personal net worth statement" style="align-items:center;justify-content:center;width:34px;height:34px;padding:0;color:#292929;background:#fff;border:1px solid #ccc"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 5 5L9 20l-6 1 1-6L16 3Z"/><path d="m13 6 5 5"/></svg></button><button type="button" class="btn secondary" id="cancelPnwEdit" hidden>Cancel</button><button type="button" class="btn" id="donePnwEdit" hidden>Done</button></div></div><p class="subtle">Fill in what you know. The client can complete or correct the editable PDF. Download it, then attach it to the email draft before sending.</p>';
  const fields=sections.map(([title,labels])=>{
   const group=document.createElement('fieldset');
   group.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin:14px 0;padding:12px;border:1px solid #ddd;border-radius:8px';
@@ -790,6 +790,30 @@ function renderPersonalNetWorth(app, details, panel) {
  status.setAttribute('role','status');
  form.append(actions,status);
  panel.append(form);
+ const edit=$('editPnw'),cancel=$('cancelPnwEdit'),done=$('donePnwEdit');
+ const inputs=fields.flat().map(({input})=>input);
+ let previousValues=[];
+ function setPnwEditing(editing){
+  inputs.forEach(input=>{input.readOnly=!editing;});
+  edit.hidden=editing;
+  cancel.hidden=!editing;
+  done.hidden=!editing;
+ }
+ setPnwEditing(false);
+ edit.onclick=()=>{
+  previousValues=inputs.map(input=>input.value);
+  setPnwEditing(true);
+  inputs[0]?.focus();
+ };
+ cancel.onclick=()=>{
+  inputs.forEach((input,index)=>{input.value=previousValues[index];});
+  setPnwEditing(false);
+  edit.focus();
+ };
+ done.onclick=()=>{
+  setPnwEditing(false);
+  edit.focus();
+ };
  actions.querySelector('button').onclick=()=>{
   try{
    const {jsPDF}=window.jspdf;
