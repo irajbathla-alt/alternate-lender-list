@@ -315,6 +315,7 @@ async function openFile(id,scroll=true){
 
  '</div>'+
  panel('signing')+
+ (brokerFinancing.product==='Equipment'?'<section class="broker-workflow-panel"><div class="broker-workflow-title"><h3>Personal Net Worth Statement</h3><button type="button" class="btn secondary" id="openPnw">Open PNW Form</button></div></section>':'')+
  '<section class="broker-workflow-panel"><div class="broker-workflow-title"><div><h3>Client Application &amp; Signing</h3><p class="subtle">Send the application to the client by email. No client account required.</p></div><div class="broker-actions">'+(canEdit&&!signed?'<button type="button" class="btn" id="sendForSignature">'+(pending?'Resend Invitation':detailData.signing.some(x=>x.status==='signed')?'Send Revised Application for Signature':'Send Application for Signature')+'</button>':'')+'</div></div>'+(canEdit&&!signed?'<div class="broker-actions"><span class="subtle" id="signingGmailStatus" role="status">Checking Gmail connection…</span><button type="button" class="btn secondary" id="signingGmailConnect" hidden>Connect Gmail</button></div>':'')+'<div id="signingEmailPanel"></div><div class="broker-sign-summary"><span class="sign-state '+(signed?'is-signed':pending?'is-pending':'')+'">'+esc(signingStatus(signed||pending||detailData.signing.find(x=>x.current_version)))+'</span><button type="button" class="btn secondary" id="refreshSignature">Refresh Status</button></div><div id="signingProgress">'+signingProgress(signed||pending||detailData.signing.find(x=>x.current_version))+'</div><div id="signingHistory">'+signingRows(detailData.signing)+'</div></section>'+
 
  '<div class="broker-actions"><button class="btn secondary" id="downloadPdf">Download Draft PDF</button><button class="btn" id="submitAdmin" '+(a.submitted_at?'disabled':'')+'>'+(a.submitted_at?'Submitted to Admin':'Submit to Admin')+'</button>'+(cleanTest&&!a.submitted_at?'<button class="btn secondary" id="testSubmit">Submit Fictional TEST File</button>':'')+'</div><p class="subtle">Submission requires a recorded electronic signature and accepted required checklist items. The test exception accepts only fictional records without documents.</p>'+
@@ -327,6 +328,7 @@ async function openFile(id,scroll=true){
  $('dealDrawerClose').onclick=$('dealDrawerBackdrop').onclick=()=>setDealDrawer(false,true);
  document.querySelectorAll('#openedFile [data-file-tab]').forEach(b=>{b.onclick=()=>{if(selectFileTab(b.dataset.fileTab))$('dealMenuToggle').focus({preventScroll:true});};});
  $('closeFile').onclick=$('dealSideBack').onclick=()=>navigateWorkspace('deals');
+ if($('openPnw'))$('openPnw').onclick=()=>openPersonalNetWorth(a);
  $('refreshSignature').onclick=e=>busyRun(e.currentTarget,async()=>{await openFile(id,false);notice('Signing status refreshed.')});
  if($('editClientInfo')){
  const form=$('editClientForm');
@@ -724,3 +726,106 @@ setInterval(syncPortal,5000);window.addEventListener('focus',syncPortal);documen
  }
  }}catch(e){gate();notice('Unable to connect: '+errText(e),true,true)}finally{document.body.classList.remove('broker-starting');}})();
 })();
+function openPersonalNetWorth(app) {
+ const sections=[
+  ['Personal Information',['Full Name','Statement Date','Date of Birth','Phone','Residential Address','Residence Status','Time at Address','Previous Address','Employer','Position','Time with Employer','Previous Employer','Primary Financial Institution','Number of Dependents']],
+  ['Monthly Income & Expenses (CAD)',['Employment Income','Other Income','Housing Costs','Other Monthly Expenses']],
+  ['Assets (CAD)',['Cash and Deposits','Investments and Registered Savings','Vehicles','Real Estate (Ownership Share)','Other Assets','Total Assets']],
+  ['Liabilities (CAD)',['Credit Card Balances','Lines of Credit','Personal Loans','Vehicle Loans or Leases','Mortgages (Ownership Share)','Other Liabilities','Total Liabilities','Total Monthly Debt Payments','Net Worth (Assets Less Liabilities)']],
+  ['Real Estate Schedule',['Property 1: Address, Type and Ownership %','Property 1: Value, Mortgage Balance and Lender','Property 1: Monthly Mortgage, Taxes, Fees and Rent','Property 2: Address, Type and Ownership %','Property 2: Value, Mortgage Balance and Lender','Property 2: Monthly Mortgage, Taxes, Fees and Rent']],
+  ['Declarations (Enter Yes or No and Details)',['Bankruptcy','Outstanding Income Taxes','Claims or Lawsuits','Deferred Property Taxes','Repossession','Guarantees or Other Contingent Liabilities','Additional Details']]
+ ];
+ const dialog=document.createElement('dialog');
+ dialog.setAttribute('aria-label','Personal Net Worth Statement');
+ dialog.style.cssText='width:min(680px,calc(100% - 24px));max-height:85dvh;overflow:auto;padding:20px;border:1px solid #ddd;border-radius:12px;background:#fff;color:#262626';
+ const form=document.createElement('form');
+ form.method='dialog';
+ form.innerHTML='<div class="broker-workflow-title"><h3>Personal Net Worth Statement</h3><button class="btn secondary" value="close" formnovalidate>Close</button></div><p class="subtle">Fill in what you know. The client can complete or correct the editable PDF. Download it, then attach it to the email draft before sending.</p>';
+ const fields=sections.map(([title,labels])=>{
+  const group=document.createElement('fieldset');
+  group.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin:14px 0;padding:12px;border:1px solid #ddd;border-radius:8px';
+  const legend=document.createElement('legend');
+  legend.textContent=title;
+  group.append(legend);
+  const entries=labels.map(label=>{
+   const row=document.createElement('label');
+   row.textContent=label;
+   const input=document.createElement('input');
+   input.type='text';
+   input.maxLength=180;
+   input.autocomplete='off';
+   input.style.cssText='display:block;width:100%;box-sizing:border-box';
+   if(label==='Full Name')input.value=app.clients?.full_name||'';
+   if(label==='Statement Date')input.value=new Date().toLocaleDateString('en-CA');
+   row.append(input);
+   group.append(row);
+   return {label,input};
+  });
+  form.append(group);
+  return entries;
+ });
+ const actions=document.createElement('div');
+ actions.className='broker-actions';
+ actions.innerHTML='<button type="button" class="btn">Download Fillable PDF</button>';
+ const draft=document.createElement('a');
+ draft.className='btn secondary';
+ draft.textContent='Open Client Email Draft';
+ draft.href='mailto:'+encodeURIComponent(app.clients?.email||'')+'?subject='+encodeURIComponent('Personal Net Worth Statement | Vancouver Finance Company')+'&body='+encodeURIComponent('Hello,\n\nPlease open the attached Personal Net Worth Statement in a PDF reader, complete the remaining fields, and save a copy. Please contact us to arrange secure return of the completed document.\n\nThank you,\nVancouver Finance Company Inc.');
+ actions.append(draft);
+ const status=document.createElement('p');
+ status.setAttribute('role','status');
+ form.append(actions,status);
+ dialog.append(form);
+ document.body.append(dialog);
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ actions.querySelector('button').onclick=()=>{
+  try{
+   const {jsPDF}=window.jspdf;
+   const doc=new jsPDF({unit:'pt',format:'letter'});
+   const width=doc.internal.pageSize.getWidth();
+   let y;
+   function startPage(){
+    doc.setTextColor(38);
+    doc.setFontSize(10);
+    doc.text('VANCOUVER FINANCE COMPANY INC.',38,42);
+    doc.setFontSize(21);
+    doc.text('Personal Net Worth Statement',38,69);
+    y=100;
+   }
+   function field(name,label,value,x,w){
+    doc.setFontSize(9);
+    doc.text(label,x,y);
+    doc.setDrawColor(170);
+    doc.rect(x,y+5,w,23);
+    const field=new doc.AcroFormTextField();
+    field.fieldName=name;
+    field.Rect=[x+1,y+6,w-2,21];
+    field.fontSize=9;
+    field.maxLength=180;
+    field.value=value;
+    doc.addField(field);
+   }
+   startPage();
+   fields.forEach((entries,sectionIndex)=>{
+    if(sectionIndex===2||sectionIndex===4){doc.addPage();startPage();}
+    doc.setFontSize(13);
+    doc.text(sections[sectionIndex][0],38,y);
+    y+=23;
+    const columns=sectionIndex>=4?1:2;
+    const w=(width-76-(columns-1)*12)/columns;
+    entries.forEach(({label,input},i)=>{
+     field('pnw_'+sectionIndex+'_'+i,label,input.value,38+(i%columns)*(w+12),w);
+     if(i%columns===columns-1||i===entries.length-1)y+=40;
+    });
+    y+=7;
+   });
+   doc.setFontSize(9);
+   doc.text('I certify that the information in this statement is true, correct, and complete.',38,y);
+   y+=21;
+   doc.text('Signature: _______________________________________     Date: __________________',38,y);
+   doc.save('VFC-Personal-Net-Worth.pdf');
+   status.textContent='PDF downloaded. Attach it to the client email draft before sending.';
+  }catch(error){status.textContent='Could not generate the PDF. '+errText(error);}
+ };
+ dialog.showModal();
+}
