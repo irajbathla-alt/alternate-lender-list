@@ -882,6 +882,11 @@ function renderPersonalNetWorth(app, details, panel) {
  signedCopy.onclick=()=>downloadPnw(signedRecord);
  function downloadPnw(signed){
   try{
+   if(window.vfcPnwTemplate&&(!signed||signed.values.length===183)){
+    window.vfcPnwTemplate.download(signed?.values||inputs.map(input=>input.value),signed);
+    status.textContent='PDF downloaded.';
+    return;
+   }
    const {jsPDF}=window.jspdf;
    const doc=new jsPDF({unit:'pt',format:'letter'});
    const width=doc.internal.pageSize.getWidth();
