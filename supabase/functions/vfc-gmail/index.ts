@@ -193,6 +193,60 @@ async function sendInvitation(brokerId: string, input: Record<string, unknown>) 
   return { email_status: "sent", audit_recorded: !audit.error && !progress.error };
 }
 
+async function sendPnwInvitation(brokerId: string, input: Record<string, unknown>) {
+  if (typeof input.token !== "string" || !/^[a-f0-9]{64}$/.test(input.token)
+      || typeof input.request_id !== "string" || !/^[0-9a-f-]{36}$/i.test(input.request_id)) {
+    return { error: "Invalid PNW request." };
+  }
+  const { data: rec } = await db.from("vfc_pnw_requests")
+    .select("id,application_id,signer_email,token_hash,expires_at,created_at")
+    .eq("id", input.request_id).eq("broker_id", brokerId).is("revoked_at", null).maybeSingle();
+  if (!rec || Date.parse(rec.expires_at) <= Date.now()
+      || (await hash(input.token)) !== rec.token_hash || !address(rec.signer_email)) {
+    return { error: "PNW request is unavailable." };
+  }
+  const { data: connection } = await db.from("vfc_gmail_connections").select("email,encrypted_refresh_token")
+    .eq("broker_id", brokerId).maybeSingle();
+  if (!connection || !address(connection.email)) return { error: "Connect Gmail before sending." };
+
+  const token = await googleToken({
+    grant_type: "refresh_token", refresh_token: await decrypt(connection.encrypted_refresh_token, brokerId),
+  });
+  if (!token.ok || typeof token.data.access_token !== "string") {
+    return { error: "Gmail authorization is unavailable. Reconnect Gmail and try again." };
+  }
+  const { data: claimed } = await db.from("vfc_pnw_requests").update({ send_state: "sending" })
+    .eq("id", rec.id).is("send_state", null).select("id").maybeSingle();
+  if (!claimed) return { error: "An email has already been attempted for this link." };
+  const body = [
+    "Hello,", "",
+    "Please use the link below to complete and electronically sign your Personal Net Worth Statement.", "",
+    portal + "/pnw/#" + input.token, "",
+    "No login is required. The link expires in 72 hours.", "", "Thank you,", "Vancouver Finance Company Inc.",
+  ].join("\r\n");
+  const mime = [
+    "From: " + connection.email, "To: " + rec.signer_email, "Subject: Complete and sign your Personal Net Worth Statement",
+    "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "",
+    (encode(encoder.encode(body)).match(/.{1,76}/g) || []).join("\r\n"), "",
+  ].join("\r\n");
+  const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+    method: "POST", headers: { Authorization: "Bearer " + token.data.access_token, "Content-Type": "application/json" },
+    body: JSON.stringify({ raw: urlEncode(encoder.encode(mime)) }), signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) {
+    if ([400, 401, 403, 429].includes(response.status)) {
+      await db.from("vfc_pnw_requests").update({ send_state: "failed" }).eq("id", rec.id);
+      return { error: "Gmail rejected the invitation. Check the connected account and try again." };
+    }
+    return { error: "Gmail delivery could not be confirmed. Check Sent before resending." };
+  }
+  await db.from("vfc_pnw_requests").update({ send_state: "sent" }).eq("id", rec.id);
+  await db.from("vfc_pnw_requests").update({ revoked_at: new Date().toISOString() })
+    .eq("application_id",rec.application_id).eq("broker_id",brokerId)
+    .lt("created_at",rec.created_at).is("signed_at",null).is("revoked_at",null);
+  return { email_status: "sent" };
+}
+
 Deno.serve(async (req: Request) => {
   const url = new URL(req.url);
   const origin = req.headers.get("Origin") || "";
@@ -232,6 +286,7 @@ Deno.serve(async (req: Request) => {
       const { error } = await db.from("vfc_gmail_connections").delete().eq("broker_id", person.id);
       return json(origin, error ? 503 : 200, error ? { error: "Could not disconnect Gmail." } : { disconnected: true });
     }
+    if (input.action === "send_pnw_invitation") return json(origin, 200, await sendPnwInvitation(person.id, input));
     if (input.action === "send_invitation") return json(origin, 200, await sendInvitation(person.id, input));
     return json(origin, 400, { error: "Unknown Gmail request." });
   } catch {
