@@ -1,0 +1,1 @@
+revoke execute on function public.vfc_pnw_submit(text,jsonb,text,boolean) from anon,authenticated;
