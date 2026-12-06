@@ -132,13 +132,31 @@ async function browserFlow(req: Request, url: URL) {
   return finish(error ? "failed" : "connected");
 }
 
+function signingMessage(from: string, to: string, subject: string, description: string, link: string) {
+  const boundary = "vfc-" + crypto.randomUUID();
+  const plain = ["Hello,", "", description, "", "Please Review and Sign: " + link, "", "Vancouver Finance Company Inc."].join("\r\n");
+  const html = `<!doctype html><html lang="en"><body style="margin:0;background:#edf3fa;font-family:Arial,sans-serif;color:#263342"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:22px 12px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#fff;border:1px solid #dbe4ee;border-radius:12px;text-align:left"><tr><td style="padding:26px"><p style="margin:0 0 14px;font-size:12px;letter-spacing:1px;color:#355575">VANCOUVER FINANCE COMPANY INC.</p><h1 style="margin:0 0 16px;font-size:22px;font-weight:500">Signature requested</h1><p style="margin:0 0 12px;line-height:1.5">Hello,</p><p style="margin:0 0 22px;line-height:1.5">${description}</p><table role="presentation" cellspacing="0" cellpadding="0"><tr><td bgcolor="#0866e5" style="border-radius:8px"><a href="${link}" style="display:inline-block;padding:12px 18px;color:#fff;font-size:15px;font-weight:600;text-decoration:none">Please Review and Sign</a></td></tr></table></td></tr></table></td></tr></table></body></html>`;
+  const part = (type: string, content: string) => [
+    "--" + boundary,
+    "Content-Type: " + type + "; charset=UTF-8",
+    "Content-Transfer-Encoding: base64",
+    "",
+    (encode(encoder.encode(content)).match(/.{1,76}/g) || []).join("\r\n"),
+  ].join("\r\n");
+  return [
+    "From: " + from, "To: " + to, "Subject: " + subject, "MIME-Version: 1.0",
+    'Content-Type: multipart/alternative; boundary="' + boundary + '"', "",
+    part("text/plain", plain), part("text/html", html), "--" + boundary + "--", "",
+  ].join("\r\n");
+}
+
 async function sendInvitation(brokerId: string, input: Record<string, unknown>) {
   if (typeof input.token !== "string" || !/^[a-f0-9]{64}$/.test(input.token)
       || typeof input.signing_id !== "string" || !/^[0-9a-f-]{36}$/i.test(input.signing_id)) {
     return { error: "Invalid signing request." };
   }
   const { data: rec } = await db.from("vfc_signing_links")
-    .select("id,application_id,signer_name,signer_email,status,token_hash,expires_at,application_snapshot")
+    .select("id,application_id,signer_name,signer_email,status,token_hash,expires_at")
     .eq("id", input.signing_id).eq("broker_id", brokerId).maybeSingle();
   if (!rec || rec.status !== "pending" || Date.parse(rec.expires_at) <= Date.now()
       || (await hash(input.token)) !== rec.token_hash || !address(rec.signer_email)) {
@@ -156,21 +174,10 @@ async function sendInvitation(brokerId: string, input: Record<string, unknown>) 
   }
   const { error: claimed } = await db.from("vfc_gmail_invitation_attempts").insert({ signing_id: rec.id, status: "sending" });
   if (claimed) return { error: "An email has already been attempted for this signing link." };
-  const snapshot = rec.application_snapshot || {};
-  const amount = snapshot.requested_amount == null ? "Not provided" : "CAD $" + Number(snapshot.requested_amount).toLocaleString("en-CA");
-  const body = [
-    "Hello " + String(rec.signer_name || "").slice(0, 150) + ",", "",
-    "Please review and electronically sign your Vancouver Finance Company financing application using the secure link below:", "",
-    portal + "/sign/?token=" + input.token, "",
-    "Business: " + String(snapshot.business_name || "").slice(0, 300),
-    "Product: " + String(snapshot.product || "").slice(0, 100), "Amount: " + amount, "",
-    "No login is required. Your link expires in 72 hours.", "", "Thank you,", "Vancouver Finance Company Inc.",
-  ].join("\r\n");
-  const mime = [
-    "From: " + connection.email, "To: " + rec.signer_email, "Subject: Please sign your Vancouver Finance Company application",
-    "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "",
-    (encode(encoder.encode(body)).match(/.{1,76}/g) || []).join("\r\n"), "",
-  ].join("\r\n");
+  const mime = signingMessage(connection.email, rec.signer_email,
+    "Please sign your Vancouver Finance Company application",
+    "Please review and electronically sign your financing application.",
+    portal + "/sign/?token=" + input.token);
   const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
     method: "POST", headers: { Authorization: "Bearer " + token.data.access_token, "Content-Type": "application/json" },
     body: JSON.stringify({ raw: urlEncode(encoder.encode(mime)) }), signal: AbortSignal.timeout(15000),
@@ -218,17 +225,10 @@ async function sendPnwInvitation(brokerId: string, input: Record<string, unknown
   const { data: claimed } = await db.from("vfc_pnw_requests").update({ send_state: "sending" })
     .eq("id", rec.id).is("send_state", null).select("id").maybeSingle();
   if (!claimed) return { error: "An email has already been attempted for this link." };
-  const body = [
-    "Hello,", "",
-    "Please use the link below to complete and electronically sign your Personal Net Worth Statement.", "",
-    portal + "/pnw/#" + input.token, "",
-    "No login is required. The link expires in 72 hours.", "", "Thank you,", "Vancouver Finance Company Inc.",
-  ].join("\r\n");
-  const mime = [
-    "From: " + connection.email, "To: " + rec.signer_email, "Subject: Complete and sign your Personal Net Worth Statement",
-    "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "",
-    (encode(encoder.encode(body)).match(/.{1,76}/g) || []).join("\r\n"), "",
-  ].join("\r\n");
+  const mime = signingMessage(connection.email, rec.signer_email,
+    "Complete and sign your Personal Net Worth Statement",
+    "Please complete and electronically sign your Personal Net Worth Statement.",
+    portal + "/pnw/#" + input.token);
   const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
     method: "POST", headers: { Authorization: "Bearer " + token.data.access_token, "Content-Type": "application/json" },
     body: JSON.stringify({ raw: urlEncode(encoder.encode(mime)) }), signal: AbortSignal.timeout(15000),
