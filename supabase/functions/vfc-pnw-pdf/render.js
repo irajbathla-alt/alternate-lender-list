@@ -8,6 +8,22 @@ function valuesForTemplate(values){
  const byName=new Map(oldFields.flatMap((name,index)=>name?[[name,values?.[index]||'']]:[]));
  return template.fields.map(field=>byName.get(field[5])||'');
 }
+ function labelFor(index){
+  const [, , , , ,name,choice]=template.fields[index];
+  if(choice)return name+' - '+(choice==='Sep#20Div'?'Separated or Divorced':choice);
+  const incomeRow=index>=38&&index<70?Math.floor((index-38)/4)+1:null;
+  if(incomeRow)return ['Income Type','Monthly Income','Expense Type','Monthly Expense'][(index-38)%4]+' - Row '+incomeRow;
+  return name.replace(/^Current Value(?=\S)/,'Current Value - ')
+   .replace(/^Current Balance(?=\S)/,'Current Balance - ')
+   .replace(/^Monthly Payments(?=\S)/,'Monthly Payments - ')
+   .replace(/^(Property [A-D])(?=\S)/,'$1 - ')
+   .replace(/^(Total)(Assets|Liabilities|Payments)$/,'$1 $2')
+   .replace(/HomeCell/,'Home / Cell').replace(/yyyymmdd/gi,' (YYYY-MM-DD)')
+   .replace(/_2$/,' - 2')
+   .replace(/([a-z])([A-Z])/g,'$1 $2')
+   .replace(/(\D)([2-9])$/,'$1 $2')
+   .replace(/ {2,}/g,' ');
+ }
 function buildPdf(values,signed){
  const doc=new window.jspdf.jsPDF({unit:'pt',format:'letter'});
  const data=valuesForTemplate(values);
@@ -26,22 +42,6 @@ function buildPdf(values,signed){
   doc.text(signed?'SIGNED STATEMENT':'FILLABLE STATEMENT',left,86);
   doc.setTextColor(38);
   y=132;
- }
- function labelFor(index){
-  const [, , , , ,name,choice]=template.fields[index];
-  if(choice)return name+' - '+(choice==='Sep#20Div'?'Separated or Divorced':choice);
-  const incomeRow=index>=38&&index<70?Math.floor((index-38)/4)+1:null;
-  if(incomeRow)return ['Income Type','Monthly Income','Expense Type','Monthly Expense'][(index-38)%4]+' - Row '+incomeRow;
-  return name.replace(/^Current Value(?=\S)/,'Current Value - ')
-   .replace(/^Current Balance(?=\S)/,'Current Balance - ')
-   .replace(/^Monthly Payments(?=\S)/,'Monthly Payments - ')
-   .replace(/^(Property [A-D])(?=\S)/,'$1 - ')
-   .replace(/^(Total)(Assets|Liabilities|Payments)$/,'$1 $2')
-   .replace(/HomeCell/,'Home / Cell').replace(/yyyymmdd/gi,' (YYYY-MM-DD)')
-   .replace(/_2$/,' - 2')
-   .replace(/([a-z])([A-Z])/g,'$1 $2')
-   .replace(/(\D)([2-9])$/,'$1 $2')
-   .replace(/ {2,}/g,' ');
  }
  function drawSection(name,indices){
   const shown=signed?indices.filter(index=>String(data[index]||'').trim()):indices;
@@ -96,22 +96,17 @@ function buildPdf(values,signed){
   const lines=doc.splitTextToSize(paragraph,504);
   doc.text(lines,54,y,{lineHeightFactor:1.18});y+=lines.length*10.03+5;
  }
+ y+=144;
  if(signed){
-  const signature=doc.splitTextToSize(signed.signature,470);
-  const hasReceipt=/^[a-f0-9-]{36}$/i.test(signed.id||'')&&/^[a-f0-9]{64}$/.test(signed.record_sha256||'');
-  const blockHeight=78+signature.length*12+(hasReceipt?25:0);
-  doc.setFillColor(246,246,248);doc.setDrawColor(218,218,222);
-  doc.roundedRect(54,y-3,504,blockHeight,9,9,'FD');
-  doc.setFont('helvetica','bold');doc.setFontSize(9);
-  doc.text('VFC  /  ELECTRONIC SIGNING RECORD',69,y+15);
-  doc.setFontSize(11);doc.text(signature,69,y+34);
-  let recordY=y+37+signature.length*12;
-  doc.setFont('helvetica','normal');doc.setFontSize(8);
-  doc.text('Signed (UTC)  '+new Date(signed.signed_at).toISOString(),69,recordY);
-  if(hasReceipt){
-   doc.text('Record ID  '+signed.id,69,recordY+14);
-   doc.text('Signed record SHA-256',69,recordY+28);
-   doc.setFont('courier','normal');doc.text(signed.record_sha256,69,recordY+41);
+  doc.setFont('helvetica','normal');doc.setFontSize(10);
+  const signature=doc.splitTextToSize('Electronically signed by '+signed.signature,504);
+  doc.text(signature,54,y);
+  y+=signature.length*12+6;
+  doc.setFontSize(8.5);
+  doc.text('Signed (UTC)  '+new Date(signed.signed_at).toISOString(),54,y);
+  if(/^[a-f0-9-]{36}$/i.test(signed.id||'')&&/^[a-f0-9]{64}$/.test(signed.record_sha256||'')){
+   doc.text('Record ID  '+signed.id,54,y+14);
+   doc.text('Signed record SHA-256  '+signed.record_sha256,54,y+28);
   }
  }else doc.text('Signature: _______________________________________     Date: __________________',54,y);
  const pages=doc.getNumberOfPages();
