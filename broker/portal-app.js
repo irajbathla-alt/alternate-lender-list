@@ -315,7 +315,11 @@ async function openFile(id,scroll=true){
 
  '</div>'+
  panel('signing')+
- '<section class="broker-workflow-panel"><div class="broker-workflow-title"><div><h3>Client Application &amp; Signing</h3><p class="subtle">Send the application to the client by email. No client account required.</p></div><div class="broker-actions">'+(canEdit&&!signed?'<button type="button" class="btn" id="sendForSignature">'+(pending?'Resend Invitation':detailData.signing.some(x=>x.status==='signed')?'Send Revised Application for Signature':'Send Application for Signature')+'</button>':'')+'</div></div>'+(canEdit&&!signed?'<div class="broker-actions"><span class="subtle" id="signingGmailStatus" role="status">Checking Gmail connection…</span><button type="button" class="btn secondary" id="signingGmailConnect" hidden>Connect Gmail</button></div>':'')+'<div id="signingEmailPanel"></div><div class="broker-sign-summary"><span class="sign-state '+(signed?'is-signed':pending?'is-pending':'')+'">'+esc(signingStatus(signed||pending||detailData.signing.find(x=>x.current_version)))+'</span><button type="button" class="btn secondary" id="refreshSignature">Refresh Status</button></div><div id="signingProgress">'+signingProgress(signed||pending||detailData.signing.find(x=>x.current_version))+'</div><div id="signingHistory">'+signingRows(detailData.signing)+'</div></section>'+
+ '<section class="broker-workflow-panel"><div class="broker-workflow-title"><div><h3>Client Application &amp; Signing</h3><p class="subtle">Select the forms to email to your client.</p></div></div>'+
+ ((canEdit&&!signed)||brokerFinancing.product==='Equipment'?'<fieldset class="signing-form-picker"><legend>Forms to Send</legend>'+
+  (canEdit&&!signed?'<label><input type="checkbox" id="signPickApplication" checked><span><b>Financing Application</b><small>Review and sign the application.</small></span></label>':'')+
+  (brokerFinancing.product==='Equipment'?'<label><input type="checkbox" id="signPickPnw" '+(canEdit&&!signed?'':'checked')+'><span><b>Personal Net Worth Statement</b><small>Complete and sign online.</small></span></label>':'')+
+ '</fieldset><div class="broker-actions"><button type="button" class="btn" id="sendForSignature">Send Selected Forms</button><span class="subtle" id="signingGmailStatus" role="status">Checking Gmail connection…</span><button type="button" class="btn secondary" id="signingGmailConnect" hidden>Connect Gmail</button></div>':'')+'<div id="signingEmailPanel"></div><div class="broker-sign-summary"><span class="sign-state '+(signed?'is-signed':pending?'is-pending':'')+'">'+esc(signingStatus(signed||pending||detailData.signing.find(x=>x.current_version)))+'</span><button type="button" class="btn secondary" id="refreshSignature">Refresh Status</button></div><div id="signingProgress">'+signingProgress(signed||pending||detailData.signing.find(x=>x.current_version))+'</div><div id="signingHistory">'+signingRows(detailData.signing)+'</div></section>'+
 
  '<div class="broker-actions"><button class="btn secondary" id="downloadPdf">Download Draft PDF</button><button class="btn" id="submitAdmin" '+(a.submitted_at?'disabled':'')+'>'+(a.submitted_at?'Submitted to Admin':'Submit to Admin')+'</button>'+(cleanTest&&!a.submitted_at?'<button class="btn secondary" id="testSubmit">Submit Fictional TEST File</button>':'')+'</div><p class="subtle">Submission requires a recorded electronic signature and accepted required checklist items. The test exception accepts only fictional records without documents.</p>'+
 
@@ -327,6 +331,11 @@ async function openFile(id,scroll=true){
  $('dealDrawerClose').onclick=$('dealDrawerBackdrop').onclick=()=>setDealDrawer(false,true);
  document.querySelectorAll('#openedFile [data-file-tab]').forEach(b=>{b.onclick=()=>{if(selectFileTab(b.dataset.fileTab))$('dealMenuToggle').focus({preventScroll:true});};});
  $('closeFile').onclick=$('dealSideBack').onclick=()=>navigateWorkspace('deals');
+ function pnwValues(){
+  const panel=$('personalPnwPanel');
+  if(!panel.firstElementChild)renderPersonalNetWorth(a,d,panel);
+  return [...panel.querySelectorAll('fieldset input')].map(input=>input.value);
+ }
  const personalTab=$('personalFormTab');
  if(personalTab){
   const businessTab=$('businessFormTab'),personalPanel=$('personalPnwPanel');
@@ -407,8 +416,32 @@ async function openFile(id,scroll=true){
   });
   void refreshSigningGmailStatus();
  }
- if($('sendForSignature'))$('sendForSignature').onclick=e=>{if(isEditingInfo()){notice('Save or cancel your changes before sending the application.',true);return;}if((pending||e.currentTarget.dataset.pending==='true')&&!confirm('Resend the invitation? This replaces the previous signing link.'))return;return busyRun(e.currentTarget,async()=>{
+ if($('sendForSignature')){
+ const sendButton=$('sendForSignature'),applicationPick=$('signPickApplication'),pnwPick=$('signPickPnw');
+ const updateSendButton=()=>{sendButton.disabled=!applicationPick?.checked&&!pnwPick?.checked;};
+ if(applicationPick)applicationPick.onchange=updateSendButton;
+ if(pnwPick)pnwPick.onchange=updateSendButton;
+ sendButton.onclick=e=>{
+  if(isEditingInfo()){notice('Save or cancel your changes before sending forms.',true);return;}
+  const sendApplication=Boolean(applicationPick?.checked),sendPnw=Boolean(pnwPick?.checked);
+  if(!sendApplication&&!sendPnw)return;
+  const resending=sendApplication&&(pending||sendButton.dataset.pending==='true');
+  if((sendPnw||resending)&&!confirm((resending?'This replaces the previous application signing link. ':'')+'Send the selected forms to '+(a.clients?.email||'the client')+'?'))return;
+  return busyRun(e.currentTarget,async()=>{
  const connection=await gmail('status').catch(()=>null);
+ let pnwRequest;
+ if(sendPnw){
+  if(!connection?.email)throw Error('Connect Gmail to send the Personal Net Worth Statement.');
+  const {data,error}=await db.rpc('vfc_pnw_create',{p_application:id,p_values:pnwValues()});
+  if(error||!data)throw error||Error('Unable to create the net worth statement link.');
+  pnwRequest=data;
+  if(!sendApplication){
+   const mailed=await gmail('send_pnw_invitation',{request_id:data.id,token:data.token});
+   if(mailed.email_status!=='sent')throw Error('Delivery could not be confirmed. Check Gmail Sent before retrying.');
+   if(selected===id)notice('Personal Net Worth Statement sent.');
+   return;
+  }
+ }
  const {data:token,error}=await db.rpc('vfc_broker_create_signing_link',{p_application:id});
  if(error||!token)throw error||Error('Unable to create signing request.');
  const link=location.origin+'/sign/?token='+token;
@@ -417,18 +450,22 @@ async function openFile(id,scroll=true){
  const draft='mailto:'+encodeURIComponent(a.clients?.email||'')+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
  if(selected!==id)return;
  const trigger=$('sendForSignature');if(trigger)trigger.dataset.pending='true';
- const panel=$('signingEmailPanel');panel.innerHTML='<div class="broker-link-ready"><p><b>Secure signing link created.</b> Automatic email is not confirmed. Open the email draft and press Send, or copy the confidential link.</p><div class="broker-actions"><a class="btn" href="'+esc(draft)+'" id="signingMailDraft">Open Email Draft</a><button type="button" class="btn secondary" id="copySigningLink">Copy Signing Link</button></div></div>';
- $('copySigningLink').onclick=async()=>{await navigator.clipboard.writeText(link);notice('Signing link copied. Treat it as confidential.')};
+ const panel=$('signingEmailPanel');panel.innerHTML=pnwRequest?'<div class="broker-link-ready"><p>Sending both forms through Gmail…</p></div>':'<div class="broker-link-ready"><p><b>Secure signing link created.</b> Automatic email is not confirmed. Open the email draft and press Send, or copy the confidential link.</p><div class="broker-actions"><a class="btn" href="'+esc(draft)+'" id="signingMailDraft">Open Email Draft</a><button type="button" class="btn secondary" id="copySigningLink">Copy Signing Link</button></div></div>';
+ if($('copySigningLink'))$('copySigningLink').onclick=async()=>{await navigator.clipboard.writeText(link);notice('Signing link copied. Treat it as confidential.')};
  const active=await db.rpc('vfc_broker_signing_history',{p_application:id});
  if(selected!==id)return;
+ if(pnwRequest&&(active.error||!active.data?.length)){
+  panel.textContent='The application signing link could not be confirmed. The email was not sent.';
+  return;
+ }
  if(!active.error&&active.data?.length){const record=active.data[0];$('signingHistory').innerHTML=signingRows(active.data);$('signingProgress').innerHTML=signingProgress(record);document.querySelectorAll('#openedFile span.sign-state').forEach(badge=>{badge.textContent='Awaiting signature';badge.className='sign-state is-pending';});const trigger=$('sendForSignature');if(trigger){trigger.dataset.pending='true';trigger.textContent='Resend Invitation';}
  if(!connection){notice('Gmail status is unavailable. Open the email draft to send the signing link.',true);return;}
  if(connection.email){
   try{
-   const mailed=await gmail('send_invitation',{signing_id:record.id,token});
+   const mailed=await gmail('send_invitation',{signing_id:record.id,token,...(pnwRequest?{pnw_request_id:pnwRequest.id,pnw_token:pnwRequest.token}:{})});
    if(selected!==id)return;
    if(mailed.email_status!=='sent')throw Error('Gmail delivery was not confirmed. Check Sent before resending.');
-   $('signingEmailPanel').innerHTML='<div class="broker-link-ready"><b>Signing invitation sent through Gmail.</b></div>';
+   $('signingEmailPanel').innerHTML='<div class="broker-link-ready"><b>'+(pnwRequest?'Both forms sent in one email.':'Signing invitation sent through Gmail.')+'</b></div>';
    notice(mailed.audit_recorded?'Signing email sent and logged.':'Gmail sent the signing email. The audit entry could not be confirmed.',!mailed.audit_recorded);
   }catch(error){
    if(selected!==id)return;
@@ -436,7 +473,7 @@ async function openFile(id,scroll=true){
    const reason=errText(error);
    const reconnect=reason.includes('Reconnect Gmail');
    if(reconnect)showSigningGmailStatus($('signingGmailStatus'),'Gmail authorization expired or was revoked.','Reconnect Gmail');
-   if(message)message.textContent=reconnect?'The signing link is ready. Open the email draft to send it now.':'The signing link is ready. Check Gmail Sent before sending another copy.';
+   if(message)message.textContent=pnwRequest?'The links were not confirmed as emailed together. Check Gmail Sent before retrying.':reconnect?'The signing link is ready. Open the email draft to send it now.':'The signing link is ready. Check Gmail Sent before sending another copy.';
    notice(reason,true);
   }
   return;
@@ -445,7 +482,9 @@ async function openFile(id,scroll=true){
  if(selected!==id)return;
  if(!mailed.error&&mailed.data?.email_status==='sent'){$('signingEmailPanel').innerHTML='<div class="broker-link-ready"><b>Signing email sent successfully through Apps Script.</b></div>';notice('Signing email sent and logged.')}else notice('Signing link created; open the email draft to send it.');
  }
- });};
+ }).finally(()=>{sendButton.textContent='Send Selected Forms';updateSendButton();});
+ };
+ }
  document.querySelectorAll('.signed-copy').forEach(button=>button.onclick=e=>busyRun(e.currentTarget,async()=>{
  const {data,error}=await db.functions.invoke('vfc-sign',{body:{action:'broker_download',signing_id:button.dataset.id}});
  if(error||!data?.url)throw error||Error(data?.error||'Unable to download signed PDF');
