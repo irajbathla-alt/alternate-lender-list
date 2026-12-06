@@ -890,8 +890,10 @@ function renderPersonalNetWorth(app, details, panel) {
     doc.setTextColor(38);
     doc.setFontSize(10);
     doc.text('VANCOUVER FINANCE COMPANY INC.',38,42);
-    doc.setFontSize(21);
+    doc.setFont('times','normal');
+    doc.setFontSize(24);
     doc.text('Personal Net Worth Statement',38,69);
+    doc.setFont('helvetica','normal');
     y=100;
    }
    function field(name,label,value,x,w){
@@ -908,24 +910,49 @@ function renderPersonalNetWorth(app, details, panel) {
     if(signed)field.readOnly=true;
     doc.addField(field);
    }
-   startPage();
    let signedIndex=0;
-   fields.forEach((entries,sectionIndex)=>{
-    if(sectionIndex===2||sectionIndex===4){doc.addPage();startPage();}
-    doc.setFontSize(13);
-    doc.text(sections[sectionIndex][0],38,y);
-    y+=23;
-    const columns=sectionIndex>=4?1:2;
-    const w=(width-76-(columns-1)*12)/columns;
-    entries.forEach(({label,input},i)=>{
-     field('pnw_'+sectionIndex+'_'+i,label,signed?signed.values[signedIndex++]:input.value,38+(i%columns)*(w+12),w);
-     if(i%columns===columns-1||i===entries.length-1)y+=40;
+   const gap=14, half=(width-76-gap)/2;
+   function drawSection(sectionIndex,x,w,columns=1,lineHeight=39){
+    doc.setFont('helvetica','bold');
+    doc.setFontSize(12);
+    doc.text(sections[sectionIndex][0],x,y);
+    doc.setFont('helvetica','normal');
+    y+=21;
+    const fieldWidth=(w-(columns-1)*gap)/columns;
+    fields[sectionIndex].forEach(({label,input},index,entries)=>{
+     field('pnw_'+sectionIndex+'_'+index,label,signed?signed.values[signedIndex++]:input.value,x+(index%columns)*(fieldWidth+gap),fieldWidth);
+     if(index%columns===columns-1||index===entries.length-1)y+=lineHeight;
     });
-    y+=7;
-   });
+    y+=9;
+   }
+   startPage();
+   drawSection(0,38,width-76,2);
+   drawSection(1,38,width-76,2);
+   doc.addPage();
+   startPage();
+   const netWorthTop=y;
+   drawSection(2,38,half);
+   const assetsEnd=y;
+   y=netWorthTop;
+   drawSection(3,38+half+gap,half);
+   y=Math.max(assetsEnd,y);
+   drawSection(4,38,width-76,2);
+   doc.addPage();
+   startPage();
+   drawSection(5,38,width-76,2);
+   doc.setFontSize(12);
+   doc.setFont('helvetica','bold');
+   doc.text('Consent and Signature',38,y);
+   y+=19;
    doc.setFontSize(9);
-   doc.text('I certify that the information in this statement is true, correct, and complete.',38,y);
-   y+=21;
+   doc.setFont('helvetica','normal');
+   const consentText=signed?.consent||"I certify that this statement is true, correct, and complete. I agree to sign it electronically.\n\nEach person signing below declares that all information provided in this Business Financing Application is true, accurate, and complete.\nI/We authorize Vancouver Finance Company Inc., its affiliated companies, partner lenders, funding providers, Authorized Agents, and designated representatives — including, but not limited to, Merchant Growth, Sheaves Capital, KM Capital, Canacap Funding, Journey Capital, iCapital, Vancity, and Xuper Funding — to obtain, verify, exchange, and disclose personal, business, financial, banking, and credit information as reasonably required to assess, arrange, obtain, or service financing or other financial products on my/our behalf.\nI/We authorize Vancouver Finance Company Inc. and its designated representatives to obtain credit bureau reports and, where reasonably required in connection with my/our financing request, additional credit reports or credit-monitoring information for up to 12 months from the date of this consent. I/We also consent to being contacted by Vancouver Finance Company Inc. by email, telephone, text message, or other electronic means regarding my/our application, financing opportunities, products, services, renewals, updates, and related financial information. Marketing consent may be withdrawn at any time, subject to communications otherwise permitted or required by law. I/We agree that an electronic or photocopied version of this consent shall have the same validity as the original.\nI/We acknowledge and authorize Vancouver Finance Company Inc. to use the information and documents provided for AI-assisted financial assessment and the development, testing, and improvement of its artificial intelligence models using appropriately anonymized information, subject to applicable privacy laws and data protection safeguards.\nI/We consent to the collection, use, and disclosure of my/our personal and business information in accordance with Vancouver Finance Company Inc.’s Privacy & Consent Policy, available at https://vancouverfinancecompany.com/privacy-and-consent";
+   for(const paragraph of consentText.split(/\n+/)){
+    const lines=doc.splitTextToSize(paragraph,width-76);
+    doc.text(lines,38,y,{lineHeightFactor:1.28});
+    y+=lines.length*11.52+7;
+   }
+   y+=8;
    if(signed){
     const signature=doc.splitTextToSize('Electronically signed by '+signed.signature,width-76);
     doc.text(signature,38,y);
