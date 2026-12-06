@@ -1,0 +1,102 @@
+import nodemailer from "npm:nodemailer@10.6.3";
+import { createClient } from "npm:@supabase/supabase-js@2.49.4";
+import { Buffer } from "node:buffer";
+
+const url = Deno.env.get("SUPABASE_URL")!;
+const db = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+const password = Deno.env.get("VFC_BROKER_ALERT_SMTP_PASSWORD");
+const mailbox = "info@vancouverfinancecompany.com";
+const origins = new Set(["https://vancouverfinancecompany.com", "https://www.vancouverfinancecompany.com"]);
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const email = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
+const limit = 12 * 1024 * 1024;
+
+Deno.serve(async (req) => {
+  const origin = req.headers.get("Origin") || "";
+  const headers = { "Access-Control-Allow-Origin": origins.has(origin) ? origin : "https://vancouverfinancecompany.com",
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+    "Access-Control-Allow-Methods": "POST, OPTIONS", Vary: "Origin" };
+  const respond = (status: number, data: object) => Response.json(data, { status, headers });
+  if (origin && !origins.has(origin)) return respond(403, { error: "Origin not allowed." });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers });
+  if (req.method !== "POST") return respond(405, { error: "Use POST." });
+  try {
+    const bearer = req.headers.get("Authorization")?.match(/^Bearer (\S+)$/i)?.[1];
+    if (!bearer) return respond(401, { error: "Admin sign-in required." });
+    const { data: auth } = await db.auth.getUser(bearer);
+    if (!auth.user) return respond(401, { error: "Admin sign-in required." });
+    const actor = auth.user.id;
+    const { data: profile } = await db.from("profiles").select("role,active").eq("id", actor).maybeSingle();
+    if (!profile?.active || profile.role !== "admin") return respond(403, { error: "VFC Admin access required." });
+
+    const input = await req.json().catch(() => null);
+    const appId = String(input?.application_id || "");
+    const recipient = String(input?.recipient_email || "").trim();
+    const subject = String(input?.subject || "").trim();
+    const message = String(input?.body || "").trim();
+    const ids = input?.document_ids;
+    if (!uuid.test(appId) || recipient.length > 180 || !email.test(recipient) || subject.length < 6 ||
+        subject.length > 180 || /[\r\n]/.test(subject) || message.length < 20 || message.length > 8000 ||
+        !Array.isArray(ids) || ids.length > 10 || ids.some(id => typeof id !== "string" || !uuid.test(id)) ||
+        new Set(ids).size !== ids.length || input?.authorization_confirmed !== true) {
+      return respond(400, { error: "Verify the lender email, message, document selection, and client authorization." });
+    }
+    if (!password) return respond(503, { error: "VFC mail is unavailable." });
+
+    const { data: app } = await db.from("applications").select("id,application_number,submitted_at,version").eq("id", appId).maybeSingle();
+    if (!app?.submitted_at) return respond(403, { error: "Only submitted applications can be emailed to lenders." });
+    const { data: signed } = await db.from("vfc_signing_links").select("id,signed_pdf_path,signed_pdf_sha256")
+      .eq("application_id", appId).eq("status", "signed").eq("application_snapshot->>version", String(app.version))
+      .order("signed_at", { ascending: false }).limit(1).maybeSingle();
+    if (!signed?.signed_pdf_path || !/^[a-f0-9]{64}$/i.test(signed.signed_pdf_sha256 || "")) {
+      return respond(409, { error: "The current application version must be signed before sending." });
+    }
+
+    const sources = [{ path: signed.signed_pdf_path, filename: "VFC-" + String(app.application_number).padStart(4, "0") + "-Signed-Application.pdf" }];
+    if (ids.length) {
+      const asAdmin = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: "Bearer " + bearer } } });
+      const { data: files, error } = await asAdmin.rpc("vfc_admin_document_inbox");
+      if (error) return respond(503, { error: "Could not verify shared documents." });
+      for (const id of ids) {
+        const file = files.find((f: any) => f.document_id === id && String(f.application_number) === String(app.application_number));
+        if (!file?.storage_path || file.scan_status !== "clean") return respond(400, { error: "Only shared documents that passed their security scan can be attached." });
+        sources.push({ path: file.storage_path, filename: String(file.filename).replace(/[\r\n\u0000]/g, "").slice(0, 180) || "Shared document" });
+      }
+    }
+
+    const attempts = await db.from("audit_logs").select("id", { count: "exact", head: true }).eq("actor_id", actor)
+      .eq("action", "admin_lender_email_attempted").gte("created_at", new Date(Date.now() - 3600000).toISOString());
+    if (attempts.error) return respond(503, { error: "Could not verify the email audit log." });
+    if ((attempts.count || 0) >= 15) return respond(429, { error: "Hourly lender email limit reached." });
+    const attachments = [];
+    let total = 0;
+    for (const source of sources) {
+      const { data: file, error } = await db.storage.from("application-documents").download(source.path);
+      if (error || !file) return respond(503, { error: "An attachment could not be loaded." });
+      total += file.size;
+      if (total > limit) return respond(400, { error: "Attachments total more than 12 MB. Select fewer documents." });
+      attachments.push({ filename: source.filename, content: Buffer.from(await file.arrayBuffer()) });
+    }
+    const latest = await db.from("applications").select("version").eq("id", appId).maybeSingle();
+    if (latest.error || latest.data?.version !== app.version) return respond(409, { error: "The application changed. Reopen it before sending." });
+    const audit = { application_id: appId, actor_id: actor, entity_type: "application", entity_id: appId,
+      metadata: { recipient, application_version: app.version, signed_application_id: signed.id, document_ids: ids, email_provider: "private_email" } };
+    const attempted = await db.from("audit_logs").insert({ ...audit, action: "admin_lender_email_attempted" });
+    if (attempted.error) return respond(503, { error: "Could not record the send attempt. No email was sent." });
+
+    const mailer = nodemailer.createTransport({ host: "mail.privateemail.com", port: 465, secure: true,
+      auth: { user: mailbox, pass: password }, connectionTimeout: 6000, greetingTimeout: 6000, socketTimeout: 15000 });
+    try {
+      const delivery = await mailer.sendMail({ from: { name: "Vancouver Finance Company Inc.", address: mailbox },
+        to: recipient, subject, text: message, attachments });
+      if (!delivery.accepted.length) throw new Error("No recipient accepted");
+    } catch {
+      await db.from("audit_logs").insert({ ...audit, action: "admin_lender_email_unconfirmed" });
+      return respond(502, { error: "Mail acceptance could not be confirmed. Verify delivery before resending." });
+    }
+    const logged = await db.from("audit_logs").insert({ ...audit, action: "admin_lender_email_sent" });
+    return respond(200, { status: "sent", attachment_count: attachments.length, logged: !logged.error });
+  } catch {
+    return respond(503, { error: "The email request could not be confirmed." });
+  }
+});
