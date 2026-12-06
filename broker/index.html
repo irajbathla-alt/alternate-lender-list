@@ -820,6 +820,11 @@ body.broker-starting #brokerStartup{position:fixed;inset:0;z-index:10000;display
 #appView #brokerGmailAction:focus-visible,#appView #unreadOnly:focus-visible+.broker-switch-track{outline:2px solid #292929;outline-offset:3px}
 #appView #brokerGmailAction:disabled{opacity:.55;cursor:wait}
 @media(prefers-reduced-motion:reduce){#appView #brokerGmailAction,#appView .broker-switch-track,#appView #brokerGmailAction::before,#appView .broker-switch-track::before{transition:none}}
+</style><style id="vfc-portal-interaction">
+html{-webkit-tap-highlight-color:transparent}
+:where(a,button,input,select,textarea,summary,[role="button"],[role="switch"]){-webkit-tap-highlight-color:transparent;accent-color:#292929}
+:where(a,button,input,select,textarea,summary,[role="button"],[role="switch"]):focus-visible{outline:2px solid #727272;outline-offset:2px}
+input[type="search"]::-webkit-search-cancel-button{filter:grayscale(1)}
 </style></head><body class="broker-starting"><div id="brokerStartup" role="status"><span class="startup-spinner" aria-hidden="true"></span><span id="brokerStartupText">Loading Broker Portal…</span><a id="brokerStartupRetry" href="./" hidden>Reload Portal</a></div><script>
 setTimeout(function(){
   if(!document.body.classList.contains('broker-starting'))return;
