@@ -32,7 +32,7 @@ function mount(container,values){
 function buildPdf(values,signed){
  const doc=new window.jspdf.jsPDF({unit:'pt',format:'letter'});
  const data=valuesForTemplate(values);
- const left=54, width=504, gap=22, column=(width-gap)/2;
+ const left=54, width=504, labelWidth=216, gap=16, valueWidth=width-labelWidth-gap, fieldSize=9;
  let y;
  function startPage(title,first=false){
   if(!first)doc.addPage();
@@ -80,34 +80,27 @@ function buildPdf(values,signed){
    doc.setTextColor(38);y+=23;
    return;
   }
-  for(let i=0;i<shown.length;i+=2){
-   const row=shown.slice(i,i+2).map(index=>{
-    const choice=template.fields[index][6];
-    doc.setFont('helvetica','normal');doc.setFontSize(8);
-    const labels=doc.splitTextToSize(signed&&choice?template.fields[index][5]:labelFor(index),column-16);
-    doc.setFontSize(10);
-    const value=signed&&choice?choice.replace('Sep#20Div','Separated or Divorced'):data[index];
-    const lines=doc.splitTextToSize(value||' ',column-16);
-    return {index,labels,lines};
-   });
-   const h=Math.max(...row.map(x=>x.labels.length*10+(signed?x.lines.length*12:17)))+12;
-   if(y+h>725){startPage('Personal Net Worth Statement');heading(name+' (continued)');}
-   row.forEach(({index,labels,lines},position)=>{
-    const x=left+position*(column+gap);
-    doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(82);
-    doc.text(labels,x+8,y,{lineHeightFactor:1.25});
-    const valueY=y+labels.length*10+1;
-    doc.setTextColor(38);doc.setFontSize(10);
-    if(signed)doc.text(lines,x+8,valueY,{lineHeightFactor:1.2});
-    else{
-     const field=new doc.AcroFormTextField();
-     field.fieldName='pnw_'+index;field.Rect=[x+7,valueY-7,column-14,16];
-     field.fontSize=9;field.maxLength=180;field.value=data[index]||'';
-     doc.addField(field);
-    }
-    doc.setDrawColor(224);doc.line(x+8,y+h-8,x+column-8,y+h-8);
-   });
-   y+=h;
+  for(const index of shown){
+   const choice=template.fields[index][6];
+   const value=signed&&choice?choice.replace('Sep#20Div','Separated or Divorced'):data[index];
+   doc.setFont('helvetica','normal');doc.setFontSize(fieldSize);
+   const labels=doc.splitTextToSize(signed&&choice?template.fields[index][5]:labelFor(index),labelWidth-8);
+   const lines=doc.splitTextToSize(value||' ',valueWidth-8);
+   const height=Math.max(labels.length*11,signed?lines.length*11:16)+9;
+   if(y+height>725){startPage('Personal Net Worth Statement');heading(name+' (continued)');}
+   const valueX=left+labelWidth+gap;
+   doc.setTextColor(82);
+   doc.text(labels,left+8,y,{lineHeightFactor:11/fieldSize});
+   doc.setTextColor(38);
+   if(signed)doc.text(lines,valueX,y,{lineHeightFactor:11/fieldSize});
+   else{
+    const field=new doc.AcroFormTextField();
+    field.fieldName='pnw_'+index;field.Rect=[valueX,y-9,valueWidth-8,16];
+    field.fontSize=fieldSize;field.maxLength=180;field.value=data[index]||'';
+    doc.addField(field);
+   }
+   doc.setDrawColor(224);doc.line(left+8,y+height-12,left+width-8,y+height-12);
+   y+=height;
   }
   y+=8;
  }
