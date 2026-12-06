@@ -57,6 +57,7 @@ function showGmailStatus(email){
  connectedGmail=email;
  gmailStatus.textContent=email?'Connected as '+email:'Connect Gmail to send signing invitations from your Google account.';
  gmailButton.textContent=email?'Disconnect Gmail':'Connect Gmail';
+ gmailButton.setAttribute('aria-checked',String(Boolean(email)));
  gmailButton.hidden=false;
 }
 $('openBrokerSettings').onclick=async()=>{
