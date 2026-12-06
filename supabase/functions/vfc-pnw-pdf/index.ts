@@ -71,7 +71,7 @@ Deno.serve(async req=>{
   const {data:rec}=await query.maybeSingle();
   if(!rec)return result({error:"Unavailable"},404,origin);
   const bucket=sb.storage.from("application-documents");
-  const path="pnw-seals/"+rec.application_id+"/"+rec.id+"-v1.pdf";
+  const path="pnw-seals/"+rec.application_id+"/"+rec.id+"-v2.pdf";
   let {data:file}=await bucket.download(path);
   if(!file){
    const [{data:receipt},{data:app}]=await Promise.all([
