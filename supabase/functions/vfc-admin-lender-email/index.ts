@@ -14,6 +14,33 @@ const limit = 12 * 1024 * 1024;
 const mailer = () => nodemailer.createTransport({ host: "mail.privateemail.com", port: 465, secure: true,
       auth: { user: mailbox, pass: password }, connectionTimeout: 6000, greetingTimeout: 6000, socketTimeout: 15000 });
 
+function advisorEmail(number: string, isMessage: boolean) {
+  const portal = "https://vancouverfinancecompany.com/broker/";
+  const brand = "Vancouver Finance Company Inc.";
+  const title = isMessage ? "You have a new message" : "An update is available";
+  const intro = isMessage
+    ? "VFC Admin has sent you a new message about this application."
+    : "VFC Admin has posted an update to this financing application.";
+  const instruction = "Sign in to the Broker Portal to review the details and any next steps.";
+  const privacy = "For your privacy, financing details stay in the Broker Portal.";
+  return {
+    text: [title, intro, instruction, "Review Your File: " + portal, "Application: " + number, privacy, brand].join("\n\n"),
+    html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f3f3f3;color:#252525;font-family:Arial,Helvetica,sans-serif">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f3f3"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background:#fff;border:1px solid #e1e1e1;border-radius:12px">
+<tr><td style="padding:30px 26px">
+<p style="margin:0 0 22px;color:#555;font-size:12px;letter-spacing:1.4px;text-transform:uppercase">${brand}</p>
+<h1 style="margin:0 0 18px;color:#252525;font-size:28px;line-height:1.2">${title}</h1>
+<p style="margin:0 0 20px;font-size:16px;line-height:1.55">${intro} ${instruction}</p>
+<table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 24px"><tr><td bgcolor="#252525" style="border-radius:8px"><a href="${portal}" style="display:inline-block;padding:13px 20px;font-size:15px;font-weight:bold;color:#fff;text-decoration:none">Review Your File</a></td></tr></table>
+<p style="margin:0 0 9px;color:#626262;font-size:14px">Application: ${number}</p>
+<p style="margin:0 0 22px;color:#626262;font-size:14px;line-height:1.5">${privacy}</p>
+<p style="margin:0;padding-top:16px;border-top:1px solid #e5e5e5;color:#626262;font-size:13px">${brand}</p>
+</td></tr></table></td></tr></table></body></html>`,
+  };
+}
+
 async function notifyAdvisor(actor: string, input: any, respond: (status: number, data: object) => Response) {
   const isMessage = input.action === "advisor_message_email";
   const key = String(isMessage ? input.message_id : input.event_id);
@@ -53,7 +80,7 @@ async function notifyAdvisor(actor: string, input: any, respond: (status: number
     const delivery = await mailer().sendMail({
       from: { name: "Vancouver Finance Company Inc.", address: mailbox }, to,
       subject: number + " | New " + kind + " from VFC Admin",
-      text: "You have a new " + kind + " for " + number + ". Sign in to the VFC Broker Portal to view the details.\n\nhttps://vancouverfinancecompany.com/broker/",
+      ...advisorEmail(number, isMessage),
     });
     if (!delivery.accepted.length) throw Error("No recipient accepted");
   } catch {
