@@ -1,0 +1,126 @@
+import {jsPDF} from "npm:jspdf@2.5.2";
+const window={jspdf:{jsPDF}};
+const template={"fields":[[0,59.29,137.88,313.8,155.88,"Name",null],[0,320.84,137.88,392.84,155.88,"Date of birth yyyymmdd",null],[0,446.48,137.88,547.28,155.88,"Social Insurance Number",null],[0,59.72,170.52,179.28,188.52,"Primary Financial Institution",null],[0,185.88,170.52,271.01,188.52,"Relationship Number",null],[0,320.72,170.52,399.92,188.52,"HomeCell Phone",null],[0,446.87,170.52,526.07,188.52,"Business Phone",null],[0,137.46,208.59,148.26,219.39,"Residence Status","Owner"],[0,181.85,208.58,192.65,219.39,"Residence Status","Renter"],[0,229.13,208.59,239.93,219.39,"Residence Status","Other"],[0,266.46,206.59,360.12,223.15,"Other Residence Status",null],[0,446.92,206.69,470.87,223.25,"Years at Address",null],[0,498.74,206.74,522.68,223.3,"Months at Address",null],[0,135.49,224.1,179.73,239.94,"Apt  Unit Number",null],[0,247.49,223.94,556.61,239.78,"Street Address",null],[0,108.06,241.23,314.13,256.35,"City  Town",null],[0,359.01,241.2,440.28,256.32,"Province",null],[0,497.18,241.2,557.16,256.32,"Postal Code",null],[0,55.39,274.28,556.8,289.4,"Previous Address",null],[0,126.65,307.2,440.16,322.56,"Employer Name",null],[0,151.69,323.64,440.16,339.12,"Current Position  Title",null],[0,446.86,322.51,470.81,339.07,"Years at Employer",null],[0,508.83,322.59,532.77,339.15,"Months at Employer",null],[0,126.22,356.88,440.16,372.12,"Previous Employer Name",null],[0,118.3,373.2,440.16,388.68,"Position  Title",null],[0,446.86,372.12,470.81,388.68,"Years at Previous Employer",null],[0,508.83,372.04,532.77,388.6,"Months at Previous Employer",null],[0,121.4,408.6,132.2,419.4,"Marital Status","Single"],[0,165.79,408.6,176.59,419.4,"Marital Status","Married"],[0,216.07,408.6,226.87,419.4,"Marital Status","Sep#20Div"],[0,488.31,406.44,512.07,423.12,"Number of Dependents",null],[0,59.77,437.76,313.8,455.76,"Spouse Name",null],[0,320.73,437.76,392.73,455.76,"Date of Birth yyyymmdd",null],[0,446.73,437.76,547.53,455.76,"Social Insurance Number_2",null],[0,59.24,470.4,313.8,488.4,"Spouse Employer Name",null],[0,320.84,470.4,400.04,488.4,"Business Telephone",null],[0,446.01,471.88,469.96,488.44,"Spouse Years at Employer",null],[0,507.98,471.88,531.92,488.44,"Spouse Months at Employer",null],[0,54.96,582.48,179.4,599.16,"Type Salary or wages Spousal salary or wages Other incomeRow1",null],[0,180.96,582.48,305.28,599.16,"Monthly AmountRow1",null],[0,306.84,582.48,431.28,599.16,"Type Rent  Heat  Hydro  Other eg alimony tax installmentsRow1",null],[0,432.84,582.48,557.16,599.16,"Monthly AmountRow1_2",null],[0,54.96,600.24,179.4,616.8,"Type Salary or wages Spousal salary or wages Other incomeRow2",null],[0,180.96,600.24,305.28,616.8,"Monthly AmountRow2",null],[0,306.84,600.24,431.28,616.8,"Type Rent  Heat  Hydro  Other eg alimony tax installmentsRow2",null],[0,432.84,600.24,557.16,616.8,"Monthly AmountRow2_2",null],[0,54.96,617.88,179.4,634.56,"Type Salary or wages Spousal salary or wages Other incomeRow3",null],[0,180.96,617.88,305.28,634.56,"Monthly AmountRow3",null],[0,306.84,617.88,431.28,634.56,"Type Rent  Heat  Hydro  Other eg alimony tax installmentsRow3",null],[0,432.84,617.88,557.16,634.56,"Monthly AmountRow3_2",null],[0,54.96,635.64,179.4,652.2,"Type Salary or wages Spousal salary or wages Other incomeRow4",null],[0,180.96,635.64,305.28,652.2,"Monthly AmountRow4",null],[0,306.84,635.64,431.28,652.2,"Type Rent  Heat  Hydro  Other eg alimony tax installmentsRow4",null],[0,432.84,635.64,557.16,652.2,"Monthly AmountRow4_2",null],[0,54.96,653.28,179.4,669.96,"Type Salary or wages Spousal salary or wages Other incomeRow5",null],[0,180.96,653.28,305.28,669.96,"Monthly AmountRow5",null],[0,306.84,653.28,431.28,669.96,"Type Rent  Heat  Hydro  Other eg alimony tax installmentsRow5",null],[0,432.84,653.28,557.16,669.96,"Monthly AmountRow5_2",null],[0,54.96,671.04,179.4,687.6,"Type Salary or wages Spousal salary or wages Other incomeRow6",null],[0,180.96,671.04,305.28,687.6,"Monthly AmountRow6",null],[0,306.84,671.04,431.28,687.6,"Type Rent  Heat  Hydro  Other eg alimony tax installmentsRow6",null],[0,432.84,671.04,557.16,687.6,"Monthly AmountRow6_2",null],[0,54.96,688.68,179.4,705.36,"Type Salary or wages Spousal salary or wages Other incomeRow7",null],[0,180.96,688.68,305.28,705.36,"Monthly AmountRow7",null],[0,306.84,688.68,431.28,705.36,"Type Rent  Heat  Hydro  Other eg alimony tax installmentsRow7",null],[0,432.84,688.68,557.16,705.36,"Monthly AmountRow7_2",null],[0,54.96,706.44,179.4,723,"Type Salary or wages Spousal salary or wages Other incomeRow8",null],[0,180.96,706.44,305.28,723,"Monthly AmountRow8",null],[0,306.84,706.44,431.28,723,"Type Rent  Heat  Hydro  Other eg alimony tax installmentsRow8",null],[0,432.84,706.44,557.16,723,"Monthly AmountRow8_2",null],[1,180.72,124.56,260.16,141.12,"Current ValueCash Accounts",null],[1,181.08,142.52,259.8,159.08,"Current ValueTerm DepositsGICs",null],[1,180.72,173.76,260.16,190.32,"Current ValueStocksBondsMutual Funds",null],[1,180.72,191.52,260.16,208.08,"Current ValueRegistered Funds",null],[1,180.72,209.16,260.16,225.72,"Current ValueTFSA Funds",null],[1,180.72,226.8,260.16,243.48,"Current ValueAutomobile make  year",null],[1,180.96,253.8,259.92,270.36,"Current ValueCanadian real estate refer to Section 4",null],[1,54.96,288.12,179.16,304.56,"Other Asset",null],[1,180.72,288.12,260.16,304.56,"Other Asset Value",null],[1,54.96,305.64,179.16,322.32,"Other Asset2",null],[1,180.72,305.64,260.16,322.32,"Other Asset Value2",null],[1,54.96,323.4,179.16,339.96,"Other Asset3",null],[1,180.72,323.4,260.16,339.96,"Other Asset Value3",null],[1,54.96,341.04,179.16,357.72,"Other Asset4",null],[1,180.72,341.04,260.16,357.72,"Other Asset Value4",null],[1,349.75,124.48,408.6,141.04,"LOC Limit",null],[1,410.28,124.56,489.72,141.12,"Current BalanceLines of credit limit",null],[1,491.28,124.56,557.16,141.12,"Monthly PaymentsLines of credit limit",null],[1,285.53,156.11,408.46,172.67,"Mortage Secured LOC Limit",null],[1,410.64,156.09,489.36,172.65,"Current BalanceMortgage secured Lines of credit limit",null],[1,491.39,156.09,557.13,172.65,"Monthly PaymentsMortgage secured Lines of credit limit",null],[1,341,173.85,408.35,190.41,"Credit Card Limit",null],[1,410.28,173.76,489.72,190.32,"Current BalanceCredit cards limit",null],[1,491.28,173.76,557.16,190.32,"Monthly PaymentsCredit cards limit",null],[1,341.11,191.52,408.46,208.08,"Credit Card Limit_2",null],[1,410.28,191.52,489.72,208.08,"Current BalanceCredit cards limit_2",null],[1,491.28,191.52,557.16,208.08,"Monthly PaymentsCredit cards limit_2",null],[1,410.28,209.16,489.72,225.72,"Current BalancePersonal loans",null],[1,491.28,209.16,557.16,225.72,"Monthly PaymentsPersonal loans",null],[1,410.28,226.92,489.72,243.48,"Current BalanceAuto loans  leases",null],[1,491.28,226.92,557.16,243.48,"Monthly PaymentsAuto loans  leases",null],[1,410.52,253.8,489.48,270.36,"Current BalanceMortgage on Canadian real estate refer to Section 4",null],[1,491.52,253.8,556.92,270.36,"Monthly PaymentsMortgage on Canadian real estate refer to Section 4",null],[1,261.72,288.12,408.72,304.56,"Other Liability",null],[1,410.28,288.12,489.72,304.56,"Other Liability Balance",null],[1,491.28,288.12,557.16,304.56,"Other Liability Payments",null],[1,261.72,305.64,408.72,322.32,"Other Liability2",null],[1,410.28,305.64,489.72,322.32,"Other Liability Balance2",null],[1,491.28,305.64,557.16,322.32,"Other Liability Payments2",null],[1,261.72,323.4,408.72,339.96,"Other Liability3",null],[1,410.28,323.4,489.72,339.96,"Other Liability Balance3",null],[1,491.28,323.4,557.16,339.96,"Other Liability Payments3",null],[1,261.72,341.04,408.72,357.72,"Other Liability4",null],[1,410.28,341.04,489.72,357.72,"Other Liability Balance4",null],[1,491.28,341.04,557.16,357.72,"Other Liability Payments4",null],[1,180.72,358.8,260.16,375.36,"TotalAssets",null],[1,410.28,358.8,489.72,375.36,"TotalLiabilities",null],[1,491.33,358.76,557.19,375.32,"TotalPayments",null],[1,490.14,376.48,557.79,393.05,"Net Worth",null],[1,172.68,442.08,268.56,493.68,"Property AAddress",null],[1,271.44,442.08,367.56,493.68,"Property BAddress",null],[1,370.44,442.08,462.36,493.68,"Property CAddress",null],[1,465.24,442.08,556.8,493.68,"Property DAddress",null],[1,172.08,494.88,269.16,511.44,"Property AProperty type",null],[1,270.84,494.88,368.16,511.44,"Property BProperty type",null],[1,369.84,494.88,462.96,511.44,"Property CProperty type",null],[1,464.64,494.88,557.4,511.44,"Property DProperty type",null],[1,172.08,512.64,269.16,529.2,"Property ARegistered Owners",null],[1,270.84,512.64,368.16,529.2,"Property BRegistered Owners",null],[1,369.84,512.64,462.96,529.2,"Property CRegistered Owners",null],[1,464.64,512.64,557.4,529.2,"Property DRegistered Owners",null],[1,172.08,530.4,259.92,547.2,"Property APercent ownership",null],[1,270.84,530.4,358.68,547.2,"Property BPercent ownership",null],[1,369.84,530.4,454.08,547.2,"Property CPercent ownership",null],[1,464.64,530.4,548.16,547.2,"Property DPercent ownership",null],[1,172.08,548.4,269.16,565.2,"Property ABeneficial Owners",null],[1,270.84,548.4,368.16,565.2,"Property BBeneficial Owners",null],[1,369.84,548.4,462.96,565.2,"Property CBeneficial Owners",null],[1,464.64,548.4,557.4,565.2,"Property DBeneficial Owners",null],[1,172.08,566.4,269.16,583.2,"Property APresent market value",null],[1,270.84,566.4,368.16,583.2,"Property BPresent market value",null],[1,369.84,566.4,462.96,583.2,"Property CPresent market value",null],[1,464.64,566.4,557.4,583.2,"Property DPresent market value",null],[1,172.08,584.4,269.16,601.2,"Property AMortgage holder bank",null],[1,270.84,584.4,368.16,601.2,"Property BMortgage holder bank",null],[1,369.84,584.4,462.96,601.2,"Property CMortgage holder bank",null],[1,464.64,584.4,557.4,601.2,"Property DMortgage holder bank",null],[1,172.08,602.4,269.16,619.2,"Property AMortgage balance",null],[1,270.84,602.4,368.16,619.2,"Property BMortgage balance",null],[1,369.84,602.4,462.96,619.2,"Property CMortgage balance",null],[1,464.64,602.4,557.4,619.2,"Property DMortgage balance",null],[1,172.08,620.4,269.16,637.2,"Property AMortgage payment",null],[1,270.84,620.4,368.16,637.2,"Property BMortgage payment",null],[1,369.84,620.4,462.96,637.2,"Property CMortgage payment",null],[1,464.64,620.4,557.4,637.2,"Property DMortgage payment",null],[1,172.08,638.4,269.16,655.2,"Property AProperty Taxes",null],[1,270.84,638.4,368.16,655.2,"Property BProperty Taxes",null],[1,369.84,638.4,462.96,655.2,"Property CProperty Taxes",null],[1,464.64,638.4,557.4,655.2,"Property DProperty Taxes",null],[1,172.08,656.4,269.16,673.2,"Property AStrata Fees",null],[1,270.84,656.4,368.16,673.2,"Property BStrata Fees",null],[1,369.84,656.4,462.96,673.2,"Property CStrata Fees",null],[1,464.64,656.4,557.4,673.2,"Property DStrata Fees",null],[1,172.08,674.4,269.16,691.2,"Property ARental income",null],[1,270.84,674.4,368.16,691.2,"Property BRental income",null],[1,369.84,674.4,462.96,691.2,"Property CRental income",null],[1,464.64,674.4,557.4,691.2,"Property DRental income",null],[2,406.04,82.91,420.43,97.31,"Bankruptcy","No"],[2,365.45,82.91,379.85,97.31,"Bankruptcy","Yes"],[2,453.36,98.32,525.36,116.32,"Bankruptcy Date",null],[2,365.4,118.47,379.8,132.87,"Income Tax","Yes"],[2,405.98,118.47,420.38,132.87,"Income Tax","No"],[2,453.42,133.44,556.39,151.44,"Income Tax Owed",null],[2,365.73,152.84,380.13,167.24,"Claims Suits","Yes"],[2,406.31,152.84,420.71,167.24,"Claims Suits","No"],[2,365.56,183.92,379.96,198.32,"Property Taxes","Yes"],[2,406.14,183.92,420.54,198.32,"Property Taxes","No"],[2,454.11,197.04,557.07,215.04,"Property Taxes Deferred",null],[2,366.09,216.65,380.49,231.05,"Repossession","Yes"],[2,406.67,216.65,421.07,231.05,"Repossession","No"],[2,454.46,231.75,526.46,249.75,"Repossession Date",null],[2,365.73,253.31,380.13,267.71,"Liabilities","Yes"],[2,406.31,253.31,420.71,267.71,"Liabilities","No"]]};
+const consent="I certify that this statement is true, correct, and complete. I agree to sign it electronically.\n\nEach person signing below declares that all information provided in this Business Financing Application is true, accurate, and complete.\nI/We authorize Vancouver Finance Company Inc., its affiliated companies, partner lenders, funding providers, Authorized Agents, and designated representatives — including, but not limited to, Merchant Growth, Sheaves Capital, KM Capital, Canacap Funding, Journey Capital, iCapital, Vancity, and Xuper Funding — to obtain, verify, exchange, and disclose personal, business, financial, banking, and credit information as reasonably required to assess, arrange, obtain, or service financing or other financial products on my/our behalf.\nI/We authorize Vancouver Finance Company Inc. and its designated representatives to obtain credit bureau reports and, where reasonably required in connection with my/our financing request, additional credit reports or credit-monitoring information for up to 12 months from the date of this consent. I/We also consent to being contacted by Vancouver Finance Company Inc. by email, telephone, text message, or other electronic means regarding my/our application, financing opportunities, products, services, renewals, updates, and related financial information. Marketing consent may be withdrawn at any time, subject to communications otherwise permitted or required by law. I/We agree that an electronic or photocopied version of this consent shall have the same validity as the original.\nI/We acknowledge and authorize Vancouver Finance Company Inc. to use the information and documents provided for AI-assisted financial assessment and the development, testing, and improvement of its artificial intelligence models using appropriately anonymized information, subject to applicable privacy laws and data protection safeguards.\nI/We consent to the collection, use, and disclosure of my/our personal and business information in accordance with Vancouver Finance Company Inc.’s Privacy & Consent Policy, available at https://vancouverfinancecompany.com/privacy-and-consent";
+const oldFields=['Name',null,'Date of birth yyyymmdd','HomeCell Phone','Street Address',null,'Years at Address','Previous Address','Employer Name','Current Position  Title','Years at Employer','Previous Employer Name','Primary Financial Institution','Number of Dependents','Monthly AmountRow1','Monthly AmountRow3','Monthly AmountRow1_2','Monthly AmountRow2_2','Current ValueCash Accounts','Current ValueStocksBondsMutual Funds','Current ValueAutomobile make  year','Current ValueCanadian real estate refer to Section 4','Other Asset Value','TotalAssets','Current BalanceCredit cards limit','Current BalanceLines of credit limit','Current BalancePersonal loans','Current BalanceAuto loans  leases','Current BalanceMortgage on Canadian real estate refer to Section 4','Other Liability Balance','TotalLiabilities','TotalPayments','Net Worth','Property AAddress','Property APresent market value','Property AMortgage payment','Property BAddress','Property BPresent market value','Property BMortgage payment','Bankruptcy Date','Income Tax Owed',null,'Property Taxes Deferred','Repossession Date',null,null];
+function valuesForTemplate(values){
+ if(values?.length===template.fields.length)return values;
+ const byName=new Map(oldFields.flatMap((name,index)=>name?[[name,values?.[index]||'']]:[]));
+ return template.fields.map(field=>byName.get(field[5])||'');
+}
+function buildPdf(values,signed){
+ const doc=new window.jspdf.jsPDF({unit:'pt',format:'letter'});
+ const data=valuesForTemplate(values);
+ const left=54, width=504, labelWidth=216, gap=16, valueWidth=width-labelWidth-gap, fieldSize=9;
+ let y;
+ function startPage(title,first=false){
+  if(!first)doc.addPage();
+  doc.setFillColor(38);
+  doc.rect(0,0,612,104,'F');
+  doc.setTextColor(245);
+  doc.setFont('helvetica','normal');doc.setFontSize(9);
+  doc.text('VANCOUVER FINANCE COMPANY INC.',left,32);
+  doc.setFont('times','normal');doc.setFontSize(27);
+  doc.text(title,left,65);
+  doc.setFont('helvetica','normal');doc.setFontSize(8);
+  doc.text(signed?'SIGNED STATEMENT':'FILLABLE STATEMENT',left,86);
+  doc.setTextColor(38);
+  y=132;
+ }
+ function labelFor(index){
+  const [, , , , ,name,choice]=template.fields[index];
+  if(choice)return name+' - '+(choice==='Sep#20Div'?'Separated or Divorced':choice);
+  const incomeRow=index>=38&&index<70?Math.floor((index-38)/4)+1:null;
+  if(incomeRow)return ['Income Type','Monthly Income','Expense Type','Monthly Expense'][(index-38)%4]+' - Row '+incomeRow;
+  return name.replace(/^Current Value(?=\S)/,'Current Value - ')
+   .replace(/^Current Balance(?=\S)/,'Current Balance - ')
+   .replace(/^Monthly Payments(?=\S)/,'Monthly Payments - ')
+   .replace(/^(Property [A-D])(?=\S)/,'$1 - ')
+   .replace(/^(Total)(Assets|Liabilities|Payments)$/,'$1 $2')
+   .replace(/HomeCell/,'Home / Cell').replace(/yyyymmdd/gi,' (YYYY-MM-DD)')
+   .replace(/_2$/,' - 2')
+   .replace(/([a-z])([A-Z])/g,'$1 $2')
+   .replace(/(\D)([2-9])$/,'$1 $2')
+   .replace(/ {2,}/g,' ');
+ }
+ function drawSection(name,indices){
+  const shown=signed?indices.filter(index=>String(data[index]||'').trim()):indices;
+  function heading(title){
+   if(y>665)startPage('Personal Net Worth Statement');
+   doc.setFillColor(244,244,245);doc.roundedRect(left,y-12,width,23,4,4,'F');
+   doc.setTextColor(38);doc.setFont('times','normal');doc.setFontSize(14);
+   doc.text(title,left+10,y+3);
+   y+=27;
+  }
+  heading(name);
+  if(!shown.length){
+   doc.setTextColor(100);doc.setFont('helvetica','normal');doc.setFontSize(9);
+   doc.text('No information provided',left+8,y);
+   doc.setTextColor(38);y+=23;
+   return;
+  }
+  for(const index of shown){
+   const choice=template.fields[index][6];
+   const value=signed&&choice?choice.replace('Sep#20Div','Separated or Divorced'):data[index];
+   doc.setFont('helvetica','normal');doc.setFontSize(fieldSize);
+   const labels=doc.splitTextToSize(signed&&choice?template.fields[index][5]:labelFor(index),labelWidth-8);
+   const lines=doc.splitTextToSize(value||' ',valueWidth-8);
+   const height=Math.max(labels.length*11,signed?lines.length*11:16)+9;
+   if(y+height>725){startPage('Personal Net Worth Statement');heading(name+' (continued)');}
+   const valueX=left+labelWidth+gap;
+   doc.setTextColor(82);
+   doc.text(labels,left+8,y,{lineHeightFactor:11/fieldSize});
+   doc.setTextColor(38);
+   if(signed)doc.text(lines,valueX,y,{lineHeightFactor:11/fieldSize});
+   else{
+    const field=new doc.AcroFormTextField();
+    field.fieldName='pnw_'+index;field.Rect=[valueX,y-9,valueWidth-8,16];
+    field.fontSize=fieldSize;field.maxLength=180;field.value=data[index]||'';
+    doc.addField(field);
+   }
+   doc.setDrawColor(224);doc.line(left+8,y+height-12,left+width-8,y+height-12);
+   y+=height;
+  }
+  y+=8;
+ }
+ const range=(start,end)=>Array.from({length:end-start},(_,i)=>start+i);
+ startPage('Personal Net Worth Statement',true);
+ for(const [title,start,end] of [
+  ['Personal Information',0,38],['Monthly Income and Expenses',38,70],
+  ['Assets, Liabilities and Net Worth',70,119],['Canadian Real Estate',119,167],
+  ['Personal Declarations',167,template.fields.length],
+ ])drawSection(title,range(start,end));
+ startPage('Consent & Signature');
+ doc.setFont('helvetica','normal');doc.setFontSize(8.5);
+ for(const paragraph of (signed?.consent||consent).split(/\n+/)){
+  const lines=doc.splitTextToSize(paragraph,504);
+  doc.text(lines,54,y,{lineHeightFactor:1.18});y+=lines.length*10.03+5;
+ }
+ if(signed){
+  const signature=doc.splitTextToSize(signed.signature,470);
+  const hasReceipt=/^[a-f0-9-]{36}$/i.test(signed.id||'')&&/^[a-f0-9]{64}$/.test(signed.record_sha256||'');
+  const blockHeight=78+signature.length*12+(hasReceipt?25:0);
+  doc.setFillColor(246,246,248);doc.setDrawColor(218,218,222);
+  doc.roundedRect(54,y-3,504,blockHeight,9,9,'FD');
+  doc.setFont('helvetica','bold');doc.setFontSize(9);
+  doc.text('VFC  /  ELECTRONIC SIGNING RECORD',69,y+15);
+  doc.setFontSize(11);doc.text(signature,69,y+34);
+  let recordY=y+37+signature.length*12;
+  doc.setFont('helvetica','normal');doc.setFontSize(8);
+  doc.text('Signed (UTC)  '+new Date(signed.signed_at).toISOString(),69,recordY);
+  if(hasReceipt){
+   doc.text('Record ID  '+signed.id,69,recordY+14);
+   doc.text('Signed record SHA-256',69,recordY+28);
+   doc.setFont('courier','normal');doc.text(signed.record_sha256,69,recordY+41);
+  }
+ }else doc.text('Signature: _______________________________________     Date: __________________',54,y);
+ const pages=doc.getNumberOfPages();
+ for(let page=1;page<=pages;page++){
+  doc.setPage(page);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(90);
+  doc.text(signed?'VFC | SIGNED PERSONAL STATEMENT':'VFC | PERSONAL NET WORTH STATEMENT',left,760);
+  doc.text('Page '+page+' of '+pages,left+width,760,{align:'right'});
+ }
+ return doc;
+}
+
+export {buildPdf};
