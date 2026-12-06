@@ -1,0 +1,1 @@
+grant execute on function public.vfc_pnw_receipt_for(public.vfc_pnw_requests) to service_role;
