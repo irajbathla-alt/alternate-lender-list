@@ -117,9 +117,10 @@ Deno.serve(async (req) => {
     const message = String(input?.body || "").trim();
     const ids = input?.document_ids;
     const signedId = input?.signed_application_id;
-    if (!uuid.test(appId) || (signedId != null && (typeof signedId !== "string" || !uuid.test(signedId))) || recipient.length > 180 || !email.test(recipient) || subject.length < 6 ||
+    const pnwId = input?.signed_pnw_id;
+    if (!uuid.test(appId) || (pnwId != null && (typeof pnwId !== "string" || !uuid.test(pnwId))) || (signedId != null && (typeof signedId !== "string" || !uuid.test(signedId))) || recipient.length > 180 || !email.test(recipient) || subject.length < 6 ||
         subject.length > 180 || /[\r\n]/.test(subject) || message.length < 20 || message.length > 8000 ||
-        !Array.isArray(ids) || ids.length > 10 || ids.some(id => typeof id !== "string" || !uuid.test(id)) ||
+        !Array.isArray(ids) || ids.length + (pnwId ? 1 : 0) > 10 || ids.some(id => typeof id !== "string" || !uuid.test(id)) ||
         new Set(ids).size !== ids.length || input?.authorization_confirmed !== true) {
       return respond(400, { error: "Verify the lender email, message, document selection, and client authorization." });
     }
@@ -164,10 +165,27 @@ Deno.serve(async (req) => {
       if (total > limit) return respond(400, { error: "Attachments total more than 12 MB. Select fewer documents." });
       attachments.push({ filename: source.filename, content: Buffer.from(await file.arrayBuffer()) });
     }
+    if (pnwId) {
+      const { data: pnw, error: pnwError } = await db.from("vfc_pnw_requests").select("id")
+        .eq("id", pnwId).eq("application_id", appId).not("signed_at", "is", null).maybeSingle();
+      if (pnwError) return respond(503, { error: "Could not verify the signed Personal Net Worth Statement." });
+      if (!pnw) return respond(400, { error: "The signed Personal Net Worth Statement does not belong to this application." });
+      const sealed = await fetch(url + "/functions/v1/vfc-pnw-pdf", {
+        method: "POST",
+        headers: { apikey: Deno.env.get("SUPABASE_ANON_KEY")!, Authorization: "Bearer " + bearer, "Content-Type": "application/json" },
+        body: JSON.stringify({ id: pnwId }),
+        signal: AbortSignal.timeout(25000),
+      });
+      if (!sealed.ok || !sealed.headers.get("Content-Type")?.includes("application/pdf")) return respond(503, { error: "The signed Personal Net Worth Statement could not be prepared. No email was sent." });
+      const pdf = Buffer.from(await sealed.arrayBuffer());
+      total += pdf.byteLength;
+      if (total > limit) return respond(400, { error: "Attachments total more than 12 MB. Select fewer documents." });
+      attachments.push({ filename: "VFC-" + String(app.application_number).padStart(4, "0") + "-Signed-Personal-Net-Worth.pdf", content: pdf });
+    }
     const latest = await db.from("applications").select("version").eq("id", appId).maybeSingle();
     if (latest.error || latest.data?.version !== app.version) return respond(409, { error: "The application changed. Reopen it before sending." });
     const audit = { application_id: appId, actor_id: actor, entity_type: "application", entity_id: appId,
-      metadata: { recipient, application_version: signedVersion, current_application_version: app.version, signed_application_id: signed.id, document_ids: ids, email_provider: "private_email" } };
+      metadata: { recipient, application_version: signedVersion, current_application_version: app.version, signed_application_id: signed.id, signed_pnw_id: pnwId || null, document_ids: ids, email_provider: "private_email" } };
     const attempted = await db.from("audit_logs").insert({ ...audit, action: "admin_lender_email_attempted" });
     if (attempted.error) return respond(503, { error: "Could not record the send attempt. No email was sent." });
 
