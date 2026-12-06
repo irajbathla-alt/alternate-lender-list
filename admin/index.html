@@ -279,7 +279,7 @@ async function identity(){
 }
 $('login').onsubmit=e=>{e.preventDefault();run(async()=>{check(await db.auth.signInWithPassword({email:$('email').value,password:$('password').value}));$('password').value='';await identity()})};$('logout').onclick=()=>run(async()=>{if(adminKey())try{sessionStorage.removeItem(adminKey());localStorage.removeItem(adminKey());}catch{}uid=null;check(await db.auth.signOut());await identity()});
 function render(){const q=$('search').value.toLowerCase(),f=$('filter').value;$('adminFilterCount').hidden=!f;$('list').innerHTML='<table><thead><tr><th>Application</th><th>Client</th><th>Business</th><th>Advisor</th><th>Status</th><th>Product</th><th>Amount</th><th></th></tr></thead><tbody>'+apps.filter(a=>(!f||a.status===f)&&[a.business_name,a.clients?.full_name,a.clients?.email,a.application_number,'VFC-'+String(a.application_number).padStart(4,'0')].join(' ').toLowerCase().includes(q)).map(a=>'<tr><td>VFC-'+esc(String(a.application_number).padStart(4,'0'))+'</td><td>'+esc(a.clients?.full_name)+'</td><td>'+esc(a.business_name)+'</td><td>'+esc(a.advisor_name)+'</td><td>'+esc(label(a.status))+'</td><td>'+esc(a.financing_product)+'</td><td>'+esc(a.requested_amount)+'</td><td><button class="quick" data-id="'+esc(a.id)+'">Open</button></td></tr>').join('')+'</tbody></table>'; $('action').textContent=apps.filter(a=>a.status==='additional_documents_required').length;$('ready').textContent=apps.filter(a=>a.status==='submitted').length;$('list').querySelectorAll('button').forEach(b=>b.onclick=()=>run(()=>openDeal(b.dataset.id)));$('total').textContent=apps.length;$('review').textContent=apps.filter(a=>a.status==='under_review').length;$('approved').textContent=apps.filter(a=>['approved','conditional_approval'].includes(a.status)).length}
-async function refresh(){if(!uid)return;const owner=uid;const rows=check(await db.from('applications').select('id,application_number,business_name,financing_product,requested_amount,status,submitted_at,broker_id,clients(full_name,email,phone)').not('submitted_at','is',null).order('submitted_at',{ascending:false}));if(uid!==owner)return;const ids=[...new Set(rows.map(a=>a.broker_id).filter(Boolean))];const advisors=ids.length?check(await db.from('profiles').select('id,full_name').in('id',ids)):[];if(uid!==owner)return;apps=rows.map(a=>({...a,advisor_name:advisors.find(p=>p.id===a.broker_id)?.full_name||'Not available'}));render();await notifications()}
+async function refresh(){if(!uid)return;const owner=uid;const rows=check(await db.from('applications').select('id,application_number,business_name,financing_product,requested_amount,status,submitted_at,broker_id,version,clients(full_name,email,phone)').not('submitted_at','is',null).order('submitted_at',{ascending:false}));if(uid!==owner)return;const ids=[...new Set(rows.map(a=>a.broker_id).filter(Boolean))];const advisors=ids.length?check(await db.from('profiles').select('id,full_name').in('id',ids)):[];if(uid!==owner)return;apps=rows.map(a=>({...a,advisor_name:advisors.find(p=>p.id===a.broker_id)?.full_name||'Not available'}));render();await notifications()}
 $('search').oninput=render;$('filter').innerHTML='<option value="">All statuses</option>'+['submitted','under_review','additional_documents_required','conditional_approval','approved','declined','funded','closed'].map(s=>'<option value="'+s+'">'+label(s)+'</option>').join('');$('filter').onchange=render;$('clearFilters').onclick=()=>{$('search').value='';$('filter').value='';render()};$('refresh').onclick=()=>run(refresh);
 const brokerDirectory=$('brokerDirectoryDialog');
 const brokerDirectoryStatus=$('brokerDirectoryStatus');
@@ -347,8 +347,18 @@ $('documentPickerToggle').onclick=()=>{
  const closed=panel.classList.toggle('hidden');
  $('documentPickerToggle').setAttribute('aria-expanded',String(!closed));
 };
-$('lenderDocs').innerHTML=eligibleFiles.map(d=>'<label class="lender-doc-row"><input type="checkbox" data-doc-choice value="'+esc(d.document_id)+'"><span>'+esc(d.filename)+'</span></label>').join('')||'No additional shared documents have passed their security scan.';
-$('lenderDocumentCount').textContent=eligibleFiles.length+' available';
+const supportingFiles=files.filter(d=>d.category!=='signed_application');
+const signedFilename='VFC-'+String(a.application_number).padStart(4,'0')+'-Signed-v'+a.version+'.pdf';
+const signedFile=files.find(d=>d.category==='signed_application'&&d.filename===signedFilename&&d.storage_path);
+const signedStatus=signedFile?'Current signed application · Included automatically':'No signed PDF is listed for the current version. Re-sign the current application before sending.';
+$('lenderDocs').innerHTML='<p class="subtle">'+esc(signedStatus)+'</p>'+
+ (supportingFiles.map(d=>{
+  const eligible=eligibleFiles.includes(d);
+  const state=eligible?'Ready to attach':d.scan_status==='pending'?'Security scan pending':'Unavailable to attach';
+  return '<label class="lender-doc-row"><input type="checkbox" data-doc-choice value="'+esc(d.document_id)+'" '+(eligible?'':'disabled')+'><span>'+esc(d.filename)+'<br><small>'+esc(state)+'</small></span></label>';
+ }).join('')||'<p class="subtle">No supporting documents have been shared with Admin.</p>');
+$('lenderDocumentCount').textContent=eligibleFiles.length+' of '+supportingFiles.length+' ready';
+$('lenderSelectAll').disabled=eligibleFiles.length===0;
 $('lenderDocs').querySelectorAll('[data-doc-choice]').forEach(el=>el.onchange=()=>{
  if(el.checked)chosen.add(el.value);else chosen.delete(el.value);syncSelection();
 });
