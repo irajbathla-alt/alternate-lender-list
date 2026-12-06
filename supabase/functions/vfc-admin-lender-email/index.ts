@@ -31,7 +31,7 @@ function advisorEmail(number: string, isMessage: boolean) {
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background:#fff;border:1px solid #dce5f0;border-radius:12px">
 <tr><td style="padding:27px 24px">
 <p style="margin:0 0 15px;color:#315b96;font-size:11px;letter-spacing:1px;text-transform:uppercase">${brand}</p>
-<h1 style="margin:0 0 12px;color:#25364b;font-size:22px;font-weight:500;line-height:1.3">${title}</h1>
+<div role="heading" aria-level="1" style="margin:0 0 12px;color:#25364b;font:normal 400 19px/1.4 Arial,Helvetica,sans-serif">${title}</div>
 <p style="margin:0 0 18px;color:#344459;font-size:14px;line-height:1.65">${intro} ${instruction}</p>
 <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 24px"><tr><td bgcolor="#0866ff" style="border-radius:8px"><a href="${portal}" style="display:inline-block;padding:12px 17px;font-size:13px;font-weight:600;color:#fff;text-decoration:none">Review Your File</a></td></tr></table>
 <p style="margin:0 0 9px;color:#52647a;font-size:14px">Application: ${number}</p>
