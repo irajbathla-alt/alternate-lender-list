@@ -35,7 +35,8 @@ Deno.serve(async (req) => {
     const subject = String(input?.subject || "").trim();
     const message = String(input?.body || "").trim();
     const ids = input?.document_ids;
-    if (!uuid.test(appId) || recipient.length > 180 || !email.test(recipient) || subject.length < 6 ||
+    const signedId = input?.signed_application_id;
+    if (!uuid.test(appId) || (signedId != null && (typeof signedId !== "string" || !uuid.test(signedId))) || recipient.length > 180 || !email.test(recipient) || subject.length < 6 ||
         subject.length > 180 || /[\r\n]/.test(subject) || message.length < 20 || message.length > 8000 ||
         !Array.isArray(ids) || ids.length > 10 || ids.some(id => typeof id !== "string" || !uuid.test(id)) ||
         new Set(ids).size !== ids.length || input?.authorization_confirmed !== true) {
@@ -45,14 +46,19 @@ Deno.serve(async (req) => {
 
     const { data: app } = await db.from("applications").select("id,application_number,submitted_at,version").eq("id", appId).maybeSingle();
     if (!app?.submitted_at) return respond(403, { error: "Only submitted applications can be emailed to lenders." });
-    const { data: signed } = await db.from("vfc_signing_links").select("id,signed_pdf_path,signed_pdf_sha256")
-      .eq("application_id", appId).eq("status", "signed").eq("application_snapshot->>version", String(app.version))
+    const signedQuery = db.from("vfc_signing_links").select("id,signed_pdf_path,signed_pdf_sha256,application_snapshot")
+      .eq("application_id", appId).eq("status", "signed");
+    const { data: signed, error: signedError } = await (signedId
+      ? signedQuery.eq("id", signedId)
+      : signedQuery.eq("application_snapshot->>version", String(app.version)))
       .order("signed_at", { ascending: false }).limit(1).maybeSingle();
-    if (!signed?.signed_pdf_path || !/^[a-f0-9]{64}$/i.test(signed.signed_pdf_sha256 || "")) {
-      return respond(409, { error: "The current application version must be signed before sending." });
+    const signedVersion = String(signed?.application_snapshot?.version ?? "");
+    if (signedError) return respond(503, { error: "Could not verify the selected signed application." });
+    if (!signed?.signed_pdf_path || !/^[a-f0-9]{64}$/i.test(signed.signed_pdf_sha256 || "") || !/^\d+$/.test(signedVersion)) {
+      return respond(409, { error: "Select a saved signed application for this deal." });
     }
 
-    const sources = [{ path: signed.signed_pdf_path, filename: "VFC-" + String(app.application_number).padStart(4, "0") + "-Signed-Application.pdf" }];
+    const sources = [{ path: signed.signed_pdf_path, filename: "VFC-" + String(app.application_number).padStart(4, "0") + "-Signed-v" + signedVersion + ".pdf" }];
     if (ids.length) {
       const asAdmin = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: "Bearer " + bearer } } });
       const { data: files, error } = await asAdmin.rpc("vfc_admin_document_inbox");
@@ -80,7 +86,7 @@ Deno.serve(async (req) => {
     const latest = await db.from("applications").select("version").eq("id", appId).maybeSingle();
     if (latest.error || latest.data?.version !== app.version) return respond(409, { error: "The application changed. Reopen it before sending." });
     const audit = { application_id: appId, actor_id: actor, entity_type: "application", entity_id: appId,
-      metadata: { recipient, application_version: app.version, signed_application_id: signed.id, document_ids: ids, email_provider: "private_email" } };
+      metadata: { recipient, application_version: signedVersion, current_application_version: app.version, signed_application_id: signed.id, document_ids: ids, email_provider: "private_email" } };
     const attempted = await db.from("audit_logs").insert({ ...audit, action: "admin_lender_email_attempted" });
     if (attempted.error) return respond(503, { error: "Could not record the send attempt. No email was sent." });
 
