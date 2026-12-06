@@ -739,7 +739,6 @@ setInterval(syncPortal,5000);window.addEventListener('focus',syncPortal);documen
   if(result.status==='pending')notice(connected?'Gmail connected. Your broker request is pending admin approval.':'Your broker request is pending admin approval. You can connect Gmail from Settings after approval.',!connected,true);
  }
  }}catch(e){gate();notice('Unable to connect: '+errText(e),true,true)}finally{document.body.classList.remove('broker-starting');}})();
-})();
 function renderPersonalNetWorth(app, details, panel) {
  const sections=[
   ['Personal Information',['Full Name','Statement Date','Date of Birth','Phone','Residential Address','Residence Status','Time at Address','Previous Address','Employer','Position','Time with Employer','Previous Employer','Primary Financial Institution','Number of Dependents']],
@@ -898,3 +897,4 @@ function renderPersonalNetWorth(app, details, panel) {
   }catch(error){status.textContent='Could not generate the PDF. '+errText(error);}
  };
 }
+})();
