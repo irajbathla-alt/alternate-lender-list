@@ -26,17 +26,17 @@ function advisorEmail(number: string, isMessage: boolean) {
   return {
     text: [title, intro, instruction, "Review Your File: " + portal, "Application: " + number, privacy, brand].join("\n\n"),
     html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
-<body style="margin:0;padding:0;background:#f3f3f3;color:#252525;font-family:Arial,Helvetica,sans-serif">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f3f3f3"><tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background:#fff;border:1px solid #e1e1e1;border-radius:12px">
-<tr><td style="padding:30px 26px">
-<p style="margin:0 0 22px;color:#555;font-size:12px;letter-spacing:1.4px;text-transform:uppercase">${brand}</p>
-<h1 style="margin:0 0 18px;color:#252525;font-size:28px;line-height:1.2">${title}</h1>
-<p style="margin:0 0 20px;font-size:16px;line-height:1.55">${intro} ${instruction}</p>
-<table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 24px"><tr><td bgcolor="#252525" style="border-radius:8px"><a href="${portal}" style="display:inline-block;padding:13px 20px;font-size:15px;font-weight:bold;color:#fff;text-decoration:none">Review Your File</a></td></tr></table>
-<p style="margin:0 0 9px;color:#626262;font-size:14px">Application: ${number}</p>
-<p style="margin:0 0 22px;color:#626262;font-size:14px;line-height:1.5">${privacy}</p>
-<p style="margin:0;padding-top:16px;border-top:1px solid #e5e5e5;color:#626262;font-size:13px">${brand}</p>
+<body style="margin:0;padding:0;background:#f0f4fa;color:#252525;font-family:Arial,Helvetica,sans-serif">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f0f4fa"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background:#fff;border:1px solid #dce5f0;border-radius:12px">
+<tr><td style="padding:27px 24px">
+<p style="margin:0 0 15px;color:#315b96;font-size:11px;letter-spacing:1px;text-transform:uppercase">${brand}</p>
+<h1 style="margin:0 0 12px;color:#25364b;font-size:22px;font-weight:500;line-height:1.3">${title}</h1>
+<p style="margin:0 0 18px;color:#344459;font-size:14px;line-height:1.65">${intro} ${instruction}</p>
+<table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 24px"><tr><td bgcolor="#0866ff" style="border-radius:8px"><a href="${portal}" style="display:inline-block;padding:12px 17px;font-size:13px;font-weight:600;color:#fff;text-decoration:none">Review Your File</a></td></tr></table>
+<p style="margin:0 0 9px;color:#52647a;font-size:14px">Application: ${number}</p>
+<p style="margin:0 0 22px;color:#52647a;font-size:14px;line-height:1.5">${privacy}</p>
+<p style="margin:0;padding-top:16px;border-top:1px solid #e5e5e5;color:#52647a;font-size:13px">${brand}</p>
 </td></tr></table></td></tr></table></body></html>`,
   };
 }
