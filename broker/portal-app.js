@@ -603,10 +603,11 @@ async function openFile(id,scroll=true){
  document.querySelectorAll('.signed-preview').forEach(button=>button.onclick=()=>previewUrl(async()=>{const {data,error}=await db.functions.invoke('vfc-sign',{body:{action:'broker_download',signing_id:button.dataset.id}});if(error||!data?.url)throw error||Error('Signed PDF unavailable');return data.url;},'Signed Application.pdf','application/pdf'));
 
  if(signedPnw){
-  $('downloadSignedPnw').onclick=()=>busyRun(null,async()=>window.vfcPnwTemplate.download(signedPnw.values,signedPnw));
+  $('downloadSignedPnw').onclick=()=>busyRun(null,()=>saveSealedPnw(signedPnw.id));
   $('previewSignedPnw').onclick=()=>previewUrl(async()=>{
-   const pdf=window.vfcPnwTemplate.buildPdf(signedPnw.values,signedPnw);
-   pnwPreviewUrl=window.URL.createObjectURL(pdf.output('blob'));
+   const file=await sealedPnwFile(signedPnw.id);
+   if(request!==fileRequest||!dialog.open)return '';
+   pnwPreviewUrl=window.URL.createObjectURL(file);
    return pnwPreviewUrl;
   },'Signed Personal Net Worth Statement.pdf','application/pdf');
  }
@@ -790,6 +791,20 @@ setInterval(syncPortal,5000);window.addEventListener('focus',syncPortal);documen
   if(result.status==='pending')notice(connected?'Gmail connected. Your broker request is pending admin approval.':'Your broker request is pending admin approval. You can connect Gmail from Settings after approval.',!connected,true);
  }
  }}catch(e){gate();notice('Unable to connect: '+errText(e),true,true)}finally{document.body.classList.remove('broker-starting');}})();
+async function sealedPnwFile(id){
+ const {data}=await db.auth.getSession();
+ const token=data.session?.access_token;
+ if(!token)throw Error('Sign in to open this statement.');
+ const response=await fetch(URL+'/functions/v1/vfc-pnw-pdf',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({id})});
+ if(!response.ok)throw Error('The sealed statement could not be prepared. Please try again.');
+ return response.blob();
+}
+async function saveSealedPnw(id){
+ const url=window.URL.createObjectURL(await sealedPnwFile(id));
+ const anchor=document.createElement('a');
+ anchor.href=url;anchor.download='VFC-Personal-Net-Worth-Signed.pdf';anchor.click();
+ setTimeout(()=>window.URL.revokeObjectURL(url),30000);
+}
 function renderPersonalNetWorth(app, details, panel) {
  const sections=[
   ['Personal Information',['Full Name','Statement Date','Date of Birth','Phone','Residential Address','Residence Status','Time at Address','Previous Address','Employer','Position','Time with Employer','Previous Employer','Primary Financial Institution','Number of Dependents']],
@@ -800,34 +815,28 @@ function renderPersonalNetWorth(app, details, panel) {
   ['Declarations (Enter Yes or No and Details)',['Bankruptcy','Outstanding Income Taxes','Claims or Lawsuits','Deferred Property Taxes','Repossession','Guarantees or Other Contingent Liabilities','Additional Details']]
  ];
  const form=document.createElement('form');
+ form.className='file-inline-form';
  form.addEventListener('submit',event=>event.preventDefault());
- form.innerHTML='<h3>Personal Net Worth Statement</h3><p class="subtle">Fill in what you know. Download an editable PDF or send the client a link to complete and sign online.</p>';
- const fields=sections.map(([title,labels])=>{
+ const grid=document.createElement('div');
+ grid.className='file-info-grid';
+ const fields=sections.map(([title,labels],groupIndex)=>{
   const group=document.createElement('fieldset');
-  group.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin:14px 0;padding:12px;border:1px solid #ddd;border-radius:8px';
-  const legend=document.createElement('legend');
-  legend.textContent=title;
-  group.append(legend);
-  const entries=labels.map(label=>{
-   const row=document.createElement('label');
-   row.textContent=label;
-   const input=document.createElement('input');
-   input.type='text';
+  group.className='file-section';
+  group.innerHTML='<h3>'+esc(title)+'</h3>';
+  const entries=labels.map((label,index)=>{
+   const row=document.createElement('div');
+   const initial={'Full Name':app.clients?.full_name,'Phone':app.clients?.phone,'Date of Birth':details.owner_date_of_birth,'Residential Address':details.owner_address,'Statement Date':new Date().toLocaleDateString('en-CA')}[label]||'';
+   row.innerHTML=editableInfoRow(label,'pnw-'+groupIndex+'-'+index,initial);
+   const fieldRow=row.firstElementChild,input=fieldRow.querySelector('input');
    input.maxLength=180;
    input.autocomplete='off';
-   input.style.cssText='display:block;width:100%;box-sizing:border-box';
-   if(label==='Full Name')input.value=app.clients?.full_name||'';
-   if(label==='Phone')input.value=app.clients?.phone||'';
-   if(label==='Date of Birth')input.value=details.owner_date_of_birth||'';
-   if(label==='Residential Address')input.value=details.owner_address||'';
-   if(label==='Statement Date')input.value=new Date().toLocaleDateString('en-CA');
-   row.append(input);
-   group.append(row);
-   return {label,input};
+   group.append(fieldRow);
+   return {label,input,read:fieldRow.querySelector('.inline-read'),field:fieldRow.querySelector('.inline-field')};
   });
-  form.append(group);
+  grid.append(group);
   return entries;
  });
+ form.append(grid);
  const actions=document.createElement('div');
  actions.className='broker-actions';
  actions.innerHTML='<button type="button" class="btn">Download Fillable PDF</button>';
@@ -850,7 +859,12 @@ function renderPersonalNetWorth(app, details, panel) {
  const inputs=fields.flat().map(({input})=>input);
  let previousValues=[];
  function setPnwEditing(editing){
-  inputs.forEach(input=>{input.readOnly=!editing;});
+  form.classList.toggle('is-editing',editing);
+  fields.flat().forEach(({input,read,field})=>{
+   input.disabled=!editing;read.hidden=editing;field.hidden=!editing;
+   read.textContent=input.value||'—';
+   read.title=read.textContent;
+  });
   edit.hidden=editing;
   cancel.hidden=!editing;
   done.hidden=!editing;
@@ -891,7 +905,7 @@ function renderPersonalNetWorth(app, details, panel) {
   finally{send.disabled=false;}
  };
  actions.querySelector('button').onclick=()=>downloadPnw();
- signedCopy.onclick=()=>downloadPnw(signedRecord);
+ signedCopy.onclick=()=>busyRun(null,()=>saveSealedPnw(signedRecord.id));
  function downloadPnw(signed){
   try{
    if(window.vfcPnwTemplate&&(!signed||signed.values.length===183)){
