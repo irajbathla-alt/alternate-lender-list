@@ -721,5 +721,5 @@ setInterval(syncPortal,5000);window.addEventListener('focus',syncPortal);documen
   const result=await onboarding('mine');
   if(result.status==='pending')notice(connected?'Gmail connected. Your broker request is pending admin approval.':'Your broker request is pending admin approval. You can connect Gmail from Settings after approval.',!connected,true);
  }
- }}catch(e){gate();notice('Unable to connect: '+errText(e),true,true)}})();
+ }}catch(e){gate();notice('Unable to connect: '+errText(e),true,true)}finally{document.body.classList.remove('broker-starting');}})();
 })();
