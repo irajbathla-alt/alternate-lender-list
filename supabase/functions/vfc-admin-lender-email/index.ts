@@ -11,6 +11,59 @@ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const email = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
 const limit = 12 * 1024 * 1024;
 
+const mailer = () => nodemailer.createTransport({ host: "mail.privateemail.com", port: 465, secure: true,
+      auth: { user: mailbox, pass: password }, connectionTimeout: 6000, greetingTimeout: 6000, socketTimeout: 15000 });
+
+async function notifyAdvisor(actor: string, input: any, respond: (status: number, data: object) => Response) {
+  const isMessage = input.action === "advisor_message_email";
+  const key = String(isMessage ? input.message_id : input.event_id);
+  if (!(isMessage ? uuid.test(key) : /^[1-9]\d{0,17}$/.test(key))) return respond(400, { error: "Invalid update reference." });
+  const cutoff = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+  const record = isMessage
+    ? await db.from("messages").select("application_id").eq("id", key).eq("sender_id", actor)
+        .eq("channel", "broker_admin").gte("created_at", cutoff).maybeSingle()
+    : await db.from("audit_logs").select("application_id").eq("id", key).eq("actor_id", actor)
+        .eq("action", "broker_decision_published").gte("created_at", cutoff).maybeSingle();
+  if (record.error || !record.data?.application_id) return respond(403, { error: "This update is not eligible for email." });
+  const { data: app } = await db.from("applications").select("id,application_number,source,broker_id,submitted_at")
+    .eq("id", record.data.application_id).maybeSingle();
+  if (!app?.submitted_at || app.source !== "broker" || !app.broker_id) return respond(400, { error: "No assigned broker on this application." });
+  const [profile, account] = await Promise.all([
+    db.from("profiles").select("active,role").eq("id", app.broker_id).maybeSingle(),
+    db.auth.admin.getUserById(app.broker_id),
+  ]);
+  const to = account.data.user?.email;
+  if (!profile.data?.active || profile.data.role !== "broker" || !account.data.user?.email_confirmed_at ||
+      !to || !email.test(to) || to.endsWith("@example.invalid")) return respond(400, { error: "The assigned broker has no verified email." });
+  if (!password) return respond(503, { error: "VFC mail is unavailable." });
+  const attempts = await db.from("audit_logs").select("id", { count: "exact", head: true }).eq("actor_id", actor)
+    .eq("action", "admin_advisor_email_attempted").gte("created_at", new Date(Date.now() - 3600000).toISOString());
+  if (attempts.error) return respond(503, { error: "Could not verify the email audit log." });
+  if ((attempts.count || 0) >= 20) return respond(429, { error: "Hourly advisor email limit reached." });
+
+  const number = "VFC-" + String(app.application_number).padStart(4, "0");
+  const audit = { application_id: app.id, actor_id: actor, entity_type: "application", entity_id: app.id,
+    metadata: { email_key: (isMessage ? "message:" : "update:") + key, recipient: to, broker_id: app.broker_id, email_provider: "private_email" } };
+  const attempt = await db.from("audit_logs").insert({ ...audit, action: "admin_advisor_email_attempted" });
+  if (attempt.error) return respond(attempt.error.code === "23505" ? 409 : 503, {
+    error: attempt.error.code === "23505" ? "Email already attempted for this update. Verify delivery before resending." : "Could not record the send attempt.",
+  });
+  const kind = isMessage ? "message" : "application update";
+  try {
+    const delivery = await mailer().sendMail({
+      from: { name: "Vancouver Finance Company Inc.", address: mailbox }, to,
+      subject: number + " | New " + kind + " from VFC Admin",
+      text: "You have a new " + kind + " for " + number + ". Sign in to the VFC Broker Portal to view the details.\n\nhttps://vancouverfinancecompany.com/broker/",
+    });
+    if (!delivery.accepted.length) throw Error("No recipient accepted");
+  } catch {
+    await db.from("audit_logs").insert({ ...audit, action: "admin_advisor_email_unconfirmed" });
+    return respond(502, { error: "Mail acceptance could not be confirmed. Verify delivery before resending." });
+  }
+  const logged = await db.from("audit_logs").insert({ ...audit, action: "admin_advisor_email_sent" });
+  return respond(200, { status: "sent", logged: !logged.error });
+}
+
 Deno.serve(async (req) => {
   const origin = req.headers.get("Origin") || "";
   const headers = { "Access-Control-Allow-Origin": origins.has(origin) ? origin : "https://vancouverfinancecompany.com",
@@ -30,6 +83,7 @@ Deno.serve(async (req) => {
     if (!profile?.active || profile.role !== "admin") return respond(403, { error: "VFC Admin access required." });
 
     const input = await req.json().catch(() => null);
+    if (input?.action === "advisor_message_email" || input?.action === "advisor_update_email") return await notifyAdvisor(actor, input, respond);
     const appId = String(input?.application_id || "");
     const recipient = String(input?.recipient_email || "").trim();
     const subject = String(input?.subject || "").trim();
@@ -90,10 +144,8 @@ Deno.serve(async (req) => {
     const attempted = await db.from("audit_logs").insert({ ...audit, action: "admin_lender_email_attempted" });
     if (attempted.error) return respond(503, { error: "Could not record the send attempt. No email was sent." });
 
-    const mailer = nodemailer.createTransport({ host: "mail.privateemail.com", port: 465, secure: true,
-      auth: { user: mailbox, pass: password }, connectionTimeout: 6000, greetingTimeout: 6000, socketTimeout: 15000 });
     try {
-      const delivery = await mailer.sendMail({ from: { name: "Vancouver Finance Company Inc.", address: mailbox },
+      const delivery = await mailer().sendMail({ from: { name: "Vancouver Finance Company Inc.", address: mailbox },
         to: recipient, subject, text: message, attachments });
       if (!delivery.accepted.length) throw new Error("No recipient accepted");
     } catch {
