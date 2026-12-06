@@ -112,10 +112,10 @@ function buildPdf(values,signed){
   ['Personal Declarations',167,template.fields.length],
  ])drawSection(title,range(start,end));
  startPage('Consent & Signature');
- doc.setFont('helvetica','normal');doc.setFontSize(9);
+ doc.setFont('helvetica','normal');doc.setFontSize(8.5);
  for(const paragraph of (signed?.consent||consent).split(/\n+/)){
   const lines=doc.splitTextToSize(paragraph,504);
-  doc.text(lines,54,y,{lineHeightFactor:1.28});y+=lines.length*11.52+8;
+  doc.text(lines,54,y,{lineHeightFactor:1.18});y+=lines.length*10.03+5;
  }
  if(signed){
   const signature=doc.splitTextToSize(signed.signature,470);
