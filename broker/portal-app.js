@@ -751,7 +751,7 @@ function renderPersonalNetWorth(app, details, panel) {
  ];
  const form=document.createElement('form');
  form.addEventListener('submit',event=>event.preventDefault());
- form.innerHTML='<div class="file-section-heading"><h3>Personal Net Worth Statement</h3><div class="inline-edit-actions"><button type="button" class="btn secondary" id="editPnw" aria-label="Edit personal net worth statement" title="Edit personal net worth statement" style="align-items:center;justify-content:center;width:34px;height:34px;padding:0;color:#292929;background:#fff;border:1px solid #ccc"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 5 5L9 20l-6 1 1-6L16 3Z"/><path d="m13 6 5 5"/></svg></button><button type="button" class="btn secondary" id="cancelPnwEdit" hidden>Cancel</button><button type="button" class="btn" id="donePnwEdit" hidden>Done</button></div></div><p class="subtle">Fill in what you know. The client can complete or correct the editable PDF. Download it, then attach it to the email draft before sending.</p>';
+ form.innerHTML='<h3>Personal Net Worth Statement</h3><p class="subtle">Fill in what you know. Download an editable PDF or send the client a link to complete and sign online.</p>';
  const fields=sections.map(([title,labels])=>{
   const group=document.createElement('fieldset');
   group.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px;margin:14px 0;padding:12px;border:1px solid #ddd;border-radius:8px';
@@ -781,15 +781,21 @@ function renderPersonalNetWorth(app, details, panel) {
  const actions=document.createElement('div');
  actions.className='broker-actions';
  actions.innerHTML='<button type="button" class="btn">Download Fillable PDF</button>';
- const draft=document.createElement('a');
- draft.className='btn secondary';
- draft.textContent='Open Client Email Draft';
- draft.href='mailto:'+encodeURIComponent(app.clients?.email||'')+'?subject='+encodeURIComponent('Personal Net Worth Statement | Vancouver Finance Company')+'&body='+encodeURIComponent('Hello,\n\nPlease open the attached Personal Net Worth Statement in a PDF reader, complete the remaining fields, and save a copy. Please contact us to arrange secure return of the completed document.\n\nThank you,\nVancouver Finance Company Inc.');
- actions.append(draft);
+ const send=document.createElement('button');
+ send.type='button';
+ send.className='btn secondary';
+ send.textContent='Send to Client to Fill & Sign';
+ const signedCopy=document.createElement('button');
+ signedCopy.type='button';
+ signedCopy.className='btn secondary';
+ signedCopy.textContent='Download Signed Statement';
+ signedCopy.hidden=true;
+ actions.append(send,signedCopy);
  const status=document.createElement('p');
  status.setAttribute('role','status');
  form.append(actions,status);
  panel.append(form);
+ $('editClientForm').querySelector('.file-info-toolbar').insertAdjacentHTML('beforeend','<div class="inline-edit-actions pnw-toolbar-actions"><button type="button" class="btn secondary" id="editPnw" aria-label="Edit personal net worth statement" title="Edit personal net worth statement" style="align-items:center;justify-content:center;width:34px;height:34px;padding:0;color:#292929;background:#fff;border:1px solid #ccc"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 5 5L9 20l-6 1 1-6L16 3Z"/><path d="m13 6 5 5"/></svg></button><button type="button" class="btn secondary" id="cancelPnwEdit" hidden>Cancel</button><button type="button" class="btn" id="donePnwEdit" hidden>Done</button></div>');
  const edit=$('editPnw'),cancel=$('cancelPnwEdit'),done=$('donePnwEdit');
  const inputs=fields.flat().map(({input})=>input);
  let previousValues=[];
@@ -814,7 +820,29 @@ function renderPersonalNetWorth(app, details, panel) {
   setPnwEditing(false);
   edit.focus();
  };
- actions.querySelector('button').onclick=()=>{
+ let signedRecord=null;
+ db.rpc('vfc_pnw_latest_signed',{p_application:app.id}).then(({data,error})=>{
+  if(!error&&data){signedRecord=data;signedCopy.hidden=false;}
+ });
+ send.onclick=async()=>{
+  if(!app.clients?.email){status.textContent='Add a client email address before sending.';return;}
+  if(!confirm('Send the Personal Net Worth link to '+app.clients.email+'?'))return;
+  send.disabled=true;
+  status.textContent='Sending the link…';
+  try{
+   const connection=await gmail('status');
+   if(!connection.email)throw Error('Connect Gmail in Settings before sending.');
+   const {data,error}=await db.rpc('vfc_pnw_create',{p_application:app.id,p_values:inputs.map(input=>input.value)});
+   if(error)throw error;
+   const result=await gmail('send_pnw_invitation',{request_id:data.id,token:data.token});
+   if(result.email_status!=='sent')throw Error('Delivery could not be confirmed. Check Gmail Sent before retrying.');
+   status.textContent='Sent to '+app.clients.email+'. The link expires in 72 hours.';
+  }catch(error){status.textContent=errText(error);}
+  finally{send.disabled=false;}
+ };
+ actions.querySelector('button').onclick=()=>downloadPnw();
+ signedCopy.onclick=()=>downloadPnw(signedRecord);
+ function downloadPnw(signed){
   try{
    const {jsPDF}=window.jspdf;
    const doc=new jsPDF({unit:'pt',format:'letter'});
@@ -839,9 +867,11 @@ function renderPersonalNetWorth(app, details, panel) {
     field.fontSize=9;
     field.maxLength=180;
     field.value=value;
+    if(signed)field.readOnly=true;
     doc.addField(field);
    }
    startPage();
+   let signedIndex=0;
    fields.forEach((entries,sectionIndex)=>{
     if(sectionIndex===2||sectionIndex===4){doc.addPage();startPage();}
     doc.setFontSize(13);
@@ -850,7 +880,7 @@ function renderPersonalNetWorth(app, details, panel) {
     const columns=sectionIndex>=4?1:2;
     const w=(width-76-(columns-1)*12)/columns;
     entries.forEach(({label,input},i)=>{
-     field('pnw_'+sectionIndex+'_'+i,label,input.value,38+(i%columns)*(w+12),w);
+     field('pnw_'+sectionIndex+'_'+i,label,signed?signed.values[signedIndex++]:input.value,38+(i%columns)*(w+12),w);
      if(i%columns===columns-1||i===entries.length-1)y+=40;
     });
     y+=7;
@@ -858,9 +888,13 @@ function renderPersonalNetWorth(app, details, panel) {
    doc.setFontSize(9);
    doc.text('I certify that the information in this statement is true, correct, and complete.',38,y);
    y+=21;
-   doc.text('Signature: _______________________________________     Date: __________________',38,y);
-   doc.save('VFC-Personal-Net-Worth.pdf');
-   status.textContent='PDF downloaded. Attach it to the client email draft before sending.';
+   if(signed){
+    const signature=doc.splitTextToSize('Electronically signed by '+signed.signature,width-76);
+    doc.text(signature,38,y);
+    doc.text('Signed at '+new Date(signed.signed_at).toISOString(),38,y+signature.length*12+3);
+   }else doc.text('Signature: _______________________________________     Date: __________________',38,y);
+   doc.save(signed?'VFC-Personal-Net-Worth-Signed.pdf':'VFC-Personal-Net-Worth.pdf');
+   status.textContent='PDF downloaded.';
   }catch(error){status.textContent='Could not generate the PDF. '+errText(error);}
  };
 }
