@@ -406,7 +406,7 @@ async function refreshDealIntelligence(analyze){
  const rows=Array.isArray(data.results)?data.results:[];
  status.textContent=(data.thread_count||0)+' thread(s) · '+rows.length+' email(s) · '+(data.more?'Partial search; more results exist · ':'')+new Date().toLocaleString();
  if(typeof data.summary==='string'){
- const report=document.createElement('div');report.style.cssText='border:1px solid #aaa;border-radius:8px;padding:12px;margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px';report.textContent='AI report — manual verification required\n'+data.summary;root.append(report);
+ renderIntelligenceReport(root,data.summary);
  }
  const sources=document.createElement('details');const heading=document.createElement('summary');heading.textContent='Source correspondence ('+rows.length+')';sources.append(heading);sources.open=!analyze;
  rows.forEach((m,i)=>{const item=document.createElement('details');item.style.cssText='padding:8px 0;border-top:1px solid #ccc';const title=document.createElement('summary');title.textContent='['+(i+1)+'] '+(m.subject||'No subject');title.style.overflowWrap='anywhere';const meta=document.createElement('p');meta.className='subtle';meta.textContent=[m.from,m.date,m.match_status,m.snippet_only?'Snippet only':''].filter(Boolean).join(' · ');const body=document.createElement('div');body.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:350px;overflow:auto;font-size:13px';body.textContent=m.text||'';item.append(title,meta,body);sources.append(item);});
@@ -551,6 +551,26 @@ $('intelligenceDisconnect').onclick=()=>{if(confirm('Remove the local inbox conn
 function refreshIntelligence(){if(!uid)return;const flag=location.hash.match(/^#intelligence=(connected|failed)$/);if(flag){history.replaceState(null,'',location.pathname+location.search);if(flag[1]==='failed'){$('intelligenceStatus').textContent='Google authorization was not completed. Please reconnect.';return;}}intelligenceAction(flag?.[1]==='connected'?'test':'status');}
 
 $('intelligenceQuery').addEventListener('input',()=>{$('intelligenceAliases').value='';});
+function renderIntelligenceReport(root,report){
+ const wrap=document.createElement('section');wrap.style.cssText='margin:12px 0;display:grid;gap:12px;overflow-wrap:anywhere;font-size:13px';
+ const note=document.createElement('p');note.className='subtle';note.textContent='AI report · Verify against numbered source emails. Not a CRM decision.';wrap.append(note);
+ const headings={'EXECUTIVE SUMMARY':'Executive Summary','ALL APPROVALS AND OFFERS':'All Approvals & Offers','OTHER LENDER DECISIONS':'Other Lender Decisions','OUTSTANDING CONDITIONS':'Outstanding Conditions','FUNDING AND COMMISSIONS':'Funding & Commissions','REVIEW NOTES':'Review Notes'};
+ let body=null,list=null,last=null;
+ function section(title){const card=document.createElement('section');card.style.cssText='border:1px solid #c8c8c8;border-radius:12px;padding:14px;min-width:0';const head=document.createElement('h4');head.style.cssText='font-size:14px;font-weight:700;margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid #ddd';head.textContent=title;card.append(head);wrap.append(card);body=card;list=null;last=null;}
+ for(const raw of String(report).split(/\r?\n/)){
+ const line=raw.trim().replace(/^\*{1,2}|\*{1,2}$/g,'');if(!line)continue;
+ const key=line.replace(/^#{1,6}\s*/,'').replace(/^\d+\.\s*/,'').replace(/:$/,'').replace(/\*/g,'').toUpperCase();
+ if(headings[key]){section(headings[key]);continue;}
+ if(!body)section('Summary');
+ const match=line.match(/^(\d+)[.)]\s+(.+)/);
+ if(match){if(!list){list=document.createElement('ol');list.style.cssText='padding-left:23px;margin:4px 0;display:grid;gap:9px';body.append(list);}last=document.createElement('li');last.style.cssText='padding-left:3px;line-height:1.55';last.value=Number(match[1]);const t=document.createElement('strong');t.textContent=match[2];last.append(t);list.append(last);continue;}
+ const bullet=line.match(/^[-•]\s+(.+)/);
+ if(bullet){const p=document.createElement('div');p.style.cssText='margin-top:5px;line-height:1.5;padding-left:12px';p.textContent='• '+bullet[1];(last||body).append(p);continue;}
+ list=null;last=null;const p=document.createElement('p');p.style.cssText='margin:6px 0;line-height:1.55';p.textContent=line;body.append(p);
+ }
+ root.append(wrap);
+}
+
 async function intelligenceProviderTest(provider,button){
  if(!uid||intelligenceBusy)return;intelligenceBusy=true;const owner=uid,root=$('intelligenceResults');button.disabled=true;root.textContent='Testing '+provider+' using fictional data only…';
  try{const {data,error}=await db.functions.invoke('vfc-intelligence',{body:{action:'ai_test',provider}});if(uid!==owner)return;if(error){const detail=await error.context?.json?.().catch(()=>null);throw Error(detail?.error||'AI test failed.');}const pre=document.createElement('div');pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';pre.textContent='Fictional test — not a client decision\n'+(data.summary||'No result');root.replaceChildren(pre);}
@@ -568,7 +588,7 @@ $('intelligenceSearchForm').onsubmit=async e=>{
  if(error){const detail=await error.context?.json?.().catch(()=>null);throw Error(detail?.error||'Inbox search failed.');}
  root.replaceChildren();
  const summary=document.createElement('p');summary.textContent=(data.thread_count||0)+' thread(s) · '+(data.results?.length||0)+' email(s)'+(data.more?' · More results exist':'');root.append(summary);
- if(typeof data.summary==='string'){const panel=document.createElement('div');panel.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #aaa;border-radius:8px;padding:12px;margin-bottom:12px';panel.textContent='AI analysis — verify against original emails\n'+data.summary;root.append(panel);}
+ if(typeof data.summary==='string'){renderIntelligenceReport(root,data.summary);}
  for(const [sourceIndex,msg] of (data.results||[]).entries()){
  const card=document.createElement('details');card.style.cssText='border-top:1px solid #ddd;padding:10px 0';
  const title=document.createElement('summary');title.style.cssText='cursor:pointer;font-size:13px;font-weight:600;overflow-wrap:anywhere';title.textContent='['+(sourceIndex+1)+'] '+(msg.subject||'(No subject)');
