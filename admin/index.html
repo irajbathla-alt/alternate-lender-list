@@ -575,7 +575,7 @@ function renderIntelligenceReport(root,report){
  else if(bullet&&entry)entry.details.push(bullet[1]);
  else{entry={title:bullet?bullet[1]:line,details:[]};group.entries.push(entry);}
  }
- wrap.append(el('div','intel-report-note','LENDER INTELLIGENCE · AI-assisted · Verify against original correspondence'));
+ wrap.append(el('div','intel-report-note','LENDER INTELLIGENCE · AI-assisted · Authorized mailbox owner must verify decisions'));
  for(const g of groups){
  const section=el('section','intel-report-section');const header=el('div','intel-report-head');header.append(el('h4','',labels[g.key]||g.key));if(g.key==='ALL APPROVALS AND OFFERS'){const count=g.entries.filter(e=>!/^not found/i.test(e.title)).length;header.append(el('span','intel-report-count',String(count)+' offer'+(count===1?'':'s')));}section.append(header);
  g.entries.forEach((e,i)=>{
@@ -583,8 +583,8 @@ function renderIntelligenceReport(root,report){
  const card=el('article','intel-offer');const parts=e.title.split(/\s+[—–]\s+/);const parsed=parts.length>=3&&/\$/.test(parts[2]);const top=el('div','intel-offer-top');
  if(parsed){const identity=el('div','intel-offer-identity');identity.append(el('span','intel-kicker','OFFER '+String(i+1).padStart(2,'0')),el('strong','intel-lender',parts[0]),el('span','intel-status',parts[1]));top.append(identity,el('div','intel-offer-amount',parts[2]));if(parts.length>3)card.append(top,el('p','intel-date',parts.slice(3).join(' — ')));else card.append(top);}
  else{top.append(el('strong','intel-lender',e.title));card.append(top);}
- const fields=el('div','intel-fields');const extra=el('details','intel-evidence');extra.append(el('summary','','Conditions & source evidence'));
- for(const d of e.details){const m=d.match(/^([^:]{1,35}):\s*(.*)$/);if(m&&/^(terms|repayment|fees|rate|factor|term|net funding|payment|commission)$/i.test(m[1])){const field=el('div','intel-field');field.append(el('span','',m[1]),el('div','',m[2]));fields.append(field);}else extra.append(el('p','',d));}
+ const fields=el('div','intel-fields');const extra=el('details','intel-evidence');extra.append(el('summary','','Decision evidence (summary only)'));
+ for(const d of e.details){const m=d.match(/^([^:]{1,35}):\s*(.*)$/);if(m&&/^(product|gross amount|net funding|terms|repayment|fees|rate|factor|term|payment|payment frequency|total repayment|renewal balance|commission|conditions)$/i.test(m[1])){const field=el('div','intel-field');field.append(el('span','',m[1]),el('div','',m[2]));fields.append(field);}else extra.append(el('p','',d));}
  if(fields.childElementCount)card.append(fields);if(extra.childElementCount>1)card.append(extra);section.append(card);
  }else{const row=el('div','intel-summary-row');row.append(el('span','intel-num',String(i+1).padStart(2,'0')));const copy=el('div','intel-summary-copy');copy.append(el('p','',e.title));for(const d of e.details)copy.append(el('p','intel-secondary',d));row.append(copy);section.append(row);}
  });wrap.append(section);
