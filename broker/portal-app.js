@@ -839,15 +839,15 @@ function renderPersonalNetWorth(app, details, panel) {
  form.append(grid);
  const actions=document.createElement('div');
  actions.className='broker-actions pnw-form-actions';
- actions.innerHTML='<button type="button" class="btn" aria-label="Download Fillable PDF">Fillable PDF</button>';
+ actions.innerHTML='<button type="button" class="btn" aria-label="Download Fillable PDF">Download Fillable PDF</button>';
  const send=document.createElement('button');
  send.type='button';
  send.className='btn secondary';
- send.textContent='Send to Sign';send.setAttribute('aria-label','Send to Client to Fill & Sign');
+ send.textContent='Send to Client to Fill & Sign';send.setAttribute('aria-label','Send to Client to Fill & Sign');
  const signedCopy=document.createElement('button');
  signedCopy.type='button';
  signedCopy.className='btn secondary';
- signedCopy.textContent='Signed PDF';signedCopy.setAttribute('aria-label','Download Signed Statement');
+ signedCopy.textContent='Download Signed Statement';signedCopy.setAttribute('aria-label','Download Signed Statement');
  signedCopy.hidden=true;
  actions.append(send,signedCopy);
  const status=document.createElement('p');
