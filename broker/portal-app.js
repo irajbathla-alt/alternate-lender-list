@@ -831,7 +831,7 @@ function renderPersonalNetWorth(app, details, panel) {
   ['Monthly Income & Expenses (CAD)',['Employment Income','Other Income','Housing Costs','Other Monthly Expenses']],
   ['Assets (CAD)',['Cash and Deposits','Investments and Registered Savings','Vehicles','Real Estate (Ownership Share)','Other Assets','Total Assets']],
   ['Liabilities (CAD)',['Credit Card Balances','Lines of Credit','Personal Loans','Vehicle Loans or Leases','Mortgages (Ownership Share)','Other Liabilities','Total Liabilities','Total Monthly Debt Payments','Net Worth (Assets Less Liabilities)']],
-  ['Real Estate Schedule',['Property 1: Address, Type and Ownership %','Property 1: Value, Mortgage Balance and Lender','Property 1: Monthly Mortgage, Taxes, Fees and Rent','Property 2: Address, Type and Ownership %','Property 2: Value, Mortgage Balance and Lender','Property 2: Monthly Mortgage, Taxes, Fees and Rent']],
+  ['Canadian Real Estate',['Property 1: Address','Property 1: Estimated market value ($)','Legacy property 1 payment (not collected)','Property 2: Address','Property 2: Estimated market value ($)','Legacy property 2 payment (not collected)']],
   ['Declarations (Enter Yes or No and Details)',['Bankruptcy','Outstanding Income Taxes','Claims or Lawsuits','Deferred Property Taxes','Repossession','Guarantees or Other Contingent Liabilities','Additional Details']]
  ];
  const form=document.createElement('form');
@@ -850,6 +850,7 @@ function renderPersonalNetWorth(app, details, panel) {
    const fieldRow=row.firstElementChild,input=fieldRow.querySelector('input');
    input.maxLength=180;
    input.autocomplete='off';
+   if(groupIndex===4&&(index===2||index===5)){fieldRow.hidden=true;fieldRow.style.display='none';input.value='';}
    group.append(fieldRow);
    return {label,input,read:fieldRow.querySelector('.inline-read'),field:fieldRow.querySelector('.inline-field')};
   });
