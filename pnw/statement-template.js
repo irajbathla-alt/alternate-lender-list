@@ -112,25 +112,50 @@ function buildPdf(values,signed){
   ['Assets, Liabilities and Net Worth',70,119],['Canadian Real Estate',119,167],
   ['Personal Declarations',167,template.fields.length],
  ])drawSection(title,range(start,end));
- startPage('Consent & Signature');
- doc.setFont('helvetica','normal');doc.setFontSize(8.5);
- for(const paragraph of (signed?.consent||consent).split(/\n+/)){
-  const lines=doc.splitTextToSize(paragraph,504);
-  doc.text(lines,54,y,{lineHeightFactor:1.18});y+=lines.length*10.03+5;
+ // Match the Business Financing consent page: letter, 54pt margins, 8pt Helvetica,
+ // 11pt baseline spacing, centered Times Roman heading, and aligned signature rows.
+ const consentPages=[];
+ function startConsentPage(continued=false){
+  doc.addPage();consentPages.push(doc.getNumberOfPages());
+  doc.setTextColor(41);doc.setFont('times','normal');doc.setFontSize(20);
+  doc.text('Vancouver Finance Company Inc.',306,42,{align:'center'});
+  doc.setFontSize(12);doc.text('Small Business Financing',306,60,{align:'center'});
+  doc.setFontSize(13);doc.text('Credit Check & Consent Authorization'+(continued?' (continued)':''),306,144,{align:'center'});
+  doc.setFont('helvetica','normal');doc.setFontSize(8);y=170;
  }
- y+=144;
+ startConsentPage();
+ const consentText=String(signed?.consent||consent).replace(/\s+/g,' ').trim();
+ const consentLines=doc.splitTextToSize(consentText,504);
+ for(let i=0;i<consentLines.length;i++){
+  if(y>704)startConsentPage(true);
+  const line=consentLines[i],words=line.split(' '),normal=doc.getTextWidth(' '),total=words.reduce((n,w)=>n+doc.getTextWidth(w),0),spacing=words.length>1?(504-total)/(words.length-1):0;
+  if(i<consentLines.length-1&&words.length>1&&spacing>=normal&&spacing<=normal*1.65){
+   let x=54;for(const word of words){doc.text(word,x,y);x+=doc.getTextWidth(word)+spacing;}
+  }else doc.text(line,54,y);
+  y+=11;
+ }
+ y+=26;if(y+78>726)startConsentPage(true);
+ const sx=145,sy=y,sw=155;
+ doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text('Signatory:',54,sy);
  if(signed){
-  doc.setFont('helvetica','normal');doc.setFontSize(10);
-  const signature=doc.splitTextToSize('Electronically signed by '+signed.signature,504);
-  doc.text(signature,54,y);
-  y+=signature.length*12+6;
-  doc.setFontSize(8.5);
-  doc.text('Signed (UTC)  '+new Date(signed.signed_at).toISOString(),54,y);
+  const name=String(signed.signature||'');
+  doc.setFont('times','italic');doc.setFontSize(12);const natural=doc.getTextWidth(name);
+  if(natural>sw)doc.setFontSize(Math.max(4,12*sw/natural));
+  doc.text(name,sx,sy-2);
+ }
+ doc.setDrawColor(102);doc.setLineWidth(.6);doc.line(sx,sy,sx+sw,sy);
+ doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text('Name:',54,sy+17);doc.text('Date (UTC):',54,sy+34);
+ doc.setFont('helvetica','normal');
+ if(signed){
+  const printed=String(signed.signature||'');
+  const printedSize=Math.min(9,9*413/Math.max(1,doc.getTextWidth(printed)));
+  doc.setFontSize(printedSize);doc.text(printed,sx,sy+17);
+  doc.setFontSize(9);doc.text(new Date(signed.signed_at).toISOString(),sx,sy+34);
   if(/^[a-f0-9-]{36}$/i.test(signed.id||'')&&/^[a-f0-9]{64}$/.test(signed.record_sha256||'')){
-   doc.text('Record ID  '+signed.id,54,y+14);
-   doc.text('Signed record SHA-256  '+signed.record_sha256,54,y+28);
+   doc.setFontSize(7);doc.text('Record ID: '+signed.id,54,724);
+   doc.text('Signed record SHA-256: '+signed.record_sha256,54,736);
   }
- }else doc.text('Signature: _______________________________________     Date: __________________',54,y);
+ }else{doc.line(sx,sy+17,sx+sw,sy+17);doc.line(sx,sy+34,sx+sw,sy+34);}
  const pages=doc.getNumberOfPages();
  for(let page=1;page<=pages;page++){
   doc.setPage(page);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(90);
