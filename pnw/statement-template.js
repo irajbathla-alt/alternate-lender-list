@@ -24,28 +24,47 @@ function valuesForTemplate(values){
    .replace(/ {2,}/g,' ');
  }
 function mount(container,values){
- const initial=valuesForTemplate(values),controls=[];const propertyFields=[119,120,139,140];
- const groups=[['Personal Information',0,38],['Monthly Income and Expenses',38,70],['Assets, Liabilities and Net Worth',70,119],['Canadian Real Estate',119,167],['Personal Declarations',167,template.fields.length]];
- for(const [title,start,end] of groups){
-  const section=document.createElement('fieldset'),legend=document.createElement('legend');
-  legend.textContent=title;section.append(legend);
-  const indices=title==='Canadian Real Estate'?[119,139,120,140,...Array.from({length:48},(_,i)=>119+i).filter(i=>!propertyFields.includes(i)&&String(initial[i]||'').trim())]:Array.from({length:end-start},(_,i)=>start+i);
-  for(const index of indices){
-   const [, , , , ,name,choice]=template.fields[index];
-   const row=document.createElement('label'),caption=document.createElement('span'),input=document.createElement('input');
-   caption.textContent=({119:'Property 1 — Address',139:'Property 1 — Estimated market value ($)',120:'Property 2 — Address',140:'Property 2 — Estimated market value ($)'})[index]||labelFor(index);
-   row.className='pnw-client-row';
-   if(choice){
-    input.type='radio';input.name='pnw-choice-'+name;
-    input.checked=initial[index]==='X';
-   }else{
-    input.type='text';input.maxLength=180;input.value=initial[index];input.required=index===0;input.autocomplete='off';
-   }
-   controls[index]=input;row.append(caption,input);section.append(row);
-  }
-  container.append(section);
- }
- return ()=>template.fields.map((_,i)=>{const control=controls[i];return control?(control.type==='radio'?(control.checked?'X':''):control.value):'';});
+ const initial=valuesForTemplate(values).map(v=>String(v||'')),controls=new Map(),generated=new Map();
+ const create=(tag,cls,txt)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(txt!==undefined)node.textContent=txt;return node;};
+ const range=(a,b)=>Array.from({length:b-a},(_,i)=>a+i);
+ const populated=ids=>ids.some(i=>initial[i].trim());
+ function section(title,description){const el=create('fieldset','pnw-section');el.append(create('legend','',title));if(description)el.append(create('p','pnw-help',description));container.append(el);return el;}
+ function grid(parent,columns=2){const g=create('div','pnw-grid pnw-cols-'+columns);parent.append(g);return g;}
+ function field(parent,i,title,opts={}){if(controls.has(i))throw Error('Duplicate PNW control '+i);const row=create('label','pnw-field'+(opts.full?' pnw-full':'')),cap=create('span','',title||labelFor(i)),input=create('input');input.type='text';input.maxLength=180;input.value=initial[i];input.autocomplete='off';input.required=i===0;if(opts.money)input.inputMode='decimal';if(opts.placeholder)input.placeholder=opts.placeholder;controls.set(i,()=>input.value);row.append(cap,input);parent.append(row);return input;}
+ function details(parent,title,ids=[]){const d=create('details','pnw-extra');d.open=populated(ids);d.append(create('summary','',title));const body=create('div','pnw-extra-body');d.append(body);parent.append(d);return {d,body};}
+ function options(parent,title,choices,detailId=null,detailLabel=''){const row=create('div','pnw-question'),group=create('div','pnw-options');group.setAttribute('role','radiogroup');group.setAttribute('aria-label',title);row.append(create('span','pnw-question-label',title),group);const radios=[];for(const [i,name] of choices){if(controls.has(i))throw Error('Duplicate choice '+i);const l=create('label','pnw-option'),input=create('input');input.type='radio';input.name='pnw-choice-'+choices[0][0];input.value='X';input.checked=initial[i]==='X';radios.push(input);controls.set(i,()=>input.checked?'X':'');l.append(input,create('span','',name));group.append(l);}parent.append(row);if(detailId!==null){const detail=create('div','pnw-conditional');const input=field(detail,detailId,detailLabel);parent.append(detail);const show=()=>{detail.hidden=!radios[0].checked&&!input.value.trim()&&!(title==='Residence status'&&radios[2]?.checked);};if(title==='Residence status'){const toggle=()=>{detail.hidden=!radios[2].checked&&!input.value.trim();};radios.forEach(r=>r.addEventListener('change',toggle));toggle();}else{radios.forEach(r=>r.addEventListener('change',show));show();}}}
+ const personal=section('Personal Information','Complete the fields that apply to you.');
+ let g=grid(personal);field(g,0,'Full legal name',{full:true});field(g,1,'Date of birth',{placeholder:'YYYY-MM-DD'});field(g,2,'Social insurance number (if provided)');field(g,5,'Home / cell phone');field(g,6,'Business phone');
+ const bank=details(personal,'Banking details (if applicable)',[3,4]);g=grid(bank.body);field(g,3,'Primary financial institution');field(g,4,'Relationship number');
+ const address=section('Address & residence');
+ options(address,'Residence status',[[7,'Owner'],[8,'Renter'],[9,'Other']],10,'Other residence status');
+ g=grid(address);field(g,14,'Street address',{full:true});field(g,13,'Unit / apartment');field(g,15,'City / town');field(g,16,'Province');field(g,17,'Postal code');field(g,11,'Years at address');field(g,12,'Additional months');
+ const prior=details(address,'Previous address (if applicable)',[18]);field(prior.body,18,'Previous address');
+ const employment=section('Employment & household');
+ g=grid(employment);field(g,19,'Employer / business name');field(g,20,'Current position');field(g,21,'Years at employer');field(g,22,'Additional months');
+ const prev=details(employment,'Previous employment (if applicable)',range(23,27));g=grid(prev.body);field(g,23,'Previous employer');field(g,24,'Previous position');field(g,25,'Years');field(g,26,'Additional months');
+ options(employment,'Marital status',[[27,'Single'],[28,'Married'],[29,'Separated / divorced']]);field(employment,30,'Number of dependents');
+ const spouse=details(employment,'Spouse information (if applicable)',range(31,38));g=grid(spouse.body);field(g,31,'Spouse name',{full:true});field(g,32,'Date of birth');field(g,33,'Social insurance number (if provided)');field(g,34,'Employer');field(g,35,'Business phone');field(g,36,'Years at employer');field(g,37,'Additional months');
+ const income=section('Monthly Income & Expenses','Enter monthly amounts in Canadian dollars.');
+ const legacyIncome=populated([38,40,...range(42,70)]);
+ if(!legacyIncome){g=grid(income);const inc=field(g,39,'Monthly income ($)',{money:true});const exp=field(g,41,'Monthly expenses ($)',{money:true});generated.set(38,()=>inc.value.trim()?'Total monthly income':'');generated.set(40,()=>exp.value.trim()?'Total monthly expenses':'');}
+ else{const first=grid(income);field(first,38,'Income source');field(first,39,'Monthly income ($)',{money:true});field(first,40,'Expense type');field(first,41,'Monthly expense ($)',{money:true});const extra=details(income,'Previously entered additional income / expenses',range(42,70));for(let i=42;i<70;i+=4){if(!populated(range(i,i+4)))continue;const entry=grid(extra.body);field(entry,i,'Income source');field(entry,i+1,'Monthly income ($)',{money:true});field(entry,i+2,'Expense type');field(entry,i+3,'Monthly expense ($)',{money:true});}}
+ const finances=section('Assets & Liabilities','Enter amounts in Canadian dollars. Leave non-applicable fields blank.');
+ const columns=create('div','pnw-finance-columns');finances.append(columns);
+ const assets=create('div','pnw-finance-pane'),liabs=create('div','pnw-finance-pane');columns.append(assets,liabs);
+ assets.append(create('h3','','Assets'));liabs.append(create('h3','','Liabilities'));
+ ['Cash & bank accounts','Term deposits / GICs','Stocks, bonds & mutual funds','Registered funds','TFSA','Vehicles','Canadian real estate'].forEach((name,i)=>field(assets,70+i,name+' ($)',{money:true}));
+ const otherAssets=details(assets,'Other assets',range(77,85));for(let i=77;i<85;i+=2){const row=grid(otherAssets.body);field(row,i,'Description');field(row,i+1,'Value ($)',{money:true});}
+ const debts=[['Line of credit',85,86,87],['Mortgage-secured line of credit',88,89,90],['Credit card 1',91,92,93],['Credit card 2',94,95,96],['Personal loans',null,97,98],['Auto loans / leases',null,99,100],['Real estate mortgages',null,101,102]];
+ for(const [name,limit,balance,payment] of debts){const item=create('div','pnw-debt');item.append(create('h4','',name));field(item,balance,'Balance ($)',{money:true});const extra=details(item,'Limit / monthly payment',[limit,payment].filter(i=>i!==null));const pair=grid(extra.body);if(limit!==null)field(pair,limit,'Credit limit ($)',{money:true});field(pair,payment,'Monthly payment ($)',{money:true});liabs.append(item);}
+ const otherLiabs=details(liabs,'Other liabilities',range(103,115));for(let i=103;i<115;i+=3){const row=grid(otherLiabs.body);field(row,i,'Description',{full:true});field(row,i+1,'Balance ($)',{money:true});field(row,i+2,'Monthly payment ($)',{money:true});}
+ const summary=section('Net Worth');g=grid(summary);field(g,115,'Total assets ($)',{money:true});field(g,116,'Total liabilities ($)',{money:true});field(g,117,'Total monthly debt payments ($)',{money:true});field(g,118,'Net worth ($)',{money:true});
+ const prop=section('Canadian Real Estate','List up to two properties.');
+ for(const [n,addr,val] of [[1,119,139],[2,120,140]]){const row=create('div','pnw-property');row.append(create('h3','','Property '+n));const pair=grid(row);field(pair,addr,'Property address',{full:true});field(pair,val,'Estimated market value ($)',{money:true});prop.append(row);}
+ const propertyLegacy=range(119,167).filter(i=>![119,120,139,140].includes(i)&&initial[i].trim());if(propertyLegacy.length){const old=details(prop,'Previously entered property details',propertyLegacy);g=grid(old.body);propertyLegacy.forEach(i=>field(g,i,labelFor(i)));}
+ const declarations=section('Personal Declarations','Select Yes or No once for each question.');
+ for(const [title,yes,no,detail,label] of [['Bankruptcy',168,167,169,'Bankruptcy date'],['Outstanding income taxes',170,171,172,'Amount owed ($)'],['Claims or lawsuits',173,174,null,''],['Deferred property taxes',175,176,177,'Amount deferred ($)'],['Repossession',178,179,180,'Repossession date'],['Other liabilities / guarantees',181,182,null,'']])options(declarations,title,[[yes,'Yes'],[no,'No']],detail,label);
+ return ()=>template.fields.map((_,i)=>controls.has(i)?controls.get(i)():generated.has(i)?generated.get(i)():initial[i]||'');
 }
 function compactClientPdf(values,signed){
  const doc=new window.jspdf.jsPDF({unit:'pt',format:'letter'}), data=valuesForTemplate(values), L=42,R=570,W=528, seen=new Set();
