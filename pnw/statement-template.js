@@ -24,15 +24,16 @@ function valuesForTemplate(values){
    .replace(/ {2,}/g,' ');
  }
 function mount(container,values){
- const initial=valuesForTemplate(values),controls=[];
+ const initial=valuesForTemplate(values),controls=[];const propertyFields=[119,120,139,140];
  const groups=[['Personal Information',0,38],['Monthly Income and Expenses',38,70],['Assets, Liabilities and Net Worth',70,119],['Canadian Real Estate',119,167],['Personal Declarations',167,template.fields.length]];
  for(const [title,start,end] of groups){
   const section=document.createElement('fieldset'),legend=document.createElement('legend');
   legend.textContent=title;section.append(legend);
-  for(let index=start;index<end;index++){
+  const indices=title==='Canadian Real Estate'?[119,139,120,140,...Array.from({length:48},(_,i)=>119+i).filter(i=>!propertyFields.includes(i)&&String(initial[i]||'').trim())]:Array.from({length:end-start},(_,i)=>start+i);
+  for(const index of indices){
    const [, , , , ,name,choice]=template.fields[index];
    const row=document.createElement('label'),caption=document.createElement('span'),input=document.createElement('input');
-   caption.textContent=labelFor(index);
+   caption.textContent=({119:'Property 1 — Address',139:'Property 1 — Estimated market value ($)',120:'Property 2 — Address',140:'Property 2 — Estimated market value ($)'})[index]||labelFor(index);
    row.className='pnw-client-row';
    if(choice){
     input.type='radio';input.name='pnw-choice-'+name;
@@ -44,16 +45,16 @@ function mount(container,values){
   }
   container.append(section);
  }
- return ()=>controls.map(control=>control.type==='radio'?(control.checked?'X':''):control.value);
+ return ()=>template.fields.map((_,i)=>{const control=controls[i];return control?(control.type==='radio'?(control.checked?'X':''):control.value):'';});
 }
-function compactClientPdf(values){
+function compactClientPdf(values,signed){
  const doc=new window.jspdf.jsPDF({unit:'pt',format:'letter'}), data=valuesForTemplate(values), L=42,R=570,W=528, seen=new Set();
  function text(x,y,t,size=9,bold=false,gray=false){doc.setTextColor(gray?102:36);doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);doc.text(String(t),x,y);}
  function line(x,y,w){doc.setDrawColor(199);doc.setLineWidth(.5);doc.line(x,y,x+w,y);}
  function title(n,sub){if(n>1)doc.addPage();doc.setTextColor(36);doc.setFont('times','normal');doc.setFontSize(21);doc.text('Vancouver Finance Company Inc.',L,43);text(L,61,'PERSONAL NET WORTH STATEMENT',10,true);text(L,77,sub,9,false,true);line(L,88,W);}
  function foot(n){line(L,748,W);text(L,763,'VFC | PERSONAL NET WORTH STATEMENT',7,false,true);doc.setFontSize(8);doc.text(n+' / 4',R,763,{align:'right'});}
  function sec(y,t){doc.setFillColor(244);doc.rect(L,y,W,18,'F');text(L+7,y+12,t,9,true);return y+24;}
- function box(i,x,y,w,h=16){if(seen.has(i))throw Error('Duplicate PNW field '+i);seen.add(i);doc.setDrawColor(199);doc.setLineWidth(.5);doc.rect(x,y,w,h);const f=new doc.AcroFormTextField();f.fieldName='pnw_'+i;f.Rect=[x,y,w,h];f.fontSize=8;f.maxLength=180;f.value=String(data[i]||'');doc.addField(f);}
+ function box(i,x,y,w,h=16){if(seen.has(i))throw Error('Duplicate PNW field '+i);seen.add(i);doc.setDrawColor(199);doc.setLineWidth(.5);doc.rect(x,y,w,h);if(signed){const v=String(data[i]||'');doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(36);let lines=doc.splitTextToSize(v,w-4);if(lines.length*9>h-2){doc.setFontSize(6);lines=doc.splitTextToSize(v,w-4);if(lines.length*7>h-2)throw Error('Compact signed layout requires continuation');}if(v)doc.text(lines,x+2,y+7,{lineHeightFactor:1.05});}else{const f=new doc.AcroFormTextField();f.fieldName='pnw_'+i;f.Rect=[x,y,w,h];f.fontSize=8;f.maxLength=180;f.value=String(data[i]||'');doc.addField(f);}}
  function row(y,items){let x=L;for(const [i,label,w] of items){text(x,y+8,label,7.5,false,true);box(i,x,y+12,w-7);x+=w;}return y+33;}
  function choice(i,x,y,label){box(i,x,y,12,12);text(x+16,y+9,label,8);}
  function table(y,headers,widths,rows,height=20){let x=L;headers.forEach((t,j)=>{text(x+3,y+10,t,8,true);x+=widths[j];});y+=15;for(const [label,ids] of rows){x=L;let ws=widths;if(label!==null){text(x+3,y+11,label,8);x+=widths[0];ws=widths.slice(1);}ids.forEach((i,j)=>{const w=ws[j];if(i!==null)box(i,x+2,y,w-4,height-3);else text(x+8,y+11,'—',8,false,true);x+=w;});y+=height;}return y;}
@@ -90,14 +91,14 @@ function compactClientPdf(values){
   text(L+3,y+12,label,8.5);choice(yes,L+170,y+2,'Yes');choice(no,L+225,y+2,'No');if(detail!==null){text(L+283,y+11,detailLabel,7.5,false,true);box(detail,L+388,y,140,17);}y+=27;
  }if(y>=740)throw Error('Page 3 layout overflow');foot(3);
  doc.addPage();doc.setTextColor(41);doc.setFont('times','normal');doc.setFontSize(20);doc.text('Vancouver Finance Company Inc.',306,42,{align:'center'});doc.setFontSize(12);doc.text('Small Business Financing',306,60,{align:'center'});doc.setFontSize(13);doc.text('Credit Check & Consent Authorization',306,144,{align:'center'});doc.setFont('helvetica','normal');doc.setFontSize(8);
- const lines=doc.splitTextToSize(String(consent).replace(/\s+/g,' ').trim(),504);y=170;
+ const lines=doc.splitTextToSize(String(signed?.consent||consent).replace(/\s+/g,' ').trim(),504);y=170;
  for(let i=0;i<lines.length;i++){const t=lines[i],words=t.split(' '),normal=doc.getTextWidth(' '),total=words.reduce((n,w)=>n+doc.getTextWidth(w),0),gap=words.length>1?(504-total)/(words.length-1):0;if(i<lines.length-1&&words.length>1&&gap>=normal&&gap<=normal*1.65){let x=54;for(const w of words){doc.text(w,x,y);x+=doc.getTextWidth(w)+gap;}}else doc.text(t,54,y);y+=11;}
- y+=26;['Signatory:','Name:','Date (UTC):'].forEach((label,i)=>{text(54,y+17*i,label,9,true);line(145,y+17*i,155);});if(y+34>=740)throw Error('Consent layout overflow');foot(4);
+ y+=26;if(signed){text(54,y,'Signatory:',9,true);doc.setFont('times','italic');doc.setFontSize(12);const name=String(signed.signature||'');const width=doc.getTextWidth(name);if(width>155)doc.setFontSize(12*155/width);doc.text(name,145,y-2);line(145,y,155);text(54,y+17,'Name:',9,true);text(145,y+17,name,9);text(54,y+34,'Date (UTC):',9,true);text(145,y+34,new Date(signed.signed_at).toISOString(),9);if(/^[a-f0-9-]{36}$/i.test(signed.id||'')&&/^[a-f0-9]{64}$/.test(signed.record_sha256||'')){text(54,724,'Record ID: '+signed.id,7);text(54,736,'Signed record SHA-256: '+signed.record_sha256,7);}}else{['Signatory:','Name:','Date (UTC):'].forEach((label,i)=>{text(54,y+17*i,label,9,true);line(145,y+17*i,155);});}if(y+34>=710)throw Error('Consent layout overflow');foot(4);
  const expected=template.fields.map((_,i)=>i).filter(i=>i<119||i>=167||[119,120,139,140].includes(i));if(seen.size!==expected.length||!expected.every(i=>seen.has(i)))throw Error('PNW field mapping changed');return doc;
 }
 
 function buildPdf(values,signed){
- if(!signed)return compactClientPdf(values);
+ if(!signed)return compactClientPdf(values); const normalized=valuesForTemplate(values);const extraProperty=normalized.slice(119,167).some((v,i)=>![119,120,139,140].includes(i+119)&&String(v||'').trim());if(!extraProperty&&String(signed.signature||'').length<=70){try{return compactClientPdf(values,signed);}catch{/* preserve full signed data in the existing continuation layout */}}
  const doc=new window.jspdf.jsPDF({unit:'pt',format:'letter'});
  const data=valuesForTemplate(values);
  const left=54, width=504, labelWidth=216, gap=16, valueWidth=width-labelWidth-gap, fieldSize=9;
