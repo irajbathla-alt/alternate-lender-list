@@ -523,9 +523,24 @@ async function openFile(id,scroll=true){
  if(form.isConnected)form.reset();
  })};
  const picks=()=>[...document.querySelectorAll('#docList .doc-pick:not(:disabled)')];
- const updatePicks=()=>{const all=picks(),n=all.filter(x=>x.checked).length;$('selectedDocCount').textContent=String(n);$('shareDocs').disabled=n===0;$('selectAllDocs').disabled=all.length===0;$('selectAllDocs').checked=all.length>0&&n===all.length;$('selectAllDocs').indeterminate=n>0&&n<all.length;};
+ const updatePicks=()=>{const all=picks(),n=all.filter(x=>x.checked).length;$('selectedDocCount').textContent=n?String(n):'';$('shareDocs').disabled=n===0&&Boolean(a.submitted_at);$('selectAllDocs').disabled=all.length===0;$('selectAllDocs').checked=all.length>0&&n===all.length;$('selectAllDocs').indeterminate=n>0&&n<all.length;};
  picks().forEach(x=>x.onchange=updatePicks);$('selectAllDocs').onchange=e=>{picks().forEach(x=>x.checked=e.target.checked);updatePicks()};updatePicks();
- $('shareDocs').onclick=e=>{const ids=picks().filter(x=>x.checked).map(x=>x.value);if(!ids.length||!confirm('Send '+ids.length+' selected document(s) to the secure Admin inbox?'))return;busyRun(null,async()=>{const button=e.currentTarget||$('shareDocs');if(button)button.disabled=true;try{const r=await db.rpc('vfc_share_documents',{p_application:id,p_documents:ids});if(r.error)throw r.error;notice(r.data+' new document(s) sent to Admin inbox. No email sent.');await openFile(id,false);}finally{if(button?.isConnected)updatePicks();}})};
+ $('shareDocs').onclick=e=>{
+  const ids=picks().filter(x=>x.checked).map(x=>x.value);
+  if(!ids.length&&a.submitted_at)return;
+  const action=a.submitted_at?'Share the selected documents with Admin?':ids.length?'Submit this deal to Admin with the selected documents?':'Submit this deal to Admin?';
+  if(!confirm(action))return;
+  const button=e.currentTarget;
+  return busyRun(null,async()=>{
+   button.disabled=true;
+   try{
+    const result=ids.length?await db.rpc('vfc_share_documents',{p_application:id,p_documents:ids}):await db.rpc('broker_submit_application',{p_application:id});
+    if(result.error)throw result.error;
+    await refresh(false);
+    notice(a.submitted_at?result.data+' new document(s) sent to Admin.':ids.length?'Deal submitted to Admin and selected documents shared.':'Deal submitted to Admin.');
+   }finally{if(button.isConnected)updatePicks();}
+  });
+ };
  const dialog=$('docPreviewDialog'),previewBody=$('docPreviewBody'),previewOpen=$('openDocPreview');
  let previewGeneration=0,previewTask=null;
  let pnwPreviewUrl;
