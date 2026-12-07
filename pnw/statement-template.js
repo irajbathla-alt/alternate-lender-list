@@ -24,13 +24,13 @@ function valuesForTemplate(values){
    .replace(/ {2,}/g,' ');
  }
 function mount(container,values){
- const initial=valuesForTemplate(values).map(v=>String(v||'')),controls=new Map(),generated=new Map();
+ const initial=valuesForTemplate(values).map(v=>String(v||'')),controls=new Map(),generated=new Map(),moneyInputs=new Map(); const parts=[13,14,15,16,17].map(i=>initial[i].trim()).filter(Boolean);if(parts.join(', ').length<=180){initial[14]=parts.join(', ');[13,15,16,17].forEach(i=>initial[i]='');}
  const create=(tag,cls,txt)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(txt!==undefined)node.textContent=txt;return node;};
  const range=(a,b)=>Array.from({length:b-a},(_,i)=>a+i);
  const populated=ids=>ids.some(i=>initial[i].trim());
  function section(title,description){const el=create('fieldset','pnw-section');el.append(create('legend','',title));if(description)el.append(create('p','pnw-help',description));container.append(el);return el;}
  function grid(parent,columns=2){const g=create('div','pnw-grid pnw-cols-'+columns);parent.append(g);return g;}
- function field(parent,i,title,opts={}){if(controls.has(i))throw Error('Duplicate PNW control '+i);const row=create('label','pnw-field'+(opts.full?' pnw-full':'')),cap=create('span','',title||labelFor(i)),input=create('input');input.type='text';input.maxLength=180;input.value=initial[i];input.autocomplete='off';input.required=i===0;if(opts.money)input.inputMode='decimal';if(opts.placeholder)input.placeholder=opts.placeholder;controls.set(i,()=>input.value);row.append(cap,input);parent.append(row);return input;}
+ function field(parent,i,title,opts={}){if(controls.has(i))throw Error('Duplicate PNW control '+i);const row=create('label','pnw-field'+(opts.full?' pnw-full':'')),cap=create('span','',title||labelFor(i)),input=create('input');input.type='text';input.maxLength=180;input.value=initial[i];input.autocomplete='off';input.required=i===0;if(opts.money){input.inputMode='decimal';moneyInputs.set(i,input);}if(opts.placeholder)input.placeholder=opts.placeholder;controls.set(i,()=>input.value);row.append(cap,input);parent.append(row);return input;}
  function details(parent,title,ids=[]){const d=create('details','pnw-extra');d.open=populated(ids);d.append(create('summary','',title));const body=create('div','pnw-extra-body');d.append(body);parent.append(d);return {d,body};}
  function options(parent,title,choices,detailId=null,detailLabel=''){const row=create('div','pnw-question'),group=create('div','pnw-options');group.setAttribute('role','radiogroup');group.setAttribute('aria-label',title);row.append(create('span','pnw-question-label',title),group);const radios=[];for(const [i,name] of choices){if(controls.has(i))throw Error('Duplicate choice '+i);const l=create('label','pnw-option'),input=create('input');input.type='radio';input.name='pnw-choice-'+choices[0][0];input.value='X';input.checked=initial[i]==='X';radios.push(input);controls.set(i,()=>input.checked?'X':'');l.append(input,create('span','',name));group.append(l);}parent.append(row);if(detailId!==null){const detail=create('div','pnw-conditional');const input=field(detail,detailId,detailLabel);parent.append(detail);const show=()=>{detail.hidden=!radios[0].checked&&!input.value.trim()&&!(title==='Residence status'&&radios[2]?.checked);};if(title==='Residence status'){const toggle=()=>{detail.hidden=!radios[2].checked&&!input.value.trim();};radios.forEach(r=>r.addEventListener('change',toggle));toggle();}else{radios.forEach(r=>r.addEventListener('change',show));show();}}}
  const personal=section('Personal Information','Complete the fields that apply to you.');
@@ -38,13 +38,12 @@ function mount(container,values){
  const bank=details(personal,'Banking details (if applicable)',[3,4]);g=grid(bank.body);field(g,3,'Primary financial institution');field(g,4,'Relationship number');
  const address=section('Address & residence');
  options(address,'Residence status',[[7,'Owner'],[8,'Renter'],[9,'Other']],10,'Other residence status');
- g=grid(address);field(g,14,'Street address',{full:true});field(g,13,'Unit / apartment');field(g,15,'City / town');field(g,16,'Province');field(g,17,'Postal code');field(g,11,'Years at address');field(g,12,'Additional months');
- const prior=details(address,'Previous address (if applicable)',[18]);field(prior.body,18,'Previous address');
- const employment=section('Employment & household');
+ g=grid(address);field(g,14,'Full residential address (including postal code)',{full:true});if(populated([13,15,16,17,11,12,18])){const prior=details(address,'Previously provided address details',[13,15,16,17,11,12,18]);const pg=grid(prior.body);[13,15,16,17,11,12,18].filter(i=>initial[i]).forEach(i=>field(pg,i,labelFor(i)));}
+ const employment=section('Employment');
  g=grid(employment);field(g,19,'Employer / business name');field(g,20,'Current position');field(g,21,'Years at employer');field(g,22,'Additional months');
  const prev=details(employment,'Previous employment (if applicable)',range(23,27));g=grid(prev.body);field(g,23,'Previous employer');field(g,24,'Previous position');field(g,25,'Years');field(g,26,'Additional months');
- options(employment,'Marital status',[[27,'Single'],[28,'Married'],[29,'Separated / divorced']]);field(employment,30,'Number of dependents');
- const spouse=details(employment,'Spouse information (if applicable)',range(31,38));g=grid(spouse.body);field(g,31,'Spouse name',{full:true});field(g,32,'Date of birth');field(g,33,'Social insurance number (if provided)');field(g,34,'Employer');field(g,35,'Business phone');field(g,36,'Years at employer');field(g,37,'Additional months');
+ const household=section('Household');options(household,'Marital status',[[27,'Single'],[28,'Married'],[29,'Separated / divorced']]);field(household,30,'Number of dependents');
+ const spouse=details(household,'Spouse information (if applicable)',range(31,38));g=grid(spouse.body);field(g,31,'Spouse name',{full:true});field(g,32,'Date of birth');field(g,33,'Social insurance number (if provided)');field(g,34,'Employer');field(g,35,'Business phone');field(g,36,'Years at employer');field(g,37,'Additional months');
  const income=section('Monthly Income & Expenses','Enter monthly amounts in Canadian dollars.');
  const legacyIncome=populated([38,40,...range(42,70)]);
  if(!legacyIncome){g=grid(income);const inc=field(g,39,'Monthly income ($)',{money:true});const exp=field(g,41,'Monthly expenses ($)',{money:true});generated.set(38,()=>inc.value.trim()?'Total monthly income':'');generated.set(40,()=>exp.value.trim()?'Total monthly expenses':'');}
@@ -53,19 +52,27 @@ function mount(container,values){
  const columns=create('div','pnw-finance-columns');finances.append(columns);
  const assets=create('div','pnw-finance-pane'),liabs=create('div','pnw-finance-pane');columns.append(assets,liabs);
  assets.append(create('h3','','Assets'));liabs.append(create('h3','','Liabilities'));
- ['Cash & bank accounts','Term deposits / GICs','Stocks, bonds & mutual funds','Registered funds','TFSA','Vehicles','Canadian real estate'].forEach((name,i)=>field(assets,70+i,name+' ($)',{money:true}));
+ ['Cash & bank accounts','Term deposits / GICs','Stocks, bonds & mutual funds','Registered funds','TFSA','Vehicles','Total property value owned'].forEach((name,i)=>field(assets,70+i,name+' ($)',{money:true}));
  const otherAssets=details(assets,'Other assets',range(77,85));for(let i=77;i<85;i+=2){const row=grid(otherAssets.body);field(row,i,'Description');field(row,i+1,'Value ($)',{money:true});}
- const debts=[['Line of credit',85,86,87],['Mortgage-secured line of credit',88,89,90],['Credit card 1',91,92,93],['Credit card 2',94,95,96],['Personal loans',null,97,98],['Auto loans / leases',null,99,100],['Real estate mortgages',null,101,102]];
- for(const [name,limit,balance,payment] of debts){const item=create('div','pnw-debt');item.append(create('h4','',name));field(item,balance,'Balance ($)',{money:true});const extra=details(item,'Limit / monthly payment',[limit,payment].filter(i=>i!==null));const pair=grid(extra.body);if(limit!==null)field(pair,limit,'Credit limit ($)',{money:true});field(pair,payment,'Monthly payment ($)',{money:true});liabs.append(item);}
- const otherLiabs=details(liabs,'Other liabilities',range(103,115));for(let i=103;i<115;i+=3){const row=grid(otherLiabs.body);field(row,i,'Description',{full:true});field(row,i+1,'Balance ($)',{money:true});field(row,i+2,'Monthly payment ($)',{money:true});}
- const summary=section('Net Worth');g=grid(summary);field(g,115,'Total assets ($)',{money:true});field(g,116,'Total liabilities ($)',{money:true});field(g,117,'Total monthly debt payments ($)',{money:true});field(g,118,'Net worth ($)',{money:true});
+ const debts=[['Lines of credit',86],['Secured lines of credit (excluding mortgages)',89],['Credit cards',92],['Personal loans',97],['Vehicle loans / leases',99],['Total mortgage balance',101]];
+ for(const [name,i] of debts)field(liabs,i,name+' ($)',{money:true});
+ if(initial[95].trim())field(liabs,95,'Other credit card balance ($)',{money:true});
+ const otherLiabs=details(liabs,'Other liabilities',range(103,115));for(let i=103;i<115;i+=3){const row=grid(otherLiabs.body);field(row,i,'Description',{full:true});field(row,i+1,'Balance ($)',{money:true});if(initial[i+2].trim())field(row,i+2,'Monthly payment ($)',{money:true});}
+ const legacyDebt=[85,87,88,90,91,93,94,96,98,100,102,117].filter(i=>initial[i].trim());if(legacyDebt.length){const old=details(liabs,'Previously provided lending details',legacyDebt);const lg=grid(old.body);legacyDebt.forEach(i=>field(lg,i,labelFor(i),{money:true}));}
+ const summary=section('Net Worth','Total assets minus total liabilities.');g=grid(summary);
+ const totalFields=[115,116,118].map((i,j)=>{const input=field(g,i,['Total assets ($)','Total liabilities ($)','Net worth ($)'][j],{money:true,full:j===2});input.readOnly=true;return input;});
+ const assetIds=[70,71,72,73,74,75,76,78,80,82,84],debtIds=[86,89,92,95,97,99,101,104,107,110,113];
+ const parseMoney=v=>{const t=String(v||'').trim().replace(/[$, ]/g,'');if(!t)return 0;return /^\d+(\.\d{1,2})?$/.test(t)&&Number(t)<=1e12?Math.round(Number(t)*100):NaN;};
+ function updateTotals(){const sum=ids=>ids.reduce((n,i)=>n+parseMoney(controls.has(i)?controls.get(i)():initial[i]),0);const A=sum(assetIds),B=sum(debtIds);const any=[...assetIds,...debtIds].some(i=>String(controls.has(i)?controls.get(i)():initial[i]).trim());[A,B,A-B].forEach((n,j)=>{totalFields[j].value=any&&Number.isFinite(n)?(n/100).toFixed(2):'';});for(const i of [...assetIds,...debtIds]){const input=moneyInputs.get(i);if(input)input.setCustomValidity(Number.isFinite(parseMoney(input.value))?'':'Enter a valid non-negative dollar amount.');}}
+ for(const i of [...assetIds,...debtIds])moneyInputs.get(i)?.addEventListener('input',updateTotals);updateTotals();
  const prop=section('Canadian Real Estate','List up to two properties.');
  for(const [n,addr,val] of [[1,119,139],[2,120,140]]){const row=create('div','pnw-property');row.append(create('h3','','Property '+n));const pair=grid(row);field(pair,addr,'Property address',{full:true});field(pair,val,'Estimated market value ($)',{money:true});prop.append(row);}
  const propertyLegacy=range(119,167).filter(i=>![119,120,139,140].includes(i)&&initial[i].trim());if(propertyLegacy.length){const old=details(prop,'Previously entered property details',propertyLegacy);g=grid(old.body);propertyLegacy.forEach(i=>field(g,i,labelFor(i)));}
  const declarations=section('Personal Declarations','Select Yes or No once for each question.');
  for(const [title,yes,no,detail,label] of [['Bankruptcy',168,167,169,'Bankruptcy date'],['Outstanding income taxes',170,171,172,'Amount owed ($)'],['Claims or lawsuits',173,174,null,''],['Deferred property taxes',175,176,177,'Amount deferred ($)'],['Repossession',178,179,180,'Repossession date'],['Other liabilities / guarantees',181,182,null,'']])options(declarations,title,[[yes,'Yes'],[no,'No']],detail,label);
- return ()=>template.fields.map((_,i)=>controls.has(i)?controls.get(i)():generated.has(i)?generated.get(i)():initial[i]||'');
+ return ()=>{updateTotals();return template.fields.map((_,i)=>controls.has(i)?controls.get(i)():generated.has(i)?generated.get(i)():initial[i]||'');};
 }
+function drawPnwSignature(doc,signed,x,y,w=155){const pts=signed?.signature_strokes;if(Array.isArray(pts)&&pts.length>1){const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),minX=Math.min(...xs),minY=Math.min(...ys),spanX=Math.max(1,Math.max(...xs)-minX),spanY=Math.max(1,Math.max(...ys)-minY),scale=Math.min(w/spanX,24/spanY);doc.setDrawColor(41);doc.setLineWidth(1);for(let i=1;i<pts.length;i++){if(pts[i][2]===1)doc.line(x+(pts[i-1][0]-minX)*scale,y-26+(pts[i-1][1]-minY)*scale,x+(pts[i][0]-minX)*scale,y-26+(pts[i][1]-minY)*scale);}return true;}return false;}
 function compactClientPdf(values,signed){
  const doc=new window.jspdf.jsPDF({unit:'pt',format:'letter'}), data=valuesForTemplate(values), L=42,R=570,W=528, seen=new Set();
  function text(x,y,t,size=9,bold=false,gray=false){doc.setTextColor(gray?102:36);doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);doc.text(String(t),x,y);}
@@ -78,30 +85,34 @@ function compactClientPdf(values,signed){
  function choice(i,x,y,label){box(i,x,y,12,12);text(x+16,y+9,label,8);}
  function table(y,headers,widths,rows,height=20){let x=L;headers.forEach((t,j)=>{text(x+3,y+10,t,8,true);x+=widths[j];});y+=15;for(const [label,ids] of rows){x=L;let ws=widths;if(label!==null){text(x+3,y+11,label,8);x+=widths[0];ws=widths.slice(1);}ids.forEach((i,j)=>{const w=ws[j];if(i!==null)box(i,x+2,y,w-4,height-3);else text(x+8,y+11,'—',8,false,true);x+=w;});y+=height;}return y;}
  const range=(a,b,step=1)=>Array.from({length:Math.ceil((b-a)/step)},(_,i)=>a+i*step);
- title(1,'01 / Personal information, income and expenses · Complete applicable fields only.');
- let y=sec(98,'Personal and contact details');
- y=row(y,[[0,'Full legal name',240],[1,'Date of birth (YYYY-MM-DD)',143],[2,'Social insurance number',145]]);
- y=row(y,[[3,'Primary financial institution',196],[4,'Relationship number',112],[5,'Home / cell phone',110],[6,'Business phone',110]]);
+ title(1,'01 / Personal information · Complete applicable fields only.');
+ let y=sec(98,'Personal information');
+ y=row(y,[[0,'Full legal name',240],[1,'Date of birth',143],[2,'Social insurance number (optional)',145]]);
+ y=row(y,[[5,'Home / cell phone',132],[6,'Business phone',132],[3,'Primary financial institution',154],[4,'Relationship number',110]]);
+ y=sec(y,'Address & residence');
  text(L,y+9,'Residence status (mark X)',8,false,true);choice(7,L+113,y,'Owner');choice(8,L+180,y,'Renter');choice(9,L+248,y,'Other');text(L+315,y+9,'Other status:',7.5,false,true);box(10,L+378,y-1,150,15);y+=20;
- y=row(y,[[13,'Unit',50],[14,'Street address',300],[11,'Years at address',89],[12,'Months at address',89]]);
- y=row(y,[[15,'City / town',212],[16,'Province',104],[17,'Postal code',92],[30,'Dependents',120]]);
- y=row(y,[[18,'Previous address',528]]);
- y=sec(y,'Employment and household');
- y=row(y,[[19,'Employer name',196],[20,'Position / title',180],[21,'Years',76],[22,'Months',76]]);
- y=row(y,[[23,'Previous employer',196],[24,'Previous position',180],[25,'Years',76],[26,'Months',76]]);
+ y=row(y,[[14,'Full residential address (including postal code)',528]]);
+ y=sec(y,'Employment');
+ y=row(y,[[19,'Employer / business name',196],[20,'Current position',180],[21,'Years',76],[22,'Additional months',76]]);
+ y=row(y,[[23,'Previous employer',196],[24,'Previous position',180],[25,'Years',76],[26,'Additional months',76]]);
+ y=sec(y,'Household');
  text(L,y+9,'Marital status (mark X)',8,false,true);choice(27,L+115,y,'Single');choice(28,L+190,y,'Married');choice(29,L+272,y,'Separated / divorced');y+=20;
- y=row(y,[[31,'Spouse name (if applicable)',240],[32,'Spouse date of birth',143],[33,'Spouse SIN',145]]);
- y=row(y,[[34,'Spouse employer',218],[35,'Spouse business phone',158],[36,'Years',76],[37,'Months',76]]);
- y=sec(y,'Monthly income and expenses (CAD $)');
- y=table(y,['Income source','Monthly amount','Expense type','Monthly amount'],[154,110,154,110],range(38,70,4).map(i=>[null,[i,i+1,i+2,i+3]]),19);if(y>=740)throw Error('Page 1 layout overflow');foot(1);
- title(2,'02 / Assets and liabilities · Enter amounts in Canadian dollars.');
- y=sec(98,'Assets');
- y=table(y,['Asset','Current value ($)'],[350,178],['Cash accounts','Term deposits / GICs','Stocks / bonds / mutual funds','Registered funds','TFSA funds','Automobile','Canadian real estate'].map((n,i)=>[n,[70+i]]));
- y=table(y,['Other asset / description','Current value ($)'],[350,178],range(77,85,2).map(i=>[null,[i,i+1]]));
- y=sec(y+7,'Liabilities');
- y=table(y,['Debt / liability','Limit ($)','Balance ($)','Monthly payment ($)'],[206,100,110,112],[['Line of credit',[85,86,87]],['Mortgage-secured line of credit',[88,89,90]],['Credit card 1',[91,92,93]],['Credit card 2',[94,95,96]],['Personal loans',[null,97,98]],['Auto loans / leases',[null,99,100]],['Mortgages on Canadian real estate',[null,101,102]]]);
- y=table(y,['Other liability / description','Balance ($)','Monthly payment ($)'],[306,110,112],range(103,115,3).map(i=>[null,[i,i+1,i+2]]));
- y=sec(y+5,'Financial summary');y=row(y,[[115,'Total assets ($)',132],[116,'Total liabilities ($)',132],[117,'Total monthly payments ($)',132],[118,'Net worth ($)',132]]);if(y>=740)throw Error('Page 2 layout overflow');foot(2);
+ y=row(y,[[30,'Number of dependents',132],[31,'Spouse name (if applicable)',210],[32,'Spouse date of birth',186]]);
+ y=row(y,[[33,'Spouse SIN (optional)',142],[34,'Spouse employer',154],[35,'Spouse business phone',112],[36,'Years',60],[37,'Months',60]]);
+ y=sec(y,'Monthly income & expenses (CAD $)');
+ y=row(y,[[39,'Monthly income ($)',264],[41,'Monthly expenses ($)',264]]);
+ if(y>=740)throw Error('Page 1 layout overflow');foot(1);
+ title(2,'02 / Assets & liabilities · Amounts in Canadian dollars.');
+ y=sec(98,'Assets & liabilities');
+ const assetRows=[['Cash & bank accounts',70],['Term deposits / GICs',71],['Stocks, bonds & mutual funds',72],['Registered funds',73],['TFSA',74],['Vehicles',75],['Total property value owned',76]];
+ const debtRows=[['Lines of credit',86],['Secured lines of credit (excl. mortgages)',89],['Credit cards',92],['Personal loans',97],['Vehicle loans / leases',99],['Total mortgage balance',101]];
+ text(L,y+10,'Assets',10,true);text(L+268,y+10,'Liabilities',10,true);y+=17;
+ for(let i=0;i<7;i++){const [al,ai]=assetRows[i];text(L,y+11,al,8);box(ai,L+150,y,110,17);if(debtRows[i]){const [dl,di]=debtRows[i];text(L+268,y+11,dl,7);box(di,L+418,y,110,17);}else if(String(data[95]||'').trim()){text(L+268,y+11,'Other credit card',8);box(95,L+418,y,110,17);}y+=23;}
+ y+=12;y=sec(y,'Other assets / liabilities');
+ for(let j=0;j<4;j++){const ai=77+j*2,di=103+j*3;y=row(y,[[ai,'Asset description',148],[ai+1,'Value ($)',116],[di,'Liability description',148],[di+1,'Balance ($)',116]]);}
+ y=sec(y+5,'Net worth — total assets less total liabilities');
+ y=row(y,[[115,'Total assets ($)',176],[116,'Total liabilities ($)',176],[118,'Net worth ($)',176]]);
+ if(y>=740)throw Error('Page 2 layout overflow');foot(2);
  title(3,'03 / Canadian real estate and declarations · Complete applicable fields only.');
  y=sec(98,'Canadian real estate');
  y=table(y,['Property','Address','Estimated market value ($)'],[85,303,140],[['Property 1',[119,139]],['Property 2',[120,140]]],28);
@@ -111,13 +122,13 @@ function compactClientPdf(values,signed){
  }if(y>=740)throw Error('Page 3 layout overflow');foot(3);
  doc.addPage();doc.setTextColor(41);doc.setFont('times','normal');doc.setFontSize(20);doc.text('Vancouver Finance Company Inc.',306,42,{align:'center'});doc.setFontSize(12);doc.text('Small Business Financing',306,60,{align:'center'});doc.setFontSize(13);doc.text('Credit Check & Consent Authorization',306,144,{align:'center'});doc.setFont('helvetica','normal');doc.setFontSize(8);
  const lines=doc.splitTextToSize(String(signed?.consent||consent).replace(/\s+/g,' ').trim(),504);y=170;
- for(let i=0;i<lines.length;i++){const t=lines[i],words=t.split(' '),normal=doc.getTextWidth(' '),total=words.reduce((n,w)=>n+doc.getTextWidth(w),0),gap=words.length>1?(504-total)/(words.length-1):0;if(i<lines.length-1&&words.length>1&&gap>=normal&&gap<=normal*1.65){let x=54;for(const w of words){doc.text(w,x,y);x+=doc.getTextWidth(w)+gap;}}else doc.text(t,54,y);y+=11;}
- y+=26;if(signed){text(54,y,'Signatory:',9,true);doc.setFont('times','italic');doc.setFontSize(12);const name=String(signed.signature||'');const width=doc.getTextWidth(name);if(width>155)doc.setFontSize(12*155/width);doc.text(name,145,y-2);line(145,y,155);text(54,y+17,'Name:',9,true);text(145,y+17,name,9);text(54,y+34,'Date (UTC):',9,true);text(145,y+34,new Date(signed.signed_at).toISOString(),9);if(/^[a-f0-9-]{36}$/i.test(signed.id||'')&&/^[a-f0-9]{64}$/.test(signed.record_sha256||'')){text(54,724,'Record ID: '+signed.id,7);text(54,736,'Signed record SHA-256: '+signed.record_sha256,7);}}else{['Signatory:','Name:','Date (UTC):'].forEach((label,i)=>{text(54,y+17*i,label,9,true);line(145,y+17*i,155);});}if(y+34>=710)throw Error('Consent layout overflow');foot(4);
- const expected=template.fields.map((_,i)=>i).filter(i=>i<119||i>=167||[119,120,139,140].includes(i));if(seen.size!==expected.length||!expected.every(i=>seen.has(i)))throw Error('PNW field mapping changed');return doc;
+ for(let i=0;i<lines.length;i++){const t=lines[i],words=t.split(' '),normal=doc.getTextWidth(' '),total=words.reduce((n,w)=>n+doc.getTextWidth(w),0),gap=words.length>1?(504-total)/(words.length-1):0;if(i<lines.length-1&&words.length>1&&gap>=normal&&gap<=normal*1.35){let x=54;for(const w of words){doc.text(w,x,y);x+=doc.getTextWidth(w)+gap;}}else doc.text(t,54,y);y+=11;}
+ y+=26;if(signed){text(54,y,'Signatory:',9,true);doc.setFont('times','italic');doc.setFontSize(12);const name=String(signed.signature||'');const width=doc.getTextWidth(name);if(width>155)doc.setFontSize(12*155/width);if(!drawPnwSignature(doc,signed,145,y))doc.text(name,145,y-2);line(145,y,155);text(54,y+17,'Name:',9,true);text(145,y+17,name,9);text(54,y+34,'Date (UTC):',9,true);text(145,y+34,new Date(signed.signed_at).toISOString(),9);if(/^[a-f0-9-]{36}$/i.test(signed.id||'')&&/^[a-f0-9]{64}$/.test(signed.record_sha256||'')){text(54,724,'Record ID: '+signed.id,7);text(54,736,'Signed record SHA-256: '+signed.record_sha256,7);}}else{['Signatory:','Name:','Date (UTC):'].forEach((label,i)=>{text(54,y+17*i,label,9,true);line(145,y+17*i,155);});}if(y+34>=710)throw Error('Consent layout overflow');foot(4);
+ const extra=template.fields.map((_,i)=>i).filter(i=>!seen.has(i)&&String(data[i]||'').trim()&&!(i===38&&data[i]==='Total monthly income')&&!(i===40&&data[i]==='Total monthly expenses'));if(extra.length)throw Error('Previously entered details require continuation');return doc;
 }
 
 function buildPdf(values,signed){
- if(!signed)return compactClientPdf(values); const normalized=valuesForTemplate(values);const extraProperty=normalized.slice(119,167).some((v,i)=>![119,120,139,140].includes(i+119)&&String(v||'').trim());if(!extraProperty&&String(signed.signature||'').length<=70){try{return compactClientPdf(values,signed);}catch{/* preserve full signed data in the existing continuation layout */}}
+ if(!signed){try{return compactClientPdf(values);}catch{/* use complete legacy layout when needed */}} const normalized=valuesForTemplate(values);const extraProperty=normalized.slice(119,167).some((v,i)=>![119,120,139,140].includes(i+119)&&String(v||'').trim());if(signed&&!extraProperty&&String(signed.signature||'').length<=70){try{return compactClientPdf(values,signed);}catch{/* preserve full signed data in the existing continuation layout */}}
  const doc=new window.jspdf.jsPDF({unit:'pt',format:'letter'});
  const data=valuesForTemplate(values);
  const left=54, width=504, labelWidth=216, gap=16, valueWidth=width-labelWidth-gap, fieldSize=9;
@@ -200,7 +211,7 @@ function buildPdf(values,signed){
  for(let i=0;i<consentLines.length;i++){
   if(y>704)startConsentPage(true);
   const line=consentLines[i],words=line.split(' '),normal=doc.getTextWidth(' '),total=words.reduce((n,w)=>n+doc.getTextWidth(w),0),spacing=words.length>1?(504-total)/(words.length-1):0;
-  if(i<consentLines.length-1&&words.length>1&&spacing>=normal&&spacing<=normal*1.65){
+  if(i<consentLines.length-1&&words.length>1&&spacing>=normal&&spacing<=normal*1.35){
    let x=54;for(const word of words){doc.text(word,x,y);x+=doc.getTextWidth(word)+spacing;}
   }else doc.text(line,54,y);
   y+=11;
@@ -212,7 +223,7 @@ function buildPdf(values,signed){
   const name=String(signed.signature||'');
   doc.setFont('times','italic');doc.setFontSize(12);const natural=doc.getTextWidth(name);
   if(natural>sw)doc.setFontSize(Math.max(4,12*sw/natural));
-  doc.text(name,sx,sy-2);
+  if(!drawPnwSignature(doc,signed,sx,sy,sw))doc.text(name,sx,sy-2);
  }
  doc.setDrawColor(102);doc.setLineWidth(.6);doc.line(sx,sy,sx+sw,sy);
  doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text('Name:',54,sy+17);doc.text('Date (UTC):',54,sy+34);
