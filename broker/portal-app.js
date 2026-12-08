@@ -228,6 +228,7 @@ async function busyRun(button,func){
 let fileRequest=0,activeFileTab='information',workspaceView='dashboard';
 
 let lenderDirectoryRequest=0,lenderDirectoryData=[],lenderDirectoryFilter='all';
+const lenderBrand={"elect":["#0052b4","#edf5ff","https://electcapital.com/images/logo-dark.svg"],"journey":["#445bb9","#f1f3ff","https://assets.grenier.qc.ca/uploads/images/01-JourneyCapital-351177.jpg"],"km":["#087e80","#eaf9f6","https://www.kmcapital.ca/images/KM-Capital-Logo-Anniversary-Transparent.png"],"merchant":["#176e60","#eaf7f2","https://s3-eu-west-1.amazonaws.com/tpd/logos/5cedcbc17383ae000100fd13/0x0.png"],"nexus":["#2455b8","#eef4ff","https://imagedelivery.net/xaKlCos5cTg_1RWzIu_h-A/804c4cb7-30b9-4783-a56e-94228cc42e00/public"],"sheaves":["#246b50","#edf8ef","https://d2q79iu7y748jz.cloudfront.net/s/_logo/853c6b502bd47a08c841c32b0f84bdbf"],"xuper":["#c83c27","#fff2eb","https://s3.amazonaws.com/gotcapital.co.uk/wp-content/uploads/2025/05/28162404/Xuper-Funding-Logo-GMyBiz.png"]};
 const lenderNode=(tag,cls,value)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(value!=null)n.textContent=String(value);return n;};
 function clearLenderDirectory(){
  lenderDirectoryRequest++;lenderDirectoryData=[];lenderDirectoryFilter='all';
@@ -239,13 +240,15 @@ function renderLenderDirectory(){
  const matches=lenderDirectoryData.filter(l=>(tag==='all'||l.tags.includes(tag))&&(!q||[l.name,...l.products,l.summary,...l.criteria,...l.restrictions].join(' ').toLowerCase().includes(q)));
  root.replaceChildren();$('brokerLenderStatus').textContent=matches.length+' of '+lenderDirectoryData.length+' lender profiles';
  for(const l of matches){
- const card=lenderNode('article','vfc-lender-card');const head=lenderNode('div','vfc-lender-card-head');const initials=lenderNode('span','vfc-lender-monogram',l.name.split(/\s+/).slice(0,2).map(x=>x[0]).join(''));initials.setAttribute('aria-hidden','true');
- const heading=lenderNode('div','vfc-lender-heading');heading.append(lenderNode('h3',null,l.name),lenderNode('p',null,l.summary));head.append(initials,heading);card.append(head);
- const tags=lenderNode('div','vfc-lender-tags');for(const product of l.products)tags.append(lenderNode('span','vfc-lender-tag',product));card.append(tags);
- const facts=lenderNode('dl','vfc-lender-facts');for(const [k,v] of [['Financing amount',l.amount],['Revenue',l.revenue],['Time in business',l.time],['Credit score',l.credit]]){const box=lenderNode('div','vfc-lender-fact');box.append(lenderNode('dt',null,k),lenderNode('dd',null,v));facts.append(box);}card.append(facts);
- const details=lenderNode('details','vfc-lender-details'),summary=lenderNode('summary',null,'View lender guidelines');details.append(summary);
- const body=lenderNode('div','vfc-lender-detail-body');
- for(const [title,items] of [['Eligibility & product details',l.criteria],['Document checklist',l.docs],['Indicative pricing',l.pricing],['Restrictions & exceptions',l.restrictions]]){if(!items?.length)continue;const section=lenderNode('section','vfc-lender-detail-section');section.append(lenderNode('h4',null,title));const ul=lenderNode('ul');for(const item of items)ul.append(lenderNode('li',null,item));section.append(ul);body.append(section);}
+ const card=lenderNode('article','vfc-lender-card'),brand=lenderBrand[l.key]||['#42546d','#f0f4f8',''];card.style.setProperty('--lender-accent',brand[0]);card.style.setProperty('--lender-tint',brand[1]);
+ const head=lenderNode('div','vfc-lender-card-head'),logo=lenderNode('div','vfc-lender-logo'),fallback=lenderNode('span','vfc-lender-logo-fallback',l.name);logo.append(fallback);
+ if(brand[2]){const img=lenderNode('img','vfc-lender-logo-img');img.alt=l.name+' logo';img.referrerPolicy='no-referrer';img.loading='lazy';img.decoding='async';img.onload=()=>{fallback.hidden=true;img.hidden=false;};img.onerror=()=>{img.hidden=true;fallback.hidden=false;};img.hidden=true;logo.append(img);img.src=brand[2];}
+ const heading=lenderNode('div','vfc-lender-heading');heading.append(lenderNode('h3',null,l.name));head.append(logo,heading);card.append(head);
+ const tags=lenderNode('div','vfc-lender-tags');for(const product of l.products)tags.append(lenderNode('span','vfc-lender-tag',product.replace('Business financing (product type not specified in guide)','Business financing').replace('Alternative revenue-based business financing referral','Revenue-based financing referral')));card.append(tags);
+ const facts=lenderNode('dl','vfc-lender-facts');for(const [k,v] of [['Funding',l.amount],['Revenue',l.revenue],['In business',l.time],['Credit',l.credit]]){const box=lenderNode('div','vfc-lender-fact');box.append(lenderNode('dt',null,k),lenderNode('dd',null,v));facts.append(box);}card.append(facts);
+ const details=lenderNode('details','vfc-lender-details'),summary=lenderNode('summary',null,'Eligibility & documents');details.append(summary);
+ const body=lenderNode('div','vfc-lender-detail-body');body.append(lenderNode('p','vfc-lender-intro',l.summary));
+ for(const [title,items] of [['Eligibility',l.criteria],['Required documents',l.docs],['Indicative pricing',l.pricing],['Restrictions & exceptions',l.restrictions]]){if(!items?.length)continue;const section=lenderNode('section','vfc-lender-detail-section');section.append(lenderNode('h4',null,title));const ul=lenderNode('ul');for(const item of items)ul.append(lenderNode('li',null,item));section.append(ul);body.append(section);}
  body.append(lenderNode('p','vfc-lender-source','Source: '+l.source));details.append(body);card.append(details);root.append(card);
  }
  if(!matches.length)root.append(lenderNode('p','vfc-lender-empty','No lenders match these filters. Try another product or search.'));
@@ -263,7 +266,7 @@ if($('brokerLenderCards')){
  $('brokerLenderProduct').onchange=()=>{if(lenderDirectoryData.length)renderLenderDirectory();};
  $('brokerLenderRefresh').onclick=()=>loadLenderDirectory();
  $('brokerLenderClear').onclick=()=>{$('brokerLenderSearch').value='';$('brokerLenderProduct').value='all';if(lenderDirectoryData.length)renderLenderDirectory();};
- $('brokerLenderNew').onclick=()=>navigateWorkspace('new');
+ if($('brokerLenderNew'))$('brokerLenderNew').onclick=()=>navigateWorkspace('new');
 }
 
 const sectionNames={information:'Client & Business',documents:'Documents',signing:'Application & Signing',activity:'Messages & Activity'};
