@@ -9,7 +9,7 @@ const errText=e=>e?.message||'Please try again.';
 const db=window.supabase.createClient(URL,KEY,{auth:{storageKey:'vfc-broker-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 let user=null,profile=null,apps=[],selected=null,detailData=null,working=false,listSort='newest',statusFilter='all',productFilter='all';
 function notice(text,bad=false,auth=false){const el=$(auth?'loginNotice':'notice');if(!el)return;el.textContent=text;el.className=bad?'portal-alert error':'portal-alert';el.hidden=!text;}
-function authorized(){return Boolean(user&&profile?.role==='broker'&&profile?.active)}
+function authorized(){return Boolean(user&&profile?.role==='broker'&&profile?.active&&!profile?.archived_at)}
 const settingsDialog=$('brokerSettings');
 const gmailButton=$('brokerGmailAction');
 const gmailStatus=$('brokerGmailStatus');
@@ -87,7 +87,7 @@ gmailButton.onclick=()=>busyRun(null,async()=>{
 function gate(){if(!authorized())clearLenderDirectory();if(!authorized()&&settingsDialog.open)settingsDialog.close(); $('loginPanel').hidden=authorized();$('appView').hidden=!authorized();$('logout').hidden=!authorized();$('brokerBell').hidden=!authorized();if(!authorized())$('brokerBellPanel').hidden=true; }
 async function loadIdentity(){
  const {data,error}=await db.auth.getUser();user=error?null:data.user;profile=null;
- if(user){const r=await db.from('profiles').select('id,role,active,full_name').eq('id',user.id).maybeSingle();if(r.error)throw r.error;profile=r.data;}
+ if(user){const r=await db.from('profiles').select('id,role,active,full_name,archived_at').eq('id',user.id).maybeSingle();if(r.error)throw r.error;profile=r.data;}
  gate();
  if(user&&!authorized())notice('Your Supabase account is not an active Broker account. Please contact VFC Admin.',true,true);
  if(authorized()){
@@ -721,15 +721,16 @@ $('brokerEmailSignupForm').onsubmit=e=>{
  });
 };
 function renderBrokerSignup(result){
- const candidate=Boolean(user&&(result?.eligible||result?.google)&&!authorized()&&profile?.role!=='admin');
+ const archived=Boolean(user&&profile?.archived_at);const candidate=Boolean(user&&(archived||result?.eligible||result?.google)&&!authorized()&&profile?.role!=='admin');
  if(candidate)setBrokerEmailSignup(false);
  $('loginForm').hidden=candidate;
  $('resetPassword').hidden=candidate;
  $('brokerGoogleSignup').hidden=candidate;
  $('brokerGoogleSwitch').hidden=!candidate;
- $('brokerAccessRequest').hidden=!candidate||Boolean(result.status);
+ $('brokerAccessRequest').hidden=!candidate||archived||Boolean(result?.status);
  if(!candidate)return;
- if(!result.status){
+ if(archived){notice('This account was archived during the workspace reset. Choose Use Another Account to sign in or register with a different email. New broker accounts require Admin approval.',false,true);return;}
+ if(!result?.status){
   $('brokerRequestName').value=user.user_metadata?.full_name||user.user_metadata?.name||'';
   notice('Enter your details to request broker access.',false,true);
   return;
@@ -738,13 +739,14 @@ function renderBrokerSignup(result){
   pending:'Your broker request is pending admin approval.',
   rejected:'Your broker request was declined. Contact VFC for help.',
   inactive:'Your broker access is inactive. Contact VFC for help.',
-  approved:'Broker access is unavailable. Contact VFC for help.',
+  approved:'This account has an earlier approval record, but broker access is currently inactive. Contact VFC Admin or use another account.',
  };
  notice(statusMessage[result.status]||'Contact VFC about your broker access.',false,true);
 }
 async function loadBrokerEntry(){
  await loadIdentity();
  if(!user||authorized()||profile?.role==='admin'){renderBrokerSignup(null);return;}
+ if(profile?.archived_at){renderBrokerSignup(null);return;}
  const result=await onboarding('mine').catch(()=>null);
  renderBrokerSignup(result);
 }
