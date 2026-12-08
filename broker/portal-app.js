@@ -334,7 +334,9 @@ function editableInfoRow(k,name,value,options={}){
  return '<div class="broker-kv inline-info-row'+(options.type==='textarea'?' inline-summary-row':'')+'"><label for="'+id+'" title="'+esc(k)+'">'+esc(k)+'</label><b class="inline-read" title="'+display+'" tabindex="0">'+display+'</b><div class="inline-field" hidden>'+control+'</div></div>';
 }
 const submitDealDialog=$('submitDealDialog');
-const preferredLender=$('preferredLender');
+const preferredLenders=$('preferredLenders');
+const preferredLenderOptions=$('preferredLenderOptions');
+const preferredLenderLabel=$('preferredLenderLabel');
 const submitDealStatus=$('submitDealStatus');
 const confirmDealSubmit=$('confirmDealSubmit');
 let pendingDealSubmission=null;
@@ -342,9 +344,11 @@ async function openDealSubmission(id,documents){
  if(working||submitDealDialog.open)return;
  const submission={id,documents};
  pendingDealSubmission=submission;
- preferredLender.length=1;
- preferredLender.value='';
- preferredLender.disabled=true;
+ preferredLenders.hidden=true;
+ preferredLenders.open=false;
+ preferredLenderOptions.replaceChildren();
+ preferredLenderOptions.disabled=false;
+ preferredLenderLabel.textContent='Preferred lenders (optional)';
  confirmDealSubmit.disabled=true;
  submitDealStatus.textContent='Loading lenders…';
  submitDealDialog.showModal();
@@ -353,9 +357,16 @@ async function openDealSubmission(id,documents){
   if(pendingDealSubmission!==submission||!submitDealDialog.open)return;
   if(error||!Array.isArray(data?.lenders))throw Error('Lender list unavailable.');
   const lenders=[...data.lenders].sort((a,b)=>a.name.localeCompare(b.name,'en-CA'));
-  for(const lender of lenders)preferredLender.add(new Option(lender.name,lender.key));
-  preferredLender.disabled=false;
-  submitDealStatus.textContent='VFC reviews your deal and coordinates the lender submission.';
+  for(const lender of lenders){
+   const label=document.createElement('label');
+   const checkbox=document.createElement('input');
+   checkbox.type='checkbox';
+   checkbox.value=lender.key;
+   label.append(checkbox,' '+lender.name);
+   preferredLenderOptions.append(label);
+  }
+  preferredLenders.hidden=lenders.length===0;
+  submitDealStatus.textContent='Leave blank for VFC to recommend a lender.';
  }catch{
   if(pendingDealSubmission!==submission||!submitDealDialog.open)return;
   submitDealStatus.textContent='Lender list unavailable. You can still submit for VFC to recommend a lender.';
@@ -363,6 +374,10 @@ async function openDealSubmission(id,documents){
   if(pendingDealSubmission===submission&&submitDealDialog.open)confirmDealSubmit.disabled=false;
  }
 }
+preferredLenderOptions.onchange=()=>{
+ const count=preferredLenderOptions.querySelectorAll('input:checked').length;
+ preferredLenderLabel.textContent=count?'Preferred lenders ('+count+' selected)':'Preferred lenders (optional)';
+};
 $('cancelDealSubmit').onclick=()=>{if(!working)submitDealDialog.close();};
 submitDealDialog.addEventListener('cancel',e=>{if(working)e.preventDefault();});
 submitDealDialog.addEventListener('close',()=>{pendingDealSubmission=null;});
@@ -371,17 +386,18 @@ $('submitDealForm').onsubmit=e=>{
  const submission=pendingDealSubmission;
  if(!submission||confirmDealSubmit.disabled)return;
  return busyRun(confirmDealSubmit,async()=>{
-  preferredLender.disabled=true;
-  const {data,error}=await db.rpc('vfc_submit_with_lender',{
-   p_application:submission.id,p_lender_key:preferredLender.value||null,p_documents:submission.documents,
+  const lenderKeys=[...preferredLenderOptions.querySelectorAll('input:checked')].map(input=>input.value);
+  preferredLenderOptions.disabled=true;
+  const {data,error}=await db.rpc('vfc_submit_with_lenders',{
+   p_application:submission.id,p_lender_keys:lenderKeys,p_documents:submission.documents,
   }).catch(error=>({error}));
   if(error){
-   preferredLender.disabled=preferredLender.options.length===1;
+   preferredLenderOptions.disabled=false;
    submitDealStatus.textContent=errText(error);
    return;
   }
   submitDealDialog.close();
-  notice('Submitted to VFC for review.'+(data?' Preferred lender: '+data+'.':''));
+  notice('Submitted to VFC for review.'+(data?.length?' Preferred lenders: '+data.join(', ')+'.':''));
   await refresh(false);
  });
 };
