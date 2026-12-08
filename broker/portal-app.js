@@ -336,7 +336,9 @@ function editableInfoRow(k,name,value,options={}){
 const submitDealDialog=$('submitDealDialog');
 const preferredLenders=$('preferredLenders');
 const preferredLenderOptions=$('preferredLenderOptions');
-const preferredLenderLabel=$('preferredLenderLabel');
+const preferredLenderField=$('preferredLenderField');
+const preferredLenderValue=$('preferredLenderValue');
+const defaultLenderChoice=preferredLenderValue.textContent;
 const submitDealStatus=$('submitDealStatus');
 const confirmDealSubmit=$('confirmDealSubmit');
 let pendingDealSubmission=null;
@@ -344,11 +346,11 @@ async function openDealSubmission(id,documents){
  if(working||submitDealDialog.open)return;
  const submission={id,documents};
  pendingDealSubmission=submission;
- preferredLenders.hidden=true;
+ preferredLenderField.hidden=true;
  preferredLenders.open=false;
  preferredLenderOptions.replaceChildren();
  preferredLenderOptions.disabled=false;
- preferredLenderLabel.textContent='Preferred lenders (optional)';
+ preferredLenderValue.textContent=defaultLenderChoice;
  confirmDealSubmit.disabled=true;
  submitDealStatus.textContent='Loading lenders…';
  submitDealDialog.showModal();
@@ -365,8 +367,8 @@ async function openDealSubmission(id,documents){
    label.append(checkbox,' '+lender.name);
    preferredLenderOptions.append(label);
   }
-  preferredLenders.hidden=lenders.length===0;
-  submitDealStatus.textContent='Leave blank for VFC to recommend a lender.';
+  preferredLenderField.hidden=lenders.length===0;
+  submitDealStatus.textContent=lenders.length?'':'No lender choices available. You can still submit for VFC to recommend a lender.';
  }catch{
   if(pendingDealSubmission!==submission||!submitDealDialog.open)return;
   submitDealStatus.textContent='Lender list unavailable. You can still submit for VFC to recommend a lender.';
@@ -375,8 +377,8 @@ async function openDealSubmission(id,documents){
  }
 }
 preferredLenderOptions.onchange=()=>{
- const count=preferredLenderOptions.querySelectorAll('input:checked').length;
- preferredLenderLabel.textContent=count?'Preferred lenders ('+count+' selected)':'Preferred lenders (optional)';
+ const checked=preferredLenderOptions.querySelectorAll('input:checked');
+ preferredLenderValue.textContent=checked.length===1?checked[0].labels[0].textContent.trim():checked.length?checked.length+' lenders selected':defaultLenderChoice;
 };
 $('cancelDealSubmit').onclick=()=>{if(!working)submitDealDialog.close();};
 submitDealDialog.addEventListener('cancel',e=>{if(working)e.preventDefault();});
