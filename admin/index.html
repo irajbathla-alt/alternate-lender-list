@@ -425,6 +425,23 @@ $('ldForm').onsubmit=async e=>{e.preventDefault();if(lenderBusy||!lenderCurrent(
 $('lenderDecisionDisclosure').ontoggle=()=>{if($('lenderDecisionDisclosure')?.open)void loadLenderEvents();};
 void loadLenderEvents();
 
+
+function draftLenderFromReport(entry){
+ if(!lenderCurrent()||lenderBusy)return;
+ const form=$('ldForm');if(!form)return;
+ if($('ldLender').value&&!confirm('Replace the unsaved lender update with this AI-assisted draft?'))return;
+ form.reset();$('ldDate').value='';$('ldConfirm').checked=false;
+ const set=(name,val)=>{const input=form.elements.namedItem(name);if(input&&val!=null)input.value=String(val).slice(0,input.maxLength>0?input.maxLength:1000);};
+ const parts=entry.title.split(/\s+[—–]\s+/),status=(parts[1]||'').toLowerCase();
+ set('lender',parts[0]);set('status',/declin|denied/.test(status)?'declined':/conditional/.test(status)?'conditional_approval':/revised/.test(status)?'revised':/funded/.test(status)?'funded':/approv/.test(status)?'approved':'underwriting');
+ const singleMoney=value=>{const m=String(value||'').trim().match(/^(?:CAD\s*)?\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?\s*(?:CAD)?$/i);return m?Number(m[1].replaceAll(',','')+(m[2]?'.'+m[2]:'')):null;};
+ const amount=(v)=>{const range=String(v||'').match(/^\s*(.*?)\s*(?:–|—|\bto\b| - )\s*(.*?)\s*$/i);if(range){const low=singleMoney(range[1]),high=singleMoney(range[2]);if(low!=null&&high!=null&&low<=high){set('amount_min',low);set('amount',high);}return;}const n=singleMoney(v);if(n!=null){set('amount_min','');set('amount',n);}};
+ amount(parts[2]);for(const detail of entry.details||[]){const m=detail.match(/^([^:]{1,40}):\s*(.+)$/);if(!m)continue;const key=m[1].toLowerCase().trim(),value=m[2].trim();if(/not stated|not provided|unknown/i.test(value))continue;
+ if(key==='gross amount')amount(value);else if(key==='term'||key==='factor')set(key,value);else if(key==='payment frequency'&&['daily','weekly','biweekly','monthly'].includes(value.toLowerCase()))set('frequency',value.toLowerCase());
+ else if(key==='conditions'||key==='reason'||key==='decline reason')set('reason',value);else {const target={'net funding':'net_funding','payment':'payment','total repayment':'repayment','commission':'commission','fees':'fees'}[key];const n=singleMoney(value);if(target&&n!=null)set(target,n);}}
+ $('lenderDecisionDisclosure').open=true;$('ldEdit').open=true;$('ldStatusMessage').textContent='Draft only — independently verify lender, application, terms and decision date before saving. Unclear values are left blank.';$('ldEdit').scrollIntoView({block:'start',behavior:'smooth'});
+}
+
 let dealIntelBusy=false;
 
 async function refreshDealIntelligence(analyze){
@@ -443,7 +460,7 @@ async function refreshDealIntelligence(analyze){
  if(error){const detail=await error.context?.json?.().catch(()=>null);throw Error(detail?.error||'Lender intelligence unavailable.');}
  if(!data||data.connected===false){status.textContent='Connect the Admin Inbox from the main dashboard first.';return;}
  if(data.application_id&&data.application_id!==id)throw Error('Result belongs to another application.');if(data.business&&data.business!==query)throw Error('Result belongs to another business.');status.textContent=intelCoverage(data)+' · '+new Date().toLocaleString();
- if(typeof data.summary==='string')renderIntelligenceReport(root,data.summary,data.business||query);
+ if(typeof data.summary==='string')renderIntelligenceReport(root,data.summary,data.business||query,draftLenderFromReport);
  }catch(e){if(current())status.textContent=e.message;}
  finally{dealIntelBusy=false;if(current())buttons.forEach(b=>b.disabled=false);}
 }
@@ -584,7 +601,7 @@ $('intelligenceDisconnect').onclick=()=>{if(confirm('Remove the local inbox conn
 function refreshIntelligence(){if(!uid)return;const flag=location.hash.match(/^#intelligence=(connected|failed)$/);if(flag){if(!$('intelligenceDialog').open)$('intelligenceDialog').showModal();history.replaceState(null,'',location.pathname+location.search);if(flag[1]==='failed'){$('intelligenceStatus').textContent='Google authorization was not completed. Please reconnect.';return;}}intelligenceAction(flag?.[1]==='connected'?'test':'status');}
 
 $('intelligenceQuery').addEventListener('input',()=>{$('intelligenceAliases').value='';});
-function renderIntelligenceReport(root,report,business){
+function renderIntelligenceReport(root,report,business,onDraft){
  const wrap=document.createElement('section');wrap.className='intel-report';
  const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
  const labels={'EXECUTIVE SUMMARY':'Latest lender decisions','ALL APPROVALS AND OFFERS':'Approvals & Offers','OTHER LENDER DECISIONS':'Declines & Other Decisions','OUTSTANDING CONDITIONS':'Outstanding Conditions','FUNDING AND COMMISSIONS':'Funding & Commissions','REVIEW NOTES':'Review Notes'};
@@ -619,7 +636,7 @@ function renderIntelligenceReport(root,report,business){
  const field=el('div','intel-field');field.append(el('span','',m[1]),el('div','',v));fields.append(field);
  }else extra.append(el('p','',d));
  }
- if(fields.childElementCount)card.append(fields);if(extra.childElementCount>1)card.append(extra);return card;
+ if(fields.childElementCount)card.append(fields);if(extra.childElementCount>1)card.append(extra);if(onDraft&&parsed&&!historical(e)){const b=el('button','btn secondary intel-draft','Review & record');b.type='button';b.onclick=()=>onDraft(e);card.append(b);}return card;
  }
  const order=['EXECUTIVE SUMMARY','ALL APPROVALS AND OFFERS','OTHER LENDER DECISIONS','OUTSTANDING CONDITIONS','FUNDING AND COMMISSIONS','REVIEW NOTES'];
  for(const key of order){
