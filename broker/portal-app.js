@@ -84,7 +84,7 @@ gmailButton.onclick=()=>busyRun(null,async()=>{
  }catch(error){gmailStatus.textContent=errText(error);}
  finally{gmailButton.disabled=false;}
 });
-function gate(){if(!authorized()&&settingsDialog.open)settingsDialog.close(); $('loginPanel').hidden=authorized();$('appView').hidden=!authorized();$('logout').hidden=!authorized();$('brokerBell').hidden=!authorized();if(!authorized())$('brokerBellPanel').hidden=true; }
+function gate(){if(!authorized())clearLenderDirectory();if(!authorized()&&settingsDialog.open)settingsDialog.close(); $('loginPanel').hidden=authorized();$('appView').hidden=!authorized();$('logout').hidden=!authorized();$('brokerBell').hidden=!authorized();if(!authorized())$('brokerBellPanel').hidden=true; }
 async function loadIdentity(){
  const {data,error}=await db.auth.getUser();user=error?null:data.user;profile=null;
  if(user){const r=await db.from('profiles').select('id,role,active,full_name').eq('id',user.id).maybeSingle();if(r.error)throw r.error;profile=r.data;}
@@ -226,6 +226,46 @@ async function busyRun(button,func){
  try{await func();}catch(e){notice(errText(e),true,!authorized());}finally{working=false;if(button){button.disabled=false;button.textContent=button.dataset.pending==='true'?'Reissue Signing Link':text;}}
 }
 let fileRequest=0,activeFileTab='information',workspaceView='dashboard';
+
+let lenderDirectoryRequest=0,lenderDirectoryData=[],lenderDirectoryFilter='all';
+const lenderNode=(tag,cls,value)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(value!=null)n.textContent=String(value);return n;};
+function clearLenderDirectory(){
+ lenderDirectoryRequest++;lenderDirectoryData=[];lenderDirectoryFilter='all';
+ if($('brokerLenderCards')){$('brokerLenderCards').replaceChildren();$('brokerLenderStatus').textContent='';$('brokerLenderSearch').value='';$('brokerLenderProduct').value='all';}
+}
+function renderLenderDirectory(){
+ if(!authorized()||workspaceView!=='lenders'||!$('brokerLenderCards'))return;
+ const root=$('brokerLenderCards'),q=$('brokerLenderSearch').value.trim().toLowerCase(),tag=$('brokerLenderProduct').value;
+ const matches=lenderDirectoryData.filter(l=>(tag==='all'||l.tags.includes(tag))&&(!q||[l.name,...l.products,l.summary,...l.criteria,...l.restrictions].join(' ').toLowerCase().includes(q)));
+ root.replaceChildren();$('brokerLenderStatus').textContent=matches.length+' of '+lenderDirectoryData.length+' lender profiles';
+ for(const l of matches){
+ const card=lenderNode('article','vfc-lender-card');const head=lenderNode('div','vfc-lender-card-head');const initials=lenderNode('span','vfc-lender-monogram',l.name.split(/\s+/).slice(0,2).map(x=>x[0]).join(''));initials.setAttribute('aria-hidden','true');
+ const heading=lenderNode('div','vfc-lender-heading');heading.append(lenderNode('h3',null,l.name),lenderNode('p',null,l.summary));head.append(initials,heading);card.append(head);
+ const tags=lenderNode('div','vfc-lender-tags');for(const product of l.products)tags.append(lenderNode('span','vfc-lender-tag',product));card.append(tags);
+ const facts=lenderNode('dl','vfc-lender-facts');for(const [k,v] of [['Financing amount',l.amount],['Revenue',l.revenue],['Time in business',l.time],['Credit score',l.credit]]){const box=lenderNode('div','vfc-lender-fact');box.append(lenderNode('dt',null,k),lenderNode('dd',null,v));facts.append(box);}card.append(facts);
+ const details=lenderNode('details','vfc-lender-details'),summary=lenderNode('summary',null,'View lender guidelines');details.append(summary);
+ const body=lenderNode('div','vfc-lender-detail-body');
+ for(const [title,items] of [['Eligibility & product details',l.criteria],['Document checklist',l.docs],['Indicative pricing',l.pricing],['Restrictions & exceptions',l.restrictions]]){if(!items?.length)continue;const section=lenderNode('section','vfc-lender-detail-section');section.append(lenderNode('h4',null,title));const ul=lenderNode('ul');for(const item of items)ul.append(lenderNode('li',null,item));section.append(ul);body.append(section);}
+ body.append(lenderNode('p','vfc-lender-source','Source: '+l.source));details.append(body);card.append(details);root.append(card);
+ }
+ if(!matches.length)root.append(lenderNode('p','vfc-lender-empty','No lenders match these filters. Try another product or search.'));
+}
+async function loadLenderDirectory(){
+ if(!authorized()||workspaceView!=='lenders'||!$('brokerLenderCards'))return;
+ const uid=user.id,req=++lenderDirectoryRequest,live=()=>authorized()&&user.id===uid&&workspaceView==='lenders'&&req===lenderDirectoryRequest;
+ lenderDirectoryData=[];$('brokerLenderCards').replaceChildren();$('brokerLenderStatus').textContent='Loading lender guidelines…';$('brokerLenderRefresh').disabled=true;
+ try{const {data,error}=await db.rpc('vfc_broker_lender_directory');if(!live())return;if(error||!Array.isArray(data?.lenders))throw Error('Lender guidelines could not be loaded. Confirm broker access and try again.');lenderDirectoryData=data.lenders;renderLenderDirectory();}
+ catch(e){if(live())$('brokerLenderStatus').textContent=e.message;}
+ finally{if(live())$('brokerLenderRefresh').disabled=false;}
+}
+if($('brokerLenderCards')){
+ $('brokerLenderSearch').oninput=()=>{if(lenderDirectoryData.length)renderLenderDirectory();};
+ $('brokerLenderProduct').onchange=()=>{if(lenderDirectoryData.length)renderLenderDirectory();};
+ $('brokerLenderRefresh').onclick=()=>loadLenderDirectory();
+ $('brokerLenderClear').onclick=()=>{$('brokerLenderSearch').value='';$('brokerLenderProduct').value='all';if(lenderDirectoryData.length)renderLenderDirectory();};
+ $('brokerLenderNew').onclick=()=>navigateWorkspace('new');
+}
+
 const sectionNames={information:'Client & Business',documents:'Documents',signing:'Application & Signing',activity:'Messages & Activity'};
 let restoringWorkspace=false;
 const workspaceKey=uid=>'vfc.broker.workspace.v1.'+uid;
@@ -233,7 +273,7 @@ function readWorkspace(){
  if(!authorized())return null;
  try{
   const s=JSON.parse(sessionStorage.getItem(workspaceKey(user.id))||'null');
-  if(!s||!['dashboard','deals','new','file','sample'].includes(s.view))return null;
+  if(!s||!['dashboard','deals','new','file','sample','lenders'].includes(s.view))return null;
   if(s.view==='file'&&(typeof s.deal!=='string'||!s.deal||s.deal.length>80))return null;
   return {view:s.view,deal:s.view==='file'?s.deal:null,tab:s.tab==='decision'?'activity':Object.prototype.hasOwnProperty.call(sectionNames,s.tab)?s.tab:'information',scroll:Number.isFinite(s.scroll)?Math.max(0,Math.min(100000,s.scroll)):0};
  }catch{return null;}
@@ -247,7 +287,7 @@ window.addEventListener('pagehide',()=>rememberWorkspace());
 document.addEventListener('visibilitychange',()=>{if(document.hidden)rememberWorkspace();});
 try{history.scrollRestoration='manual';}catch{}
 
-function showWorkspace(view,scroll=true){if(view!=='dashboard'&&$('metricDealDialog')?.open)closeMetricPreview();workspaceView=view;$('appView').classList.toggle('deal-open',view==='file');$('appView').classList.remove('deal-drawer-open');['dashboard','deals','new','file','sample'].forEach(name=>{const el=$('view-'+name);if(el)el.hidden=name!==view;});document.querySelectorAll('[data-workspace]').forEach(b=>{const active=b.dataset.workspace===(view==='file'?'deals':view==='sample'?'dashboard':view);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});if(view==='dashboard'||view==='deals')render();if(scroll)window.scrollTo({top:0,behavior:'auto'});rememberWorkspace(scroll?0:window.scrollY);}
+function showWorkspace(view,scroll=true){if(view!=='dashboard'&&$('metricDealDialog')?.open)closeMetricPreview();if(view!=='lenders')clearLenderDirectory();workspaceView=view;$('appView').classList.toggle('deal-open',view==='file');$('appView').classList.remove('deal-drawer-open');['dashboard','deals','new','file','sample','lenders'].forEach(name=>{const el=$('view-'+name);if(el)el.hidden=name!==view;});document.querySelectorAll('[data-workspace]').forEach(b=>{const active=b.dataset.workspace===(view==='file'?'deals':view==='sample'?'dashboard':view);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});if(view==='dashboard'||view==='deals')render();if(view==='lenders')void loadLenderDirectory();if(scroll)window.scrollTo({top:0,behavior:'auto'});rememberWorkspace(scroll?0:window.scrollY);}
 function navigateWorkspace(view){if(working||restoringWorkspace)return;if(isEditingInfo()){notice('Save or cancel your changes before leaving the file.',true);return;}selected=null;fileRequest++;$('detail').innerHTML='';showWorkspace(view);notice('');}
 function isEditingInfo(){return Boolean(document.querySelector('#editClientForm.is-editing,#brokerFinancingForm.is-editing'));}
 function setDealDrawer(open,focus=false){const drawer=$('dealDrawer'),toggle=$('dealMenuToggle'),backdrop=$('dealDrawerBackdrop');if(!drawer||!toggle||!backdrop)return;drawer.hidden=!open;backdrop.hidden=!open;toggle.setAttribute('aria-expanded',String(open));$('appView').classList.toggle('deal-drawer-open',open);if(focus){if(open)$('dealDrawerClose').focus({preventScroll:true});else toggle.focus({preventScroll:true});}}
