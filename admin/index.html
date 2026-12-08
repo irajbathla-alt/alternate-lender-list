@@ -563,7 +563,7 @@ $('intelligenceQuery').addEventListener('input',()=>{$('intelligenceAliases').va
 function renderIntelligenceReport(root,report){
  const wrap=document.createElement('section');wrap.className='intel-report';
  const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
- const labels={'EXECUTIVE SUMMARY':'At a glance','ALL APPROVALS AND OFFERS':'All Approvals & Offers','OTHER LENDER DECISIONS':'Other Lender Decisions','OUTSTANDING CONDITIONS':'Outstanding Conditions','FUNDING AND COMMISSIONS':'Funding & Commissions','REVIEW NOTES':'Review Notes'};
+ const labels={'EXECUTIVE SUMMARY':'At a glance','ALL APPROVALS AND OFFERS':'All Approvals & Offers','OTHER LENDER DECISIONS':'Declines & Other Decisions','OUTSTANDING CONDITIONS':'Outstanding Conditions','FUNDING AND COMMISSIONS':'Funding & Commissions','REVIEW NOTES':'Review Notes'};
  const groups=[];let group=null,entry=null;
  for(const raw of String(report).split(/\r?\n/)){
  const line=raw.trim().replace(/^\*{1,2}|\*{1,2}$/g,'');if(!line)continue;
@@ -584,7 +584,7 @@ function renderIntelligenceReport(root,report){
  if(parsed){const identity=el('div','intel-offer-identity');identity.append(el('span','intel-kicker','OFFER '+String(i+1).padStart(2,'0')),el('strong','intel-lender',parts[0]),el('span','intel-status',parts[1]));top.append(identity,el('div','intel-offer-amount',parts[2]));if(parts.length>3)card.append(top,el('p','intel-date',parts.slice(3).join(' — ')));else card.append(top);}
  else{top.append(el('strong','intel-lender',e.title));card.append(top);}
  const fields=el('div','intel-fields');const extra=el('details','intel-evidence');extra.append(el('summary','','Decision evidence (summary only)'));
- for(const d of e.details){const m=d.match(/^([^:]{1,35}):\s*(.*)$/);if(m&&/^(product|gross amount|net funding|terms|repayment|fees|rate|factor|term|payment|payment frequency|total repayment|renewal balance|commission|conditions)$/i.test(m[1])){const field=el('div','intel-field');field.append(el('span','',m[1]),el('div','',m[2]));fields.append(field);}else extra.append(el('p','',d));}
+ for(const d of e.details){const m=d.match(/^([^:]{1,35}):\s*(.*)$/);if(m&&/^(product|gross amount|net funding|terms|repayment|fees|rate|factor|term|payment|payment frequency|total repayment|renewal balance|monthly volume|advance position|commission|conditions)$/i.test(m[1])){const field=el('div','intel-field');field.append(el('span','',m[1]),el('div','',m[2]));fields.append(field);}else extra.append(el('p','',d));}
  if(fields.childElementCount)card.append(fields);if(extra.childElementCount>1)card.append(extra);section.append(card);
  }else{const row=el('div','intel-summary-row');row.append(el('span','intel-num',String(i+1).padStart(2,'0')));const copy=el('div','intel-summary-copy');copy.append(el('p','',e.title));for(const d of e.details)copy.append(el('p','intel-secondary',d));row.append(copy);section.append(row);}
  });wrap.append(section);
