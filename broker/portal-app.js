@@ -390,20 +390,18 @@ $('submitDealForm').onsubmit=e=>{
  return busyRun(confirmDealSubmit,async()=>{
   const lenderKeys=[...preferredLenderOptions.querySelectorAll('input:checked')].map(input=>input.value);
   preferredLenderOptions.disabled=true;
-  let submittedLenders;
   try{
-   const {data,error}=await db.rpc('vfc_submit_with_lenders',{
+   const {error}=await db.rpc('vfc_submit_with_lenders',{
     p_application:submission.id,p_lender_keys:lenderKeys,p_documents:submission.documents,
    });
    if(error)throw error;
-   submittedLenders=data;
   }catch(error){
    preferredLenderOptions.disabled=false;
    submitDealStatus.textContent=errText(error);
    return;
   }
   submitDealDialog.close();
-  notice('Submitted to VFC for review.'+(submittedLenders?.length?' Preferred lenders: '+submittedLenders.join(', ')+'.':''));
+  notice('Submitted');
   await refresh(false);
  });
 };
