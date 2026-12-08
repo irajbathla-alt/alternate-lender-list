@@ -45,17 +45,12 @@ async function refreshSigningGmailStatus(){
   showSigningGmailStatus(status,'Gmail status is unavailable. Email drafts are available.');
  }
 }
-const signupGmailButton=$('brokerSignupGmail');
-async function offerGmailDuringSignup(redirectToConsent=true){
- if(signupGmailButton.hidden)return;
+async function offerGmailDuringSignup(){
  try{
   const {email}=await gmail('status');
-  if(email){
-   signupGmailButton.hidden=true;
-   notice('Gmail connected. Your broker request is pending admin approval.',false,true);
-  }else if(redirectToConsent)await startGmailConnection();
+  if(!email)await startGmailConnection();
  }catch{
-  notice('Your broker request is pending admin approval. Use Connect Gmail to try again.',true,true);
+  notice('Your broker request is pending admin approval. Gmail setup could not start. You can connect Gmail from Settings after approval.',true,true);
  }
 }
 function showGmailStatus(email){
@@ -742,7 +737,6 @@ function renderBrokerSignup(result){
  $('brokerGoogleSignup').hidden=candidate;
  $('brokerGoogleSwitch').hidden=!candidate;
  $('brokerAccessRequest').hidden=!candidate||archived||Boolean(result?.status);
- signupGmailButton.hidden=!candidate||archived||result?.status!=='pending'||!result.google;
  if(!candidate)return;
  if(archived){notice('This account was archived during the workspace reset. Choose Use Another Account to sign in or register with a different email. New broker accounts require Admin approval.',false,true);return;}
  if(!result?.status){
@@ -779,9 +773,7 @@ async function finishGoogleSignup(){
  const session=data.session;
  const response=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
  if(response.error)throw response.error;
- return true;
 }
-signupGmailButton.onclick=e=>busyRun(e.currentTarget,offerGmailDuringSignup);
 $('brokerGoogleSignup').onclick=e=>busyRun(e.currentTarget,async()=>{
  sessionStorage.setItem(googleIntent,'start');
  const {error}=await googleAuth().auth.signInWithOAuth({provider:'google',options:{
@@ -796,7 +788,7 @@ $('brokerAccessRequest').onsubmit=e=>{
   const {name,phone}=Object.fromEntries(new FormData(form));
   const result=await onboarding('request',{name,phone});
   renderBrokerSignup(result);
-  await offerGmailDuringSignup();
+  if(result.status==='pending'&&result.google)await offerGmailDuringSignup();
  });
 };
 $('brokerGoogleSwitch').onclick=e=>busyRun(e.currentTarget,async()=>{
@@ -861,18 +853,15 @@ async function syncPortal(){if(document.hidden||!authorized()||working||chatPoll
  const request=fileRequest,id=opened.id;const result=await db.rpc('vfc_broker_signing_history',{p_application:id});if(!result.error&&authorized()&&user.id===owner&&selected===id&&fileRequest===request&&!working&&!isEditingInfo()&&!document.querySelector('dialog[open]')&&!$('copySigningLink')&&JSON.stringify(result.data||[])!==JSON.stringify(detailData?.signing||[]))await openFile(id,false);
  }}}catch(e){console.warn('Status sync failed',e.message);}try{await Promise.allSettled([refreshDashboardNotifications(),selected&&activeFileTab==='activity'?refreshDealChat(selected):refreshChatCounts(),selected&&activeFileTab==='activity'?refreshDecision(selected):Promise.resolve()]);}finally{chatPolling=false;}}
 setInterval(syncPortal,5000);window.addEventListener('focus',syncPortal);document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncPortal()});
-(async()=>{try{let googleError=null,returnedFromGoogle=false;try{returnedFromGoogle=await finishGoogleSignup();}catch(error){googleError=error;}await loadBrokerEntry();if(googleError&&!authorized())notice(errText(googleError),true,true);if(user&&['#gmail=connected','#gmail=failed'].includes(location.hash)){
+(async()=>{try{let googleError=null;try{await finishGoogleSignup();}catch(error){googleError=error;}await loadBrokerEntry();if(googleError&&!authorized())notice(errText(googleError),true,true);if(user&&['#gmail=connected','#gmail=failed'].includes(location.hash)){
  const connected=location.hash==='#gmail=connected';
  history.replaceState(null,'',location.pathname+location.search);
  if(authorized())notice(connected?'Gmail connected. Signing invitations will use your connected Google account.':'Gmail could not be connected. Try again from Settings.',!connected);
  else if(!$('brokerGoogleSwitch').hidden){
   const result=await onboarding('mine');
-  if(result.status==='pending'){
-   if(connected)signupGmailButton.hidden=true;
-   notice(connected?'Gmail connected. Your broker request is pending admin approval.':'Your broker request is pending admin approval. Use Connect Gmail to try again.',!connected,true);
-  }
+  if(result.status==='pending')notice(connected?'Gmail connected. Your broker request is pending admin approval.':'Your broker request is pending admin approval. You can connect Gmail from Settings after approval.',!connected,true);
  }
- }else await offerGmailDuringSignup(Boolean(returnedFromGoogle));}catch(e){gate();notice('Unable to connect: '+errText(e),true,true)}finally{document.body.classList.remove('broker-starting');}})();
+ }}catch(e){gate();notice('Unable to connect: '+errText(e),true,true)}finally{document.body.classList.remove('broker-starting');}})();
 async function sealedPnwFile(id){
  const {data}=await db.auth.getSession();
  const token=data.session?.access_token;
