@@ -579,7 +579,7 @@ if(request===seq){$('fileDrawer').scrollTop=prior;rememberAdmin();}
 async function pollAdmin(){if(!uid||document.hidden||restoringAdmin||adminRefreshBusy)return;adminRefreshBusy=true;try{await refresh();if(selected&&!adminChatBusy)await refreshAdminChat(selected);if($('draftChatDialog').open&&!draftChatBusy)await refreshDraftChat();}catch(e){console.warn('Admin refresh unavailable',e.message);}finally{adminRefreshBusy=false;}}
 
 let intelligenceBusy=false;
-async function intelligenceAction(action){
+async function intelligenceConnectionAction(action){
  if(!uid||intelligenceBusy)return;
  intelligenceBusy=true;const owner=uid, status=$('intelligenceStatus'), buttons=['intelligenceConnect','intelligenceTest','intelligenceDisconnect'].map($);
  buttons.forEach(b=>b.disabled=true);
@@ -591,14 +591,14 @@ async function intelligenceAction(action){
  const connected=data.connected===true;document.querySelector('.intel-connection').dataset.connected=String(connected);if(!connected)document.querySelector('.intel-connection-settings').open=true;
  $('intelligenceConnect').textContent=connected?'Reconnect Admin Inbox':'Connect Admin Inbox';
  $('intelligenceTest').hidden=!connected;$('intelligenceDisconnect').hidden=!connected;
- $('intelligenceSearchForm').hidden=!connected;if(!connected)$('intelligenceResults').replaceChildren();status.textContent=data.verified?'Read-only Gmail access verified.':connected?'Connected: '+data.email:'Not connected. Authorize the designated mailbox.';
- }catch(e){if(uid===owner)status.textContent=e.message;}
+ $('intelligenceSearchForm').hidden=!connected;if(!connected)$('intelligenceResults').replaceChildren();if(action==='disconnect'&&$('intelligenceDialog').open){void loadIntelWatch();}status.textContent=data.verified?'Read-only Gmail access verified.':connected?'Connected: '+data.email:'Not connected. Authorize the designated mailbox.';
+ }catch(e){if(uid===owner)status.textContent='Connection status could not be confirmed: '+e.message;}
  finally{intelligenceBusy=false;buttons.forEach(b=>b.disabled=false);}
 }
-$('intelligenceConnect').onclick=()=>intelligenceAction('connect');
-$('intelligenceTest').onclick=()=>intelligenceAction('test');
-$('intelligenceDisconnect').onclick=()=>{if(confirm('Remove the local inbox connection? Existing sending and login remain unchanged.'))intelligenceAction('disconnect');};
-function refreshIntelligence(){if(!uid)return;const flag=location.hash.match(/^#intelligence=(connected|failed)$/);if(flag){if(!$('intelligenceDialog').open)$('intelligenceDialog').showModal();history.replaceState(null,'',location.pathname+location.search);if(flag[1]==='failed'){$('intelligenceStatus').textContent='Google authorization was not completed. Please reconnect.';return;}}intelligenceAction(flag?.[1]==='connected'?'test':'status');}
+$('intelligenceConnect').onclick=()=>intelligenceConnectionAction('connect');
+$('intelligenceTest').onclick=()=>intelligenceConnectionAction('test');
+$('intelligenceDisconnect').onclick=()=>{if(confirm('Remove the local inbox connection? Existing sending and login remain unchanged.'))intelligenceConnectionAction('disconnect');};
+function refreshIntelligence(){if(!uid)return;const flag=location.hash.match(/^#intelligence=(connected|failed)$/);if(flag){if(!$('intelligenceDialog').open)$('intelligenceDialog').showModal();history.replaceState(null,'',location.pathname+location.search);if(flag[1]==='failed'){$('intelligenceStatus').textContent='Google authorization was not completed. Please reconnect.';return;}}void intelligenceConnectionAction(flag?.[1]==='connected'?'test':'status');}
 
 $('intelligenceQuery').addEventListener('input',()=>{$('intelligenceAliases').value='';});
 function renderIntelligenceReport(root,report,business,onDraft){
@@ -740,6 +740,6 @@ async function configureIntelWatch(enabled){if(watchBusy||!uid)return;const owne
 $('intelWatchEnable').onclick=()=>configureIntelWatch(true);$('intelWatchPause').onclick=()=>configureIntelWatch(false);
 $('intelWatchScan').onclick=async()=>{if(watchBusy||!watchEnabled||!uid)return;const owner=uid;watchBusy=true;for(const id of ['intelWatchEnable','intelWatchPause','intelWatchScan'])$(id).disabled=true;$('intelWatchStatus').textContent='Scanning approved lender messages…';try{const data=await intelligenceAction({action:'watch_scan_now'});if(uid!==owner||!$('intelligenceDialog').open)return;await loadIntelWatch();$('intelWatchStatus').textContent=data.skipped?'A scan is already running.':data.ok?(data.count||0)+' new review alerts · '+(data.partial?'Partial scan; scheduler will retry.':'Scan complete.'):'Scan unavailable; check mailbox connection.';void loadReconcileQueue();void notifications();}catch(e){if(uid===owner)$('intelWatchStatus').textContent=e.message;}finally{watchBusy=false;$('intelWatchEnable').disabled=false;$('intelWatchPause').disabled=!watchEnabled;$('intelWatchScan').disabled=!watchEnabled;}};
 $('intelligenceDialog').addEventListener('close',()=>{watchRequest++;watchEnabled=false;$('intelWatchSenders').value='';$('intelWatchBadge').textContent='Off';$('intelWatchStatus').textContent='';updateWatchCount();});
-$('railIntelligence').onclick=()=>{if(!uid)return;if(!$('intelligenceDialog').open)$('intelligenceDialog').showModal();void loadIntelWatch();void loadReconcileQueue();};
+$('railIntelligence').onclick=()=>{if(!uid)return;if(!$('intelligenceDialog').open)$('intelligenceDialog').showModal();void intelligenceConnectionAction('status');void loadIntelWatch();void loadReconcileQueue();};
 run(identity);setInterval(pollAdmin,10000);window.addEventListener('focus',pollAdmin);
 </script></body></html>
