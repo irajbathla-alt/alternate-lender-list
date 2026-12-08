@@ -53,11 +53,11 @@ function mount(container,values){
  const assets=create('div','pnw-finance-pane'),liabs=create('div','pnw-finance-pane');columns.append(assets,liabs);
  assets.append(create('h3','','Assets'));liabs.append(create('h3','','Liabilities'));
  ['Cash & bank accounts','Term deposits / GICs','Stocks, bonds & mutual funds','Registered funds','TFSA','Vehicles','Total property value owned'].forEach((name,i)=>field(assets,70+i,name+' ($)',{money:true}));
- const otherAssets=details(assets,'Other assets',range(77,85));for(let i=77;i<85;i+=2){const row=grid(otherAssets.body);field(row,i,'Description');field(row,i+1,'Value ($)',{money:true});}
+ const otherAssets=details(assets,'Other assets',range(77,85));for(let i=77;i<85;i+=2){if(i!==77&&!populated([i,i+1]))continue;const row=grid(otherAssets.body);field(row,i,'Description');field(row,i+1,'Value ($)',{money:true});}
  const debts=[['Lines of credit',86],['Secured lines of credit (excluding mortgages)',89],['Credit cards',92],['Personal loans',97],['Vehicle loans / leases',99],['Total mortgage balance',101]];
  for(const [name,i] of debts)field(liabs,i,name+' ($)',{money:true});
  if(initial[95].trim())field(liabs,95,'Other credit card balance ($)',{money:true});
- const otherLiabs=details(liabs,'Other liabilities',range(103,115));for(let i=103;i<115;i+=3){const row=grid(otherLiabs.body);field(row,i,'Description',{full:true});field(row,i+1,'Balance ($)',{money:true});if(initial[i+2].trim())field(row,i+2,'Monthly payment ($)',{money:true});}
+ const otherLiabs=details(liabs,'Other liabilities',range(103,115));for(let i=103;i<115;i+=3){if(i!==103&&!populated([i,i+1,i+2]))continue;const row=grid(otherLiabs.body);field(row,i,'Description',{full:true});field(row,i+1,'Balance ($)',{money:true});if(initial[i+2].trim())field(row,i+2,'Monthly payment ($)',{money:true});}
  const legacyDebt=[85,87,88,90,91,93,94,96,98,100,102,117].filter(i=>initial[i].trim());if(legacyDebt.length){const old=details(liabs,'Previously provided lending details',legacyDebt);const lg=grid(old.body);legacyDebt.forEach(i=>field(lg,i,labelFor(i),{money:true}));}
  const summary=section('Net Worth','Total assets minus total liabilities.');g=grid(summary);
  const totalFields=[115,116,118].map((i,j)=>{const input=field(g,i,['Total assets ($)','Total liabilities ($)','Net worth ($)'][j],{money:true,full:j===2});input.readOnly=true;return input;});
@@ -114,17 +114,17 @@ function compactClientPdf(values,signed){
  text(L,y+10,'Assets',10,true);text(L+268,y+10,'Liabilities',10,true);y+=17;
  for(let i=0;i<7;i++){const [al,ai]=assetRows[i];text(L,y+11,al,8);box(ai,L+150,y,110,17);if(debtRows[i]){const [dl,di]=debtRows[i];text(L+268,y+11,dl,7);box(di,L+418,y,110,17);}else if(String(data[95]||'').trim()){text(L+268,y+11,'Other credit card',8);box(95,L+418,y,110,17);}y+=20;}
  y+=6;y=sec(y,'Other assets / liabilities');
- for(let j=0;j<4;j++){const ai=77+j*2,di=103+j*3;y=row(y,[[ai,'Asset description',148],[ai+1,'Value ($)',116],[di,'Liability description',148],[di+1,'Balance ($)',116]]);}
+ for(let j=0;j<4;j++){const ai=77+j*2,di=103+j*3;if(j>0&&![ai,ai+1,di,di+1].some(i=>String(data[i]||'').trim()))continue;y=row(y,[[ai,'Asset description',148],[ai+1,'Value ($)',116],[di,'Liability description',148],[di+1,'Balance ($)',116]]);}
  y=sec(y+5,'Net worth — total assets less total liabilities');
  y=row(y,[[115,'Total assets ($)',176],[116,'Total liabilities ($)',176],[118,'Net worth ($)',176]]);
  
  doc.setFont('helvetica','normal');doc.setFontSize(8);
- const lines=doc.splitTextToSize(String(signed?.consent||consent).replace(/\s+/g,' ').trim(),504);
+ const consentText=String(signed?.consent||consent).replace(/\s+/g,' ').trim(),consentX=L+7,consentWidth=W-14;const lines=doc.splitTextToSize(consentText,consentWidth);
  // Start consent below the financial summary when it fits; continue on a separate page only if necessary.
- if(y+34+lines.length*10+60>710){foot(2);title(3,'03 / Consent & signature');y=103;}else{y+=8;}
- y=sec(y,'Credit Check & Consent Authorization');y+=4;
+ if(y+8+20+9+lines.length*10+23+34>=710){foot(2);title(3,'03 / Consent & signature');y=103;}else{y+=8;}
+ y=sec(y,'Credit Check & Consent Authorization');y+=9;
  doc.setFont('helvetica','normal');doc.setFontSize(8);
- for(let i=0;i<lines.length;i++){const t=lines[i],words=t.split(' '),normal=doc.getTextWidth(' '),total=words.reduce((n,w)=>n+doc.getTextWidth(w),0),gap=words.length>1?(504-total)/(words.length-1):0;if(i<lines.length-1&&words.length>1&&gap>=normal&&gap<=normal*1.35){let x=54;for(const w of words){doc.text(w,x,y);x+=doc.getTextWidth(w)+gap;}}else doc.text(t,54,y);y+=10;}
+ for(let i=0;i<lines.length;i++){const t=lines[i],words=t.split(' '),normal=doc.getTextWidth(' '),total=words.reduce((n,w)=>n+doc.getTextWidth(w),0),gap=words.length>1?(consentWidth-total)/(words.length-1):0;if(i<lines.length-1&&words.length>1&&gap>=normal&&gap<=normal*1.35){let x=consentX;for(const w of words){doc.text(w,x,y);x+=doc.getTextWidth(w)+gap;}}else doc.text(t,consentX,y);y+=10;}
  y+=23;if(signed){text(54,y,'Signatory:',9,true);doc.setFont('times','italic');doc.setFontSize(12);const name=String(signed.signature||'');const width=doc.getTextWidth(name);if(width>155)doc.setFontSize(12*155/width);if(!drawPnwSignature(doc,signed,145,y))doc.text(name,145,y-2);line(145,y,155);text(54,y+17,'Name:',9,true);text(145,y+17,name,9);text(54,y+34,'Date (UTC):',9,true);text(145,y+34,new Date(signed.signed_at).toISOString(),9);if(/^[a-f0-9-]{36}$/i.test(signed.id||'')&&/^[a-f0-9]{64}$/.test(signed.record_sha256||'')){text(54,724,'Record ID: '+signed.id,7);text(54,736,'Signed record SHA-256: '+signed.record_sha256,7);}}else{['Signatory:','Name:','Date (UTC):'].forEach((label,i)=>{text(54,y+17*i,label,9,true);line(145,y+17*i,155);});}if(y+34>=710)throw Error('Consent layout overflow');const pages=doc.getNumberOfPages();foot(pages);for(let n=1;n<=pages;n++){doc.setPage(n);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(102);doc.text(n+' / '+pages,R,763,{align:'right'});}
  const extra=template.fields.map((_,i)=>i).filter(i=>!seen.has(i)&&String(data[i]||'').trim()&&!(i===38&&data[i]==='Total monthly income')&&!(i===40&&data[i]==='Total monthly expenses'));if(extra.length)throw Error('Previously entered details require continuation');return doc;
 }
