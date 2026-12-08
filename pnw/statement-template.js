@@ -78,15 +78,15 @@ function compactClientPdf(values,signed){
  function text(x,y,t,size=9,bold=false,gray=false){doc.setTextColor(gray?102:36);doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);doc.text(String(t),x,y);}
  function line(x,y,w){doc.setDrawColor(199);doc.setLineWidth(.5);doc.line(x,y,x+w,y);}
  function title(n,sub){if(n>1)doc.addPage();doc.setTextColor(36);doc.setFont('times','normal');doc.setFontSize(21);doc.text('Vancouver Finance Company Inc.',L,43);text(L,61,'PERSONAL NET WORTH STATEMENT',10,true);text(L,77,sub,9,false,true);line(L,88,W);}
- function foot(n){line(L,748,W);text(L,763,'VFC | PERSONAL NET WORTH STATEMENT',7,false,true);doc.setFontSize(8);doc.text(n+' / 4',R,763,{align:'right'});}
- function sec(y,t){doc.setFillColor(244);doc.rect(L,y,W,18,'F');text(L+7,y+12,t,9,true);return y+24;}
+ function foot(n){line(L,748,W);text(L,763,'VFC | PERSONAL NET WORTH STATEMENT',7,false,true);}
+ function sec(y,t){doc.setFillColor(244);doc.rect(L,y,W,18,'F');text(L+7,y+12,t,9,true);return y+20;}
  function box(i,x,y,w,h=16){if(seen.has(i))throw Error('Duplicate PNW field '+i);seen.add(i);doc.setDrawColor(199);doc.setLineWidth(.5);doc.rect(x,y,w,h);if(signed){const v=String(data[i]||'');doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(36);let lines=doc.splitTextToSize(v,w-4);if(lines.length*9>h-2){doc.setFontSize(6);lines=doc.splitTextToSize(v,w-4);if(lines.length*7>h-2)throw Error('Compact signed layout requires continuation');}if(v)doc.text(lines,x+2,y+7,{lineHeightFactor:1.05});}else{const f=new doc.AcroFormTextField();f.fieldName='pnw_'+i;f.Rect=[x,y,w,h];f.fontSize=8;f.maxLength=180;f.value=String(data[i]||'');doc.addField(f);}}
- function row(y,items){let x=L;for(const [i,label,w] of items){text(x,y+8,label,7.5,false,true);box(i,x,y+12,w-7);x+=w;}return y+33;}
+ function row(y,items){let x=L;for(const [i,label,w] of items){text(x,y+8,label,7.5,false,true);box(i,x,y+10,w-7,15);x+=w;}return y+27;}
  function choice(i,x,y,label){box(i,x,y,12,12);text(x+16,y+9,label,8);}
  function table(y,headers,widths,rows,height=20){let x=L;headers.forEach((t,j)=>{text(x+3,y+10,t,8,true);x+=widths[j];});y+=15;for(const [label,ids] of rows){x=L;let ws=widths;if(label!==null){text(x+3,y+11,label,8);x+=widths[0];ws=widths.slice(1);}ids.forEach((i,j)=>{const w=ws[j];if(i!==null)box(i,x+2,y,w-4,height-3);else text(x+8,y+11,'—',8,false,true);x+=w;});y+=height;}return y;}
  const range=(a,b,step=1)=>Array.from({length:Math.ceil((b-a)/step)},(_,i)=>a+i*step);
- title(1,'01 / Personal information · Complete applicable fields only.');
- let y=sec(98,'Personal information');
+ title(1,'01 / Personal details, real estate & declarations');
+ let y=sec(94,'Personal information');
  y=row(y,[[0,'Full legal name',240],[1,'Date of birth',143],[2,'Social insurance number (optional)',145]]);
  y=row(y,[[5,'Home / cell phone',132],[6,'Business phone',132],[3,'Primary financial institution',154],[4,'Relationship number',110]]);
  y=sec(y,'Address & residence');
@@ -101,29 +101,31 @@ function compactClientPdf(values,signed){
  y=row(y,[[33,'Spouse SIN (optional)',142],[34,'Spouse employer',154],[35,'Spouse business phone',112],[36,'Years',60],[37,'Months',60]]);
  y=sec(y,'Monthly income & expenses (CAD $)');
  y=row(y,[[39,'Monthly income ($)',264],[41,'Monthly expenses ($)',264]]);
- if(y>=740)throw Error('Page 1 layout overflow');foot(1);
- title(2,'02 / Assets & liabilities · Amounts in Canadian dollars.');
- y=sec(98,'Assets & liabilities');
+ y=sec(y+5,'Canadian real estate');
+ y=table(y,['Property','Address','Estimated market value ($)'],[85,303,140],[['Property 1',[119,139]],['Property 2',[120,140]]],24);
+ y=sec(y+7,'Personal declarations (mark X; add details if applicable)');
+ for(const [label,yes,no,detail,detailLabel] of [['Bankruptcy',168,167,169,'Bankruptcy date'],['Income tax owing',170,171,172,'Amount owed ($)'],['Claims / suits',173,174,null,''],['Property taxes deferred',175,176,177,'Amount deferred ($)'],['Repossession',178,179,180,'Repossession date'],['Other liabilities',181,182,null,'']]){
+  text(L+3,y+12,label,8.5);choice(yes,L+170,y+2,'Yes');choice(no,L+225,y+2,'No');if(detail!==null){text(L+283,y+11,detailLabel,7.5,false,true);box(detail,L+388,y,140,17);}y+=22;
+ }if(y>=740)throw Error('Page 1 layout overflow');foot(1);
+ title(2,'02 / Assets, liabilities, net worth & consent');
+ y=sec(94,'Assets & liabilities');
  const assetRows=[['Cash & bank accounts',70],['Term deposits / GICs',71],['Stocks, bonds & mutual funds',72],['Registered funds',73],['TFSA',74],['Vehicles',75],['Total property value owned',76]];
  const debtRows=[['Lines of credit',86],['Secured lines of credit (excl. mortgages)',89],['Credit cards',92],['Personal loans',97],['Vehicle loans / leases',99],['Total mortgage balance',101]];
  text(L,y+10,'Assets',10,true);text(L+268,y+10,'Liabilities',10,true);y+=17;
- for(let i=0;i<7;i++){const [al,ai]=assetRows[i];text(L,y+11,al,8);box(ai,L+150,y,110,17);if(debtRows[i]){const [dl,di]=debtRows[i];text(L+268,y+11,dl,7);box(di,L+418,y,110,17);}else if(String(data[95]||'').trim()){text(L+268,y+11,'Other credit card',8);box(95,L+418,y,110,17);}y+=23;}
- y+=12;y=sec(y,'Other assets / liabilities');
+ for(let i=0;i<7;i++){const [al,ai]=assetRows[i];text(L,y+11,al,8);box(ai,L+150,y,110,17);if(debtRows[i]){const [dl,di]=debtRows[i];text(L+268,y+11,dl,7);box(di,L+418,y,110,17);}else if(String(data[95]||'').trim()){text(L+268,y+11,'Other credit card',8);box(95,L+418,y,110,17);}y+=20;}
+ y+=6;y=sec(y,'Other assets / liabilities');
  for(let j=0;j<4;j++){const ai=77+j*2,di=103+j*3;y=row(y,[[ai,'Asset description',148],[ai+1,'Value ($)',116],[di,'Liability description',148],[di+1,'Balance ($)',116]]);}
  y=sec(y+5,'Net worth — total assets less total liabilities');
  y=row(y,[[115,'Total assets ($)',176],[116,'Total liabilities ($)',176],[118,'Net worth ($)',176]]);
- if(y>=740)throw Error('Page 2 layout overflow');foot(2);
- title(3,'03 / Canadian real estate and declarations · Complete applicable fields only.');
- y=sec(98,'Canadian real estate');
- y=table(y,['Property','Address','Estimated market value ($)'],[85,303,140],[['Property 1',[119,139]],['Property 2',[120,140]]],28);
- y=sec(y+12,'Personal declarations (mark X; add details if applicable)');
- for(const [label,yes,no,detail,detailLabel] of [['Bankruptcy',168,167,169,'Bankruptcy date'],['Income tax owing',170,171,172,'Amount owed ($)'],['Claims / suits',173,174,null,''],['Property taxes deferred',175,176,177,'Amount deferred ($)'],['Repossession',178,179,180,'Repossession date'],['Other liabilities',181,182,null,'']]){
-  text(L+3,y+12,label,8.5);choice(yes,L+170,y+2,'Yes');choice(no,L+225,y+2,'No');if(detail!==null){text(L+283,y+11,detailLabel,7.5,false,true);box(detail,L+388,y,140,17);}y+=27;
- }if(y>=740)throw Error('Page 3 layout overflow');foot(3);
- doc.addPage();doc.setTextColor(41);doc.setFont('times','normal');doc.setFontSize(20);doc.text('Vancouver Finance Company Inc.',306,42,{align:'center'});doc.setFontSize(12);doc.text('Small Business Financing',306,60,{align:'center'});doc.setFontSize(13);doc.text('Credit Check & Consent Authorization',306,144,{align:'center'});doc.setFont('helvetica','normal');doc.setFontSize(8);
- const lines=doc.splitTextToSize(String(signed?.consent||consent).replace(/\s+/g,' ').trim(),504);y=170;
- for(let i=0;i<lines.length;i++){const t=lines[i],words=t.split(' '),normal=doc.getTextWidth(' '),total=words.reduce((n,w)=>n+doc.getTextWidth(w),0),gap=words.length>1?(504-total)/(words.length-1):0;if(i<lines.length-1&&words.length>1&&gap>=normal&&gap<=normal*1.35){let x=54;for(const w of words){doc.text(w,x,y);x+=doc.getTextWidth(w)+gap;}}else doc.text(t,54,y);y+=11;}
- y+=26;if(signed){text(54,y,'Signatory:',9,true);doc.setFont('times','italic');doc.setFontSize(12);const name=String(signed.signature||'');const width=doc.getTextWidth(name);if(width>155)doc.setFontSize(12*155/width);if(!drawPnwSignature(doc,signed,145,y))doc.text(name,145,y-2);line(145,y,155);text(54,y+17,'Name:',9,true);text(145,y+17,name,9);text(54,y+34,'Date (UTC):',9,true);text(145,y+34,new Date(signed.signed_at).toISOString(),9);if(/^[a-f0-9-]{36}$/i.test(signed.id||'')&&/^[a-f0-9]{64}$/.test(signed.record_sha256||'')){text(54,724,'Record ID: '+signed.id,7);text(54,736,'Signed record SHA-256: '+signed.record_sha256,7);}}else{['Signatory:','Name:','Date (UTC):'].forEach((label,i)=>{text(54,y+17*i,label,9,true);line(145,y+17*i,155);});}if(y+34>=710)throw Error('Consent layout overflow');foot(4);
+ 
+ doc.setFont('helvetica','normal');doc.setFontSize(8);
+ const lines=doc.splitTextToSize(String(signed?.consent||consent).replace(/\s+/g,' ').trim(),504);
+ // Start consent below the financial summary when it fits; continue on a separate page only if necessary.
+ if(y+34+lines.length*10+60>710){foot(2);title(3,'03 / Consent & signature');y=103;}else{y+=8;}
+ y=sec(y,'Credit Check & Consent Authorization');y+=4;
+ doc.setFont('helvetica','normal');doc.setFontSize(8);
+ for(let i=0;i<lines.length;i++){const t=lines[i],words=t.split(' '),normal=doc.getTextWidth(' '),total=words.reduce((n,w)=>n+doc.getTextWidth(w),0),gap=words.length>1?(504-total)/(words.length-1):0;if(i<lines.length-1&&words.length>1&&gap>=normal&&gap<=normal*1.35){let x=54;for(const w of words){doc.text(w,x,y);x+=doc.getTextWidth(w)+gap;}}else doc.text(t,54,y);y+=10;}
+ y+=23;if(signed){text(54,y,'Signatory:',9,true);doc.setFont('times','italic');doc.setFontSize(12);const name=String(signed.signature||'');const width=doc.getTextWidth(name);if(width>155)doc.setFontSize(12*155/width);if(!drawPnwSignature(doc,signed,145,y))doc.text(name,145,y-2);line(145,y,155);text(54,y+17,'Name:',9,true);text(145,y+17,name,9);text(54,y+34,'Date (UTC):',9,true);text(145,y+34,new Date(signed.signed_at).toISOString(),9);if(/^[a-f0-9-]{36}$/i.test(signed.id||'')&&/^[a-f0-9]{64}$/.test(signed.record_sha256||'')){text(54,724,'Record ID: '+signed.id,7);text(54,736,'Signed record SHA-256: '+signed.record_sha256,7);}}else{['Signatory:','Name:','Date (UTC):'].forEach((label,i)=>{text(54,y+17*i,label,9,true);line(145,y+17*i,155);});}if(y+34>=710)throw Error('Consent layout overflow');const pages=doc.getNumberOfPages();foot(pages);for(let n=1;n<=pages;n++){doc.setPage(n);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(102);doc.text(n+' / '+pages,R,763,{align:'right'});}
  const extra=template.fields.map((_,i)=>i).filter(i=>!seen.has(i)&&String(data[i]||'').trim()&&!(i===38&&data[i]==='Total monthly income')&&!(i===40&&data[i]==='Total monthly expenses'));if(extra.length)throw Error('Previously entered details require continuation');return doc;
 }
 
