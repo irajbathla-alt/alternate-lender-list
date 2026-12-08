@@ -368,10 +368,10 @@ async function openDealSubmission(id,documents){
    preferredLenderOptions.append(label);
   }
   preferredLenderField.hidden=lenders.length===0;
-  submitDealStatus.textContent=lenders.length?'':'No lender choices available. You can still submit for VFC to recommend a lender.';
+  submitDealStatus.textContent=lenders.length?'':'No lenders available to select. You can still submit.';
  }catch{
   if(pendingDealSubmission!==submission||!submitDealDialog.open)return;
-  submitDealStatus.textContent='Lender list unavailable. You can still submit for VFC to recommend a lender.';
+  submitDealStatus.textContent='Lender list unavailable. You can still submit.';
  }finally{
   if(pendingDealSubmission===submission&&submitDealDialog.open)confirmDealSubmit.disabled=false;
  }
