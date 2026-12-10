@@ -774,20 +774,20 @@ header.tfc-top .tfc-nav button{min-height:32px;padding:6px 10px!important}
 body:has(#loginPanel:not([hidden])){box-sizing:border-box;display:flex;flex-direction:column;min-height:100vh;min-height:100svh;background:#08090b!important}
 body:has(#loginPanel:not([hidden]))>.tfc-top{flex:none;background:transparent!important;border-color:transparent!important}
 body:has(#loginPanel:not([hidden]))>.demo-banner{display:none}
-#loginPanel.broker-auth{box-sizing:border-box;display:grid;justify-items:center;align-content:center;flex:1;width:100%;padding:clamp(36px,8vh,94px) 20px 0;color:#f5f5f5;font-family:'DM Sans',Arial,sans-serif}
+#loginPanel.broker-auth{box-sizing:border-box;display:grid;justify-items:center;align-content:center;flex:1;width:100%;margin:0;border:0;border-radius:0;background:transparent;padding:clamp(36px,8vh,94px) 20px 0;color:#f5f5f5;font-family:'DM Sans',Arial,sans-serif}
 #loginPanel .broker-auth-content{width:min(100%,370px);text-align:center}
 #loginPanel .broker-auth-heading{margin:0 0 24px}
-#loginPanel h1{font-family:'DM Sans',Arial,sans-serif;font-size:clamp(30px,6.5vw,46px);font-weight:650;letter-spacing:-.045em;line-height:1.1;margin:0}
+#loginPanel h1{font-family:'DM Sans',Arial,sans-serif;font-size:clamp(30px,6.5vw,46px);font-weight:650;letter-spacing:-.045em;line-height:1.1;margin:0;text-transform:none}
 #loginPanel p{font-size:13px;line-height:1.55;color:#d0d0d0;margin:0}
 #loginPanel form{display:grid;gap:12px;margin:14px 0 0;text-align:left}
 #loginPanel label{display:grid;gap:6px;margin:0;color:#ededed;font-size:13px;font-weight:600;letter-spacing:0;text-transform:none}
-#loginPanel input{box-sizing:border-box;width:100%;min-height:46px;margin:0;padding:10px 13px;border:1px solid #595c64;border-radius:10px;background:#17191e;color:#f5f5f5;font:400 16px/1.3 'DM Sans',Arial,sans-serif}
+#loginPanel input{box-sizing:border-box;width:100%;min-height:46px;margin:0;padding:10px 13px;border:1px solid #595c64;border-radius:10px;border-color:#595c64!important;background:#17191e!important;color:#f5f5f5!important;font:400 16px/1.3 'DM Sans',Arial,sans-serif}
 #loginPanel input::placeholder{color:#a6a8b0}
 #loginPanel :is(input,button,summary,a):focus-visible{outline:2px solid #a4c7e3;outline-offset:3px}
-#loginPanel .btn{position:relative;box-sizing:border-box;width:100%;min-height:46px;margin:0;padding:9px 14px;border-radius:999px;font:600 14px/1.4 'DM Sans',Arial,sans-serif;letter-spacing:0;text-transform:none}
-#loginPanel form .btn,#loginPanel .broker-google-signup{background:#f3f3f3;color:#202020;border:1px solid #f3f3f3}
-#loginPanel .btn:hover{background:#dedede;color:#141414}
-#loginPanel .broker-google-signup{display:inline-flex;align-items:center;justify-content:center;gap:11px;min-height:54px;font-size:16px}
+#loginPanel .btn{position:relative;box-sizing:border-box;width:100%;min-height:46px;margin:0;padding:9px 14px;border-radius:999px;font:600 14px/1.4 'DM Sans',Arial,sans-serif;font-size:14px!important;letter-spacing:0;text-transform:none}
+#loginPanel form .btn,#loginPanel .broker-google-signup{background:#f3f3f3!important;color:#202020!important;border:1px solid #f3f3f3!important}
+#loginPanel .btn:hover{background:#dedede!important;color:#141414!important}
+#loginPanel .broker-google-signup{display:inline-flex;align-items:center;justify-content:center;gap:11px;min-height:54px;font-size:16px!important}
 #loginPanel .broker-google-signup::before{content:"";flex:0 0 19px;width:19px;height:19px;background:url('https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg') center/contain no-repeat}
 #loginPanel .broker-auth-email{margin:12px 0 0}
 #loginPanel .broker-auth-email summary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:43px;border:1px solid #595c64;border-radius:999px;color:#f5f5f5;cursor:pointer;list-style:none;font-size:14px;font-weight:600}
