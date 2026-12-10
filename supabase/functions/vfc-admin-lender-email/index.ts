@@ -53,7 +53,7 @@ async function notifyAdvisor(actor: string, input: any, respond: (status: number
         .eq("action", "broker_decision_published").gte("created_at", cutoff).maybeSingle();
   if (record.error || !record.data?.application_id) return respond(403, { error: "This update is not eligible for email." });
   const { data: app } = await db.from("applications").select("id,application_number,source,broker_id,submitted_at")
-    .eq("id", record.data.application_id).maybeSingle();
+    .eq("id", record.data.application_id).is("archived_at",null).eq("qa_test",false).maybeSingle();
   if (!app?.submitted_at || app.source !== "broker" || !app.broker_id) return respond(400, { error: "No assigned broker on this application." });
   const [profile, account] = await Promise.all([
     db.from("profiles").select("active,role").eq("id", app.broker_id).maybeSingle(),
@@ -113,7 +113,14 @@ Deno.serve(async (req) => {
     if (input?.action === "advisor_message_email" || input?.action === "advisor_update_email") return await notifyAdvisor(actor, input, respond);
     const appId = String(input?.application_id || "");
     const recipient = String(input?.recipient_email || "").trim();
-    const subject = String(input?.subject || "").trim();
+    const presets = { canacap: "apps@canacap.ca", sheaves: "apps@sheavescapital.ca", xuper: "iso@xpfunding.com" };
+    const preset = input?.lender_preset;
+    if (preset != null && (!Object.hasOwn(presets, preset) || recipient.toLowerCase() !== presets[preset])) {
+      return respond(400, { error: "The recipient does not match the selected lender." });
+    }
+    const recipientCc = preset === "xuper" ? "isosubmission@xpfunding2.com" : undefined;
+    let subject = String(input?.subject || "").trim();
+    const lenderName = String(input?.lender_name || "").trim();
     const message = String(input?.body || "").trim();
     const ids = input?.document_ids;
     const signedId = input?.signed_application_id;
@@ -126,8 +133,14 @@ Deno.serve(async (req) => {
     }
     if (!password) return respond(503, { error: "VFC mail is unavailable." });
 
-    const { data: app } = await db.from("applications").select("id,application_number,submitted_at,version").eq("id", appId).maybeSingle();
-    if (!app?.submitted_at) return respond(403, { error: "Only submitted applications can be emailed to lenders." });
+    const { data: app } = await db.from("applications").select("id,application_number,submitted_at,version").eq("id", appId).is("archived_at",null).eq("qa_test",false).maybeSingle();
+    if (!app?.submitted_at) return respond(403, { error: "Only active, submitted, non-test applications can be emailed to lenders." });
+    const ref = "VFC-" + String(app.application_number).padStart(4,"0");
+    const suppliedRefs = [...subject.matchAll(/\bVFC-0*(\d{1,16})\b/gi)].map(m=>m[1].replace(/^0+/,"")||"0");
+    if(suppliedRefs.some(n=>n!==String(app.application_number)))return respond(400,{error:"The subject contains a different VFC application reference."});
+    if(preset==null&&!subject.toUpperCase().startsWith(ref+" | "))subject=(ref+" | "+subject.replace(new RegExp("^VFC-0*"+app.application_number+"\\s*[|:–—-]?\\s*","i"),"")).slice(0,180);
+    const lenderLabel=lenderName||recipient.toLowerCase();
+    if(lenderLabel.length<2||lenderLabel.length>100||/[\r\n]/.test(lenderLabel))return respond(400,{error:"Enter a valid lender name."});
     const signedQuery = db.from("vfc_signing_links").select("id,signed_pdf_path,signed_pdf_sha256,application_snapshot")
       .eq("application_id", appId).eq("status", "signed");
     const { data: signed, error: signedError } = await (signedId
@@ -143,7 +156,7 @@ Deno.serve(async (req) => {
     const sources = [{ path: signed.signed_pdf_path, filename: "VFC-" + String(app.application_number).padStart(4, "0") + "-Signed-v" + signedVersion + ".pdf" }];
     if (ids.length) {
       const asAdmin = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: "Bearer " + bearer } } });
-      const { data: files, error } = await asAdmin.rpc("vfc_admin_document_inbox");
+      const { data: files, error } = await asAdmin.rpc("vfc_admin_document_inbox",{p_application:appId});
       if (error) return respond(503, { error: "Could not verify shared documents." });
       for (const id of ids) {
         const file = files.find((f: any) => f.document_id === id && String(f.application_number) === String(app.application_number));
@@ -182,23 +195,25 @@ Deno.serve(async (req) => {
       if (total > limit) return respond(400, { error: "Attachments total more than 12 MB. Select fewer documents." });
       attachments.push({ filename: "VFC-" + String(app.application_number).padStart(4, "0") + "-Signed-Personal-Net-Worth.pdf", content: pdf });
     }
-    const latest = await db.from("applications").select("version").eq("id", appId).maybeSingle();
+    const latest = await db.from("applications").select("version").eq("id", appId).is("archived_at",null).eq("qa_test",false).maybeSingle();
     if (latest.error || latest.data?.version !== app.version) return respond(409, { error: "The application changed. Reopen it before sending." });
     const audit = { application_id: appId, actor_id: actor, entity_type: "application", entity_id: appId,
-      metadata: { recipient, application_version: signedVersion, current_application_version: app.version, signed_application_id: signed.id, signed_pnw_id: pnwId || null, document_ids: ids, email_provider: "private_email" } };
+      metadata: { recipient:recipient.toLowerCase(), ...(recipientCc ? { recipient_cc: recipientCc } : {}), application_reference:ref, application_version: signedVersion, current_application_version: app.version, signed_application_id: signed.id, signed_pnw_id: pnwId || null, document_ids: ids, email_provider: "private_email" } };
     const attempted = await db.from("audit_logs").insert({ ...audit, action: "admin_lender_email_attempted" });
     if (attempted.error) return respond(503, { error: "Could not record the send attempt. No email was sent." });
 
     try {
       const delivery = await mailer().sendMail({ from: { name: "Vancouver Finance Company Inc.", address: mailbox },
-        to: recipient, subject, text: message, attachments });
-      if (!delivery.accepted.length) throw new Error("No recipient accepted");
+        to: recipient, cc: recipientCc, subject, text: message, attachments });
+      const accepted = new Set(delivery.accepted.map(address => String(address).toLowerCase()));
+      if (!accepted.has(recipient.toLowerCase()) || (recipientCc && !accepted.has(recipientCc))) throw new Error("Recipient acceptance incomplete");
     } catch {
       await db.from("audit_logs").insert({ ...audit, action: "admin_lender_email_unconfirmed" });
       return respond(502, { error: "Mail acceptance could not be confirmed. Verify delivery before resending." });
     }
     const logged = await db.from("audit_logs").insert({ ...audit, action: "admin_lender_email_sent" });
-    return respond(200, { status: "sent", attachment_count: attachments.length, logged: !logged.error });
+    const tracking=await db.rpc("vfc_record_lender_event",{p_admin:actor,p_event:{application_id:appId,lender:lenderLabel,status:"submitted",decision_date:new Date().toISOString().slice(0,10)}});
+    return respond(200, { status: "sent", attachment_count: attachments.length, logged: !logged.error, tracking_saved:!tracking.error, application_reference:ref });
   } catch {
     return respond(503, { error: "The email request could not be confirmed." });
   }
