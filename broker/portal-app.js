@@ -795,6 +795,7 @@ $('backToBrokerLogin').onclick=()=>{
  $('brokerEmailSignupForm').reset();
  notice('',false,true);
  setBrokerEmailSignup(false);
+ $('brokerEmailLogin').open=true;
  $('loginEmail').focus();
 };
 $('brokerEmailSignupForm').onsubmit=e=>{
@@ -809,6 +810,7 @@ $('brokerEmailSignupForm').onsubmit=e=>{
   if(error)throw error;
   form.reset();
   setBrokerEmailSignup(false);
+  $('brokerEmailLogin').open=true;
   $('loginEmail').value=String(email).trim();
   if(data.session){await loadBrokerEntry();return;}
   notice('Check your inbox for a verification link. If you already have an account, sign in or reset your password.',false,true);
