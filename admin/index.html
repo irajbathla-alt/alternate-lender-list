@@ -604,7 +604,10 @@ $('lenderSelectAll').onclick=()=>{
 };
 if(a.qa_test){$('lenderSubmissionCard').hidden=true;const emailButton=$('decision').querySelector('button[value=email]');emailButton.disabled=true;$('decisionDelivery').textContent='Test file — portal updates only. Email delivery disabled.';}
 $('lenderSubject').value=('VFC-'+String(a.application_number).padStart(4,'0')+' | Financing Application - '+a.business_name).slice(0,180);
-$('lenderBody').value='Hello,\n\nPlease review this small business financing request.\n\nKind regards,\nVancouver Finance Company Inc.';
+const customLenderBody='Hello,\n\nPlease review this small business financing request.\n\nKind regards,\nVancouver Finance Company Inc.';
+const lenderNamePlaceholder='{Lender Name}';
+const defaultBatchBody=lenderTemplate(lenderNamePlaceholder);
+$('lenderBody').value=defaultBatchBody;
 const lenderPresets={
  canacap:{name:'Canacap',email:'apps@canacap.ca'},
  km:{name:'KM Capital',email:'submissions@kmcapital.ca'},
@@ -627,13 +630,15 @@ function updateLenderSelection(){
 batchOptions.addEventListener('change',updateLenderSelection);
 function showLenderMode(){
  $('lenderBatch').hidden=customLender;
- for(const field of ['lenderName','lenderEmail','lenderSubject','lenderBody'])$(field).parentElement.hidden=!customLender;
+ for(const field of ['lenderName','lenderEmail','lenderSubject'])$(field).parentElement.hidden=!customLender;
  const toggle=$('lenderCustomToggle');
  toggle.textContent=customLender?'Choose saved lenders':'Custom lender';
  toggle.setAttribute('aria-pressed',String(customLender));
 }
 $('lenderCustomToggle').onclick=()=>{
  customLender=!customLender;
+ const message=$('lenderBody');
+ if(message.value===defaultBatchBody||message.value===customLenderBody)message.value=customLender?customLenderBody:defaultBatchBody;
  showLenderMode();
  if(customLender)$('lenderName').focus();
 };
@@ -681,18 +686,19 @@ $('lenderSend').onclick=async()=>{
  if(chosenVersion||selectedFiles.some(file=>file.category==='application'))attachments.push('Client Information');
  if(selectedFiles.some(file=>file.category==='bank_statements'))attachments.push('Bank Statements');
  if(selectedFiles.some(file=>!['application','bank_statements'].includes(file.category)))attachments.push('Supporting Documents');
+ const sharedBody=$('lenderBody').value.trim();
  let deliveries;
  if(batch){
   if(!boxes.length){status.textContent='Select at least one lender.';return;}
   deliveries=boxes.map(box=>{
    const preset=lenderPresets[box.value];
    return {lender_preset:box.value,lender_name:preset.name,recipient_email:preset.email,cc:preset.cc,
-    subject:(preset.name+' LOC_'+a.business_name).slice(0,180),body:lenderTemplate(preset.name,attachments)};
+    subject:(preset.name+' LOC_'+a.business_name).slice(0,180),body:sharedBody===defaultBatchBody?lenderTemplate(preset.name,attachments):sharedBody.replaceAll(lenderNamePlaceholder,preset.name)};
   });
  }else{
   const lenderName=$('lenderName').value.trim();
   if(!$('lenderName').reportValidity()||!lenderName||!email.reportValidity())return;
-  deliveries=[{lender_preset:null,lender_name:lenderName,recipient_email:email.value.trim(),subject:$('lenderSubject').value.trim(),body:$('lenderBody').value.trim()}];
+  deliveries=[{lender_preset:null,lender_name:lenderName,recipient_email:email.value.trim(),subject:$('lenderSubject').value.trim(),body:sharedBody.replaceAll(lenderNamePlaceholder,lenderName)}];
  }
  if(!$('lenderAuthorization').checked){status.textContent='Confirm client authorization before sending.';return;}
  if(deliveries.some(item=>item.subject.length<6||item.body.length<20)){status.textContent='Enter a subject and message before sending.';return;}
