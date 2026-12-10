@@ -787,9 +787,9 @@ body:has(#loginPanel:not([hidden]))>.demo-banner{display:none}
 #loginPanel .btn{position:relative;box-sizing:border-box;width:100%;min-height:46px;margin:0;padding:9px 14px;border-radius:999px;font:600 14px/1.4 'DM Sans',Arial,sans-serif;font-size:14px!important;letter-spacing:0;text-transform:none}
 #loginPanel form .btn,#loginPanel .broker-google-signup{background:#f3f3f3!important;color:#202020!important;border:1px solid #f3f3f3!important}
 #loginPanel .btn:hover{background:#dedede!important;color:#141414!important}
-#loginPanel .broker-google-signup{display:inline-flex;align-items:center;justify-content:center;gap:11px;min-height:54px;font-size:16px!important}
+#loginPanel .broker-google-signup{display:inline-flex;align-items:center;justify-content:center;gap:11px;min-height:45px;font-size:14px!important;margin-top:12px}
 #loginPanel .broker-google-signup::before{content:"";flex:0 0 19px;width:19px;height:19px;background:url('https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg') center/contain no-repeat}
-#loginPanel .broker-auth-email{margin:12px 0 0}
+#loginPanel .broker-auth-email{margin:0}
 #loginPanel .broker-auth-email summary{display:flex;align-items:center;justify-content:center;gap:8px;min-height:43px;border:1px solid #595c64;border-radius:999px;color:#f5f5f5;cursor:pointer;list-style:none;font-size:14px;font-weight:600}
 #loginPanel .broker-auth-email summary::-webkit-details-marker{display:none}
 #loginPanel .broker-auth-email summary::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1px 1px 0;transform:translateY(-2px) rotate(45deg)}
@@ -930,7 +930,6 @@ setTimeout(function(){
     <div id="brokerEmailSignupTitle" hidden><h1>Create a broker account</h1></div>
   </div>
   <div id="loginNotice" class="portal-alert" role="status" hidden></div>
-  <button type="button" id="brokerGoogleSignup" class="btn broker-google-signup">Continue with Google</button>
   <details id="brokerEmailLogin" class="broker-auth-email"><summary>Sign in with email</summary>
   <form id="loginForm">
     <label>Email address<input id="loginEmail" name="email" type="email" autocomplete="username" required placeholder="broker@company.com"></label>
@@ -939,6 +938,7 @@ setTimeout(function(){
   </form>
   <button type="button" id="resetPassword" class="broker-textbtn">Forgot password?</button>
   </details>
+  <button type="button" id="brokerGoogleSignup" class="btn broker-google-signup">Continue with Google</button>
   <form id="brokerEmailSignupForm" hidden>
     <label>Email address<input name="email" type="email" autocomplete="username" required placeholder="broker@company.com"></label>
     <label>Password<input name="password" type="password" autocomplete="new-password" minlength="8" required aria-describedby="brokerPasswordHelp"></label>
