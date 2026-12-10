@@ -141,19 +141,26 @@ Deno.serve(async (req) => {
     if(preset==null&&!subject.toUpperCase().startsWith(ref+" | "))subject=(ref+" | "+subject.replace(new RegExp("^VFC-0*"+app.application_number+"\\s*[|:–—-]?\\s*","i"),"")).slice(0,180);
     const lenderLabel=lenderName||recipient.toLowerCase();
     if(lenderLabel.length<2||lenderLabel.length>100||/[\r\n]/.test(lenderLabel))return respond(400,{error:"Enter a valid lender name."});
-    const signedQuery = db.from("vfc_signing_links").select("id,signed_pdf_path,signed_pdf_sha256,application_snapshot")
-      .eq("application_id", appId).eq("status", "signed");
-    const { data: signed, error: signedError } = await (signedId
-      ? signedQuery.eq("id", signedId)
-      : signedQuery.eq("application_snapshot->>version", String(app.version)))
-      .order("signed_at", { ascending: false }).limit(1).maybeSingle();
-    const signedVersion = String(signed?.application_snapshot?.version ?? "");
-    if (signedError) return respond(503, { error: "Could not verify the selected signed application." });
-    if (!signed?.signed_pdf_path || !/^[a-f0-9]{64}$/i.test(signed.signed_pdf_sha256 || "") || !/^\d+$/.test(signedVersion)) {
-      return respond(409, { error: "Select a saved signed application for this deal." });
+    const sources: { path: string; filename: string }[] = [];
+    let signedVersion: string | null = null;
+    let signedApplicationId: string | null = null;
+    // Explicit null opts out. Older portal clients may omit the field to attach the current version.
+    if (signedId !== null) {
+      const signedQuery = db.from("vfc_signing_links").select("id,signed_pdf_path,signed_pdf_sha256,application_snapshot")
+        .eq("application_id", appId).eq("status", "signed");
+      const { data: signed, error: signedError } = await (signedId
+        ? signedQuery.eq("id", signedId)
+        : signedQuery.eq("application_snapshot->>version", String(app.version)))
+        .order("signed_at", { ascending: false }).limit(1).maybeSingle();
+      signedVersion = String(signed?.application_snapshot?.version ?? "");
+      if (signedError) return respond(503, { error: "Could not verify the selected signed application." });
+      if (!signed?.signed_pdf_path || !/^[a-f0-9]{64}$/i.test(signed.signed_pdf_sha256 || "") || !/^\d+$/.test(signedVersion)) {
+        return respond(409, { error: "Select a saved signed application for this deal." });
+      }
+  
+      sources.push({ path: signed.signed_pdf_path, filename: "VFC-" + String(app.application_number).padStart(4, "0") + "-Signed-v" + signedVersion + ".pdf" });
+      signedApplicationId = signed.id;
     }
-
-    const sources = [{ path: signed.signed_pdf_path, filename: "VFC-" + String(app.application_number).padStart(4, "0") + "-Signed-v" + signedVersion + ".pdf" }];
     if (ids.length) {
       const asAdmin = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: "Bearer " + bearer } } });
       const { data: files, error } = await asAdmin.rpc("vfc_admin_document_inbox",{p_application:appId});
@@ -198,7 +205,7 @@ Deno.serve(async (req) => {
     const latest = await db.from("applications").select("version").eq("id", appId).is("archived_at",null).eq("qa_test",false).maybeSingle();
     if (latest.error || latest.data?.version !== app.version) return respond(409, { error: "The application changed. Reopen it before sending." });
     const audit = { application_id: appId, actor_id: actor, entity_type: "application", entity_id: appId,
-      metadata: { recipient:recipient.toLowerCase(), ...(recipientCc ? { recipient_cc: recipientCc } : {}), application_reference:ref, application_version: signedVersion, current_application_version: app.version, signed_application_id: signed.id, signed_pnw_id: pnwId || null, document_ids: ids, email_provider: "private_email" } };
+      metadata: { recipient:recipient.toLowerCase(), ...(recipientCc ? { recipient_cc: recipientCc } : {}), application_reference:ref, application_version: signedVersion, current_application_version: app.version, signed_application_id: signedApplicationId, signed_pnw_id: pnwId || null, document_ids: ids, email_provider: "private_email" } };
     const attempted = await db.from("audit_logs").insert({ ...audit, action: "admin_lender_email_attempted" });
     if (attempted.error) return respond(503, { error: "Could not record the send attempt. No email was sent." });
 
