@@ -6,13 +6,15 @@ const url = Deno.env.get("SUPABASE_URL")!;
 const db = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const password = Deno.env.get("VFC_BROKER_ALERT_SMTP_PASSWORD");
 const mailbox = "info@vancouverfinancecompany.com";
+const gmailMailbox = "vancouverfinancecompany@gmail.com";
+const gmailPassword = Deno.env.get("VFC_LENDER_GMAIL_APP_PASSWORD")?.replace(/\s/g, "");
 const origins = new Set(["https://vancouverfinancecompany.com", "https://www.vancouverfinancecompany.com"]);
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const email = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
 const limit = 12 * 1024 * 1024;
 
-const mailer = () => nodemailer.createTransport({ host: "mail.privateemail.com", port: 465, secure: true,
-      auth: { user: mailbox, pass: password }, connectionTimeout: 6000, greetingTimeout: 6000, socketTimeout: 15000 });
+const mailer = (useGmail = false) => nodemailer.createTransport({ host: useGmail ? "smtp.gmail.com" : "mail.privateemail.com", port: 465, secure: true,
+      auth: { user: useGmail ? gmailMailbox : mailbox, pass: useGmail ? gmailPassword : password }, connectionTimeout: 6000, greetingTimeout: 6000, socketTimeout: 15000 });
 
 function advisorEmail(number: string, isMessage: boolean) {
   const portal = "https://vancouverfinancecompany.com/broker/";
@@ -111,6 +113,12 @@ Deno.serve(async (req) => {
 
     const input = await req.json().catch(() => null);
     if (input?.action === "advisor_message_email" || input?.action === "advisor_update_email") return await notifyAdvisor(actor, input, respond);
+    if (input?.action === "sender_options") return respond(200, { gmail_configured: Boolean(gmailPassword) });
+    if (input?.sender != null && input.sender !== "gmail" && input.sender !== "business") {
+      return respond(400, { error: "Choose a valid sender." });
+    }
+    const useGmail = input?.sender === "gmail";
+    const senderAddress = useGmail ? gmailMailbox : mailbox;
     const appId = String(input?.application_id || "");
     const recipient = String(input?.recipient_email || "").trim();
     const presets = { canacap: "apps@canacap.ca", sheaves: "apps@sheavescapital.ca", km: "submissions@kmcapital.ca", xuper: "iso@xpfunding.com" };
@@ -131,7 +139,8 @@ Deno.serve(async (req) => {
         new Set(ids).size !== ids.length || input?.authorization_confirmed !== true) {
       return respond(400, { error: "Verify the lender email, message, document selection, and client authorization." });
     }
-    if (!password) return respond(503, { error: "VFC mail is unavailable." });
+    if (useGmail && !gmailPassword) return respond(503, { error: "Gmail sending is not configured. Select the business email or connect Gmail first." });
+    if (!useGmail && !password) return respond(503, { error: "VFC mail is unavailable." });
 
     const { data: app } = await db.from("applications").select("id,application_number,submitted_at,version").eq("id", appId).is("archived_at",null).eq("qa_test",false).maybeSingle();
     if (!app?.submitted_at) return respond(403, { error: "Only active, submitted, non-test applications can be emailed to lenders." });
@@ -205,12 +214,12 @@ Deno.serve(async (req) => {
     const latest = await db.from("applications").select("version").eq("id", appId).is("archived_at",null).eq("qa_test",false).maybeSingle();
     if (latest.error || latest.data?.version !== app.version) return respond(409, { error: "The application changed. Reopen it before sending." });
     const audit = { application_id: appId, actor_id: actor, entity_type: "application", entity_id: appId,
-      metadata: { recipient:recipient.toLowerCase(), ...(recipientCc ? { recipient_cc: recipientCc } : {}), application_reference:ref, application_version: signedVersion, current_application_version: app.version, signed_application_id: signedApplicationId, signed_pnw_id: pnwId || null, document_ids: ids, email_provider: "private_email" } };
+      metadata: { recipient:recipient.toLowerCase(), ...(recipientCc ? { recipient_cc: recipientCc } : {}), application_reference:ref, application_version: signedVersion, current_application_version: app.version, signed_application_id: signedApplicationId, signed_pnw_id: pnwId || null, document_ids: ids, sender_email: senderAddress, email_provider: useGmail ? "gmail" : "private_email" } };
     const attempted = await db.from("audit_logs").insert({ ...audit, action: "admin_lender_email_attempted" });
     if (attempted.error) return respond(503, { error: "Could not record the send attempt. No email was sent." });
 
     try {
-      const delivery = await mailer().sendMail({ from: { name: "Vancouver Finance Company Inc.", address: mailbox },
+      const delivery = await mailer(useGmail).sendMail({ from: { name: "Vancouver Finance Company Inc.", address: senderAddress },
         to: recipient, cc: recipientCc, subject, text: message, attachments });
       const accepted = new Set(delivery.accepted.map(address => String(address).toLowerCase()));
       if (!accepted.has(recipient.toLowerCase()) || (recipientCc && !accepted.has(recipientCc))) throw new Error("Recipient acceptance incomplete");
