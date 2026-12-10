@@ -342,6 +342,19 @@ const defaultLenderChoice=preferredLenderValue.textContent;
 const submitDealStatus=$('submitDealStatus');
 const confirmDealSubmit=$('confirmDealSubmit');
 let pendingDealSubmission=null;
+const lenderSelectionEnabled=false;
+
+async function submitDeal(button,id,documents){
+ if(lenderSelectionEnabled)return openDealSubmission(id,documents);
+ return busyRun(button,async()=>{
+  const {error}=await db.rpc('vfc_submit_with_lenders',{
+   p_application:id,p_lender_keys:[],p_documents:documents,
+  });
+  if(error)throw error;
+  notice('Submitted');
+  await refresh(false);
+ });
+}
 async function openDealSubmission(id,documents){
  if(working||submitDealDialog.open)return;
  const submission={id,documents};
@@ -618,7 +631,7 @@ async function openFile(id,scroll=true){
 
  $('refreshActivity').onclick=e=>busyRun(e.currentTarget,async()=>{await openFile(id,false);notice('Activity history refreshed.');});
  $('downloadPdf').onclick=()=>{try{window.downloadVFCApplication({...a,...(details.data||{}),id:'VFC-'+String(a.application_number).padStart(4,'0'),business:a.business_name,name:a.clients?.full_name,email:a.clients?.email,phone:a.clients?.phone,requestedAmount:a.requested_amount,product:a.financing_product,summary:a.deal_summary,brokerName:profile.full_name,brokerId:profile.id,brokerEmail:user.email,brokerPhone:user.phone||'Not provided'})}catch(e){notice(errText(e),true)}};
- $('submitAdmin').onclick=()=>openDealSubmission(id,[]);
+ $('submitAdmin').onclick=e=>submitDeal(e.currentTarget,id,[]);
  if($('testSubmit'))$('testSubmit').onclick=e=>busyRun(e.currentTarget,async()=>{if(!confirm('Submit fictional TEST application to Admin?'))return;const {error}=await db.rpc('broker_submit_test_application',{p_application:id});if(error)throw error;notice('Fictional test application submitted.');await refresh()});
 
 
@@ -650,7 +663,7 @@ async function openFile(id,scroll=true){
  $('shareDocs').onclick=e=>{
   const ids=picks().filter(x=>x.checked).map(x=>x.value);
   if(!ids.length&&a.submitted_at)return;
-  if(!a.submitted_at)return openDealSubmission(id,ids);
+  if(!a.submitted_at)return submitDeal(e.currentTarget,id,ids);
   if(!confirm('Share the selected documents with Admin?'))return;
   const button=e.currentTarget;
   return busyRun(null,async()=>{
