@@ -151,7 +151,7 @@ Deno.serve(async (req) => {
     const senderAddress = useGmail ? gmailMailbox : mailbox;
     const appId = String(input?.application_id || "");
     const recipient = String(input?.recipient_email || "").trim();
-    const presets = { canacap: "apps@canacap.ca", sheaves: "apps@sheavescapital.ca", km: "submissions@kmcapital.ca", xuper: "iso@xpfunding.com" };
+    const presets = { elect: "hello@electcapital.ca", canacap: "apps@canacap.ca", sheaves: "apps@sheavescapital.ca", km: "submissions@kmcapital.ca", xuper: "iso@xpfunding.com" };
     const preset = input?.lender_preset;
     if (preset != null && (!Object.hasOwn(presets, preset) || recipient.toLowerCase() !== presets[preset])) {
       return respond(400, { error: "The recipient does not match the selected lender." });
