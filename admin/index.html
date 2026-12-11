@@ -635,6 +635,7 @@ if(a.qa_test){$('lenderSubmissionCard').hidden=true;const emailButton=$('decisio
 $('lenderSubject').value=('VFC-'+String(a.application_number).padStart(4,'0')+' | Financing Application - '+a.business_name).slice(0,180);
 const customLenderBody='Hello,\n\nPlease review this small business financing request.\n\nKind regards,\nVancouver Finance Company Inc.';
 const lenderNamePlaceholder='{Lender Name}';
+const defaultLenderAttachments=lenderAttachmentText(['Client Information','Bank Statements']);
 const defaultBatchBody=lenderTemplate(lenderNamePlaceholder);
 $('lenderBody').value=defaultBatchBody;
 const lenderPresets={
@@ -675,7 +676,6 @@ showLenderMode();
 function lenderAttachmentText(attachments){
  return attachments.length?'Please see the attached:\n'+attachments.map((item,i)=>(i+1)+'. '+item).join('\n')+'\n\n':'';
 }
-const defaultLenderAttachments=lenderAttachmentText(['Client Information','Bank Statements']);
 function lenderTemplate(name){
  const attached=defaultLenderAttachments;
  return 'Hi '+name+',\n\nHope you are well.\n\nThe client, '+a.business_name+', would like to apply for Small Business Financing.\n\n'+attached+'Warm Regards,\nVancouver Finance Company Inc.';
