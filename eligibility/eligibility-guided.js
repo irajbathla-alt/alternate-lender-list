@@ -14,12 +14,18 @@
     flow.className = 'guided-flow';
     sourceForm.parentNode.insertBefore(flow, sourceForm);
 
-    // Preserve the original Vancouver Finance Company four-field eligibility form.
+    // Guided visual layer only. The original submission endpoint and save process remain in index.html.
     const questions = [
       { id:'industry', kicker:'About your business', title:'What industry is your business in?', type:'industryDeck' },
       { id:'time', kicker:'Business history', title:'How long have you been in business?', type:'selectAsChoices' },
-      { id:'revenue', kicker:'Business revenue', title:'What is your monthly business revenue?', type:'selectAsChoices' },
-      { id:'credit', kicker:'Credit profile', title:'What is your estimated credit score?', type:'selectAsChoices' }
+      { id:'revenue', kicker:'Business cash flow', title:'What are your average monthly business deposits?', help:'Choose the closest range, or enter the exact amount.', type:'amountChoice', options:[
+        [2500,'Less than $5,000'],[7500,'$5,000 to $9,999'],[15000,'$10,000 to $19,999'],[22500,'$20,000 to $24,999'],[37500,'$25,000 to $49,999'],[75000,'$50,000 to $99,999'],[100000,'$100,000+']
+      ]},
+      { id:'credit', kicker:'Credit profile', title:'What is your estimated personal credit score?', type:'selectAsChoices' },
+      { id:'nsf', kicker:'Banking history', title:'How many NSFs or returned payments have you had in the last 3 months?', type:'selectAsChoices' },
+      { id:'overdraft', kicker:'Banking history', title:'Have you had recent negative or overdrawn balances?', type:'selectAsChoices' },
+      { id:'activeFinancing', kicker:'Existing financing', title:'How many active business financing facilities do you currently have?', type:'selectAsChoices' },
+      { id:'trend', kicker:'Recent performance', title:'How are your recent sales or deposits trending?', type:'selectAsChoices' }
     ];
 
     let index = 0;
@@ -76,7 +82,7 @@
       flow.classList.add('leave-forward');
       setTimeout(() => {
         flow.classList.add('guided-complete');
-        if (title) title.textContent = 'Your Options';
+        if (title) title.textContent = 'Pre-Qualification';
         sourceForm.dispatchEvent(new Event('submit', { bubbles:true, cancelable:true }));
         result.classList.add('guided-result-enter');
         setTimeout(() => result.classList.remove('guided-result-enter'), 450);
@@ -86,7 +92,6 @@
     const advance = () => {
       const q = questions[index];
       if (!valid(q) || moving) return;
-      if (q.id === 'activeFinancing' && source(q.id).value === '0') source('monthlyDebt').value = '0';
       const next = nextIndex(index, 1);
       if (next >= questions.length) return finish();
       transitionTo(next, 1);
@@ -104,6 +109,7 @@
     const chooseAndAdvance = (q, btn) => {
       if (moving) return;
       source(q.id).value = btn.dataset.value;
+      if (q.id === 'revenue' && source('revenueBand')) source('revenueBand').value = btn.textContent.trim();
       flow.querySelectorAll('.guided-choice').forEach(x => {
         x.classList.toggle('selected', x === btn);
         x.disabled = true;
@@ -149,7 +155,7 @@
         '<div class="guided-question"><div class="guided-kicker">' + q.kicker + '</div><h3>' + q.title + '</h3>' +
         (q.help ? '<p>' + q.help + '</p>' : '') + control +
         ((q.type === 'choice' || q.type === 'selectAsChoices' || q.type === 'amountChoice') ? '<div class="guided-tap-hint">Tap an option to continue</div>' : '') +
-        '<div class="guided-footnote">Preliminary assessment only. Final eligibility is subject to verification and lender underwriting.</div></div>';
+        '<div class="guided-footnote">Preliminary assessment only. Final eligibility is subject to verification and credit review.</div></div>';
 
       flow.querySelector('.guided-back').onclick = back;
 
@@ -336,6 +342,7 @@
         if (exactInput) {
           exactInput.oninput = () => {
             source(q.id).value = String(moneyNumber(exactInput.value));
+            if (q.id === 'revenue' && source('revenueBand')) source('revenueBand').value = 'Exact amount';
             exactInput.value = moneyDisplay(exactInput.value);
             if (exactGo) exactGo.disabled = !valid(q);
             try { exactInput.setSelectionRange(exactInput.value.length, exactInput.value.length); } catch(e) {}
