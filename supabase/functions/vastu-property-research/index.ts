@@ -9,7 +9,7 @@ function geoResult(data){
  return {status:exact.length===1?"exact_address_candidate":candidates.length?"ambiguous_or_approximate":"not_found",match:exact.length===1?exact[0]:null,candidates,source:"BC Address Geocoder",source_url:"https://digital.gov.bc.ca/bcgov-common-components/bc-address-geocoder/"};
 }
 function assessLayout(raw,w,h){
- const out={status:"provisional_image_reading",orientation:"not_established",rooms:[],openings:[],comparisons:[],notes:[],score:null,screening:null};
+ const out={status:"provisional_image_reading",orientation:"not_established",rooms:[],openings:[],comparisons:[],notes:[],score:null,screening:null,observations:{},geometry:[]};
  const txt=s=>typeof s==="string"?s.trim().slice(0,220):"";
  const pt=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1000&&p.y>=0&&p.y<=1000?{x:p.x*w/1000,y:p.y*h/1000}:null;
  if(!raw||!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0)return out;
@@ -32,28 +32,29 @@ function assessLayout(raw,w,h){
  for(const f of floors){
  const label=txt(f.label)||"Floor",poly=polygon(f.living_outline),whole=polygon(f.whole_outline);
  const valid=poly&&txt(f.outline_evidence);
- const rooms=[];
+ const rooms=[];const plotted=[];
  for(const a of (Array.isArray(f.rooms)?f.rooms:[]).slice(0,40)){
  const p=pt(a.point);if(!p||!txt(a.label)||!txt(a.evidence))continue;
  const direction=valid?zone(poly,p):null,wholeDirection=whole?zone(whole,p):null;
- const room={label:txt(a.label),floor:label,function:a.function,direction,whole_direction:wholeDirection,evidence:txt(a.evidence)};rooms.push(room);out.rooms.push(room);
+ const room={label:txt(a.label),floor:label,function:a.function,direction,whole_direction:wholeDirection,evidence:txt(a.evidence)};rooms.push(room);out.rooms.push(room);if(valid&&transform&&inside(poly,p)){const z=transform(p);plotted.push({label:room.label,e:z.e,n:z.n,direction:room.direction});}
  }
- if(valid&&transform)out.reference="Approximate north-oriented bounding sectors of separately traced living outlines; not deity polygons.";
+ if(valid&&transform){out.reference="Approximate north-oriented bounding sectors of separately traced living outlines; not deity polygons.";out.geometry.push({floor:label,polygon:poly.map(transform),rooms:plotted});}
  if(f!==main)continue;
  const kitchens=rooms.filter(a=>a.function==="kitchen"),dining=rooms.filter(a=>a.function==="dining");
  if(kitchens.length===1&&kitchens[0].direction){
- const k=kitchens[0],match=k.direction==="SE";
+ const k=kitchens[0],match=k.direction==="SE";out.observations.kitchen={value:k.direction,alternate:k.whole_direction||null,evidence:k.evidence,referenceUncertain:!!whole&&!k.whole_direction};
  // Withhold this check when an alternate supplied footprint changes the match.
  if(!k.whole_direction||(k.whole_direction==="SE")===match)checks.push({id:"kitchen",label:"Kitchen direction",observation:k.direction+(k.whole_direction&&k.whole_direction!==k.direction?" (whole footprint: "+k.whole_direction+")":""),match,rule_id:"VASTU-024",source:"Bṛhat Saṃhitā 52.116",note:"Selected SE tradition; Mānasāra gives N/NE or a named Pada. Reference choice is approximate."});
  }
  if(kitchens.length===1&&dining.length===1&&["direct","separate"].includes(f.kitchen_dining?.relationship)&&txt(f.kitchen_dining.evidence))checks.push({id:"connection",label:"Kitchen and dining",observation:f.kitchen_dining.relationship==="direct"?"Direct connection shown":"Separate access shown",match:f.kitchen_dining.relationship==="direct",rule_id:"VASTU-034",source:"REF-001 pp. 314–316",note:"Functional planning criterion; no historical distance threshold."});
+ if(kitchens.length===1&&dining.length===1&&f.kitchen_dining?.relationship==="direct"&&txt(f.kitchen_dining.evidence))out.observations.connection={value:"direct",evidence:txt(f.kitchen_dining.evidence)};
  const ent=f.main_entrance,a=pt(ent?.a),b=pt(ent?.b),outside=pt(ent?.outside);
  if(transform&&valid&&a&&b&&outside&&txt(ent.evidence)&&!inside(poly,outside)){
  const mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2},v=transform(mid),z=transform(outside),u=transform(a),t=transform(b),de=z.e-v.e,dn=z.n-v.n,edgeE=t.e-u.e,edgeN=t.n-u.n;
  const len=Math.hypot(edgeE,edgeN),d=Math.hypot(de,dn);
  if(len>=3&&d>=3&&d<=len*4&&Math.abs((de*edgeE+dn*edgeN)/(len*d))<.35){
  const bearing=(Math.atan2(de,dn)*180/Math.PI+360)%360,index=Math.round(bearing/90)%4,delta=Math.abs(((bearing-index*90+540)%360)-180);
- if(delta<=20){const direction=["N","E","S","W"][index];out.openings.push({label:"Main entrance",floor:label,facing:direction,evidence:txt(ent.evidence)});if(direction!=="W")checks.push({id:"entrance",label:"Main entrance",observation:direction+"-facing (inferred)",match:true,rule_id:"VASTU-135",source:"Gobhila tradition, REF-003 pp. 49, 253",note:"E/N/S are compatible readings; west/back interpretation is disputed and remains unscored."});}
+ if(delta<=20){const direction=["N","E","S","W"][index];out.openings.push({label:"Main entrance",floor:label,facing:direction,evidence:txt(ent.evidence)});out.observations.entrance={value:direction,evidence:txt(ent.evidence)};if(direction!=="W")checks.push({id:"entrance",label:"Main entrance",observation:direction+"-facing (inferred)",match:true,rule_id:"VASTU-135",source:"Gobhila tradition, REF-003 pp. 49, 253",note:"E/N/S are compatible readings; west/back interpretation is disputed and remains unscored."});}
  }
  }
  }
