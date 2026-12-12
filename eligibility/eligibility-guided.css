@@ -269,6 +269,26 @@ body{
 @keyframes guidedExactIn{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:none}}
 
 /* Results */
+.prequal-amount{
+  font-family:"Cormorant Garamond",serif;
+  font-size:44px;
+  line-height:1;
+  font-weight:500;
+  letter-spacing:-.02em;
+  color:#111;
+  margin:8px 0 15px;
+}
+.advisor-note{
+  margin:16px 0 2px;
+  padding:13px 14px;
+  border:1px solid rgba(60,60,60,.14);
+  border-radius:10px;
+  background:rgba(250,250,250,.75);
+  font-size:10px;
+  line-height:1.55;
+  color:#444;
+}
+
 #result.guided-result-enter{animation:guidedResultIn .42s cubic-bezier(.22,.8,.3,1) both}
 @keyframes guidedResultIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 #page1.guided-page #result{margin-top:0}
