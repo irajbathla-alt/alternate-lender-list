@@ -456,7 +456,50 @@ async function refreshDraftChat(){const dialog=$('draftChatDialog'),id=draftChat
 async function openDraftChat(id){const owner=uid;const rows=check(await db.rpc('vfc_deal_chat_list'));if(uid!==owner)return;const item=(rows||[]).find(a=>a.application_id===id);if(!item)throw Error('This conversation is unavailable. Refresh notifications.');draftChatApplication=id;$('draftChatTitle').textContent='VFC-'+String(item.application_number).padStart(4,'0')+' · Broker conversation';$('draftChatRows').replaceChildren();$('draftChatMessage').value='';$('draftChatStatus').textContent='';if(!$('draftChatDialog').open)$('draftChatDialog').showModal();await refreshDraftChat();}
 $('draftChatDialog').addEventListener('close',()=>{draftChatApplication=null;draftChatRequest++;$('draftChatRows').replaceChildren();$('draftChatMessage').value='';});
 $('draftChatForm').onsubmit=async e=>{e.preventDefault();if(draftChatBusy||!uid||!draftChatApplication)return;const id=draftChatApplication,owner=uid,button=e.submitter||$('draftChatForm').querySelector('button'),body=$('draftChatMessage').value.trim();if(!body)return;draftChatBusy=true;button.disabled=true;try{check(await db.rpc('vfc_deal_chat_send',{p_application:id,p_body:body}));if(uid===owner&&draftChatApplication===id){$('draftChatMessage').value='';$('draftChatStatus').textContent='Reply sent.';await refreshDraftChat();}}catch(err){if(uid===owner&&draftChatApplication===id)$('draftChatStatus').textContent=err.message||'Reply could not be confirmed.';}finally{draftChatBusy=false;button.disabled=false;}};
-async function notifications(){if(!uid)return;void refreshBrokerCount().catch(()=>{});const owner=uid;const rows=check(await db.from('notifications').select('id,application_id,event_type,title,body,read_at').eq('recipient_id',owner).order('created_at',{ascending:false}).limit(10));if(uid!==owner)return;$('count').textContent=rows.filter(n=>!n.read_at).length;$('inbox').innerHTML=rows.map(n=>{const a=apps.find(x=>x.id===n.application_id);return '<button class="deal '+(n.read_at?'is-read':'is-unread')+'" data-n="'+esc(n.id)+'"><strong>'+esc(a?'VFC-'+String(a.application_number).padStart(4,'0')+' · '+(a.clients?.full_name||a.business_name):n.title)+'</strong><small>'+esc(n.title)+(n.read_at?'':' · New')+'</small></button>'}).join('')||'No notifications';$('inbox').querySelectorAll('button').forEach(b=>b.onclick=()=>run(async()=>{const n=rows.find(x=>x.id===b.dataset.n);if(n.event_type==='intelligence_unmatched'){setNotificationPanel(false);if(!$('intelligenceDialog').open)$('intelligenceDialog').showModal();setIntelView('operations',true);void intelligenceConnectionAction('status');void loadIntelWatch();await loadReconcileQueue(n.id);}else if(apps.some(a=>a.id===n.application_id)){await openDeal(n.application_id);if(n.event_type==='message_received'&&$('advisorConversationDisclosure'))$('advisorConversationDisclosure').open=true;if(n.event_type==='intelligence_candidate'&&$('dealIntelDisclosure')){$('dealIntelDisclosure').open=true;$('dealIntelBody').hidden=false;}}else if(n.event_type==='message_received'&&n.application_id){await openDraftChat(n.application_id);}else if(n.application_id&&n.event_type!=='broker_signup_requested'){await refresh();if(apps.some(a=>a.id===n.application_id))await openDeal(n.application_id);else throw Error('Application not available yet. Refresh and try again.');}if(!n.read_at)check(await db.rpc('mark_notification_read',{p_notification:n.id}));setNotificationPanel(false);if(n.event_type==='broker_signup_requested')await openBrokerDirectory();await notifications()}))}
+async function notifications(){if(!uid)return;void refreshBrokerCount().catch(()=>{});const owner=uid;const rows=check(await db.from('notifications').select('id,application_id,event_type,title,body,read_at').eq('recipient_id',owner).is('archived_at',null).order('created_at',{ascending:false}).limit(10));if(uid!==owner)return;$('count').textContent=rows.filter(n=>!n.read_at).length;$('inbox').innerHTML=rows.map(n=>{const a=apps.find(x=>x.id===n.application_id);return '<button class="deal '+(n.read_at?'is-read':'is-unread')+'" data-n="'+esc(n.id)+'"><strong>'+esc(a?'VFC-'+String(a.application_number).padStart(4,'0')+' · '+(a.clients?.full_name||a.business_name):n.title)+'</strong><small>'+esc(n.title)+(n.read_at?'':' · New')+'</small></button>'}).join('')||'No notifications';$('inbox').querySelectorAll('button').forEach(button=>{
+ button.onclick=()=>run(()=>openAdminNotification(rows.find(row=>row.id===button.dataset.n),owner));
+});
+}
+
+async function openAdminNotification(notification,owner){
+ if(!notification||uid!==owner)return;
+ const {id,application_id:applicationId,event_type:type,read_at:readAt}=notification;
+ let message='';
+ if(type==='intelligence_unmatched'){
+  setNotificationPanel(false);
+  if(!$('intelligenceDialog').open)$('intelligenceDialog').showModal();
+  setIntelView('operations',true);
+  void intelligenceConnectionAction('status');
+  void loadIntelWatch();
+  await loadReconcileQueue(id);
+ }else if(type==='broker_signup_requested'){
+  await openBrokerDirectory();
+ }else if(applicationId){
+  if(!apps.some(app=>app.id===applicationId))await refresh(false);
+  if(uid!==owner)return;
+  if(apps.some(app=>app.id===applicationId)){
+   await openDeal(applicationId);
+   if(uid!==owner||selected!==applicationId)return;
+   if(type==='message_received'&&$('advisorConversationDisclosure'))$('advisorConversationDisclosure').open=true;
+   if(type==='intelligence_candidate'&&$('dealIntelDisclosure')){
+    $('dealIntelDisclosure').open=true;
+    $('dealIntelBody').hidden=false;
+   }
+  }else if(type==='message_received'){
+   await openDraftChat(applicationId);
+  }else{
+   message=type==='client_signed'
+    ?'Signature received. If this application is still a draft, it will appear here after the broker submits it.'
+    :'This application is no longer available in the Admin portal.';
+  }
+ }
+ if(uid!==owner)return;
+ if(!readAt)check(await db.rpc('mark_notification_read',{p_notification:id}));
+ if(uid!==owner)return;
+ setNotificationPanel(false);
+ await notifications();
+ if(uid===owner&&message)$('notice').textContent=message;
+}
 function setNotificationPanel(open){$('inbox').hidden=!open;$('bell').setAttribute('aria-expanded',String(open));}
 $('bell').onclick=()=>{const open=$('inbox').hidden;setNotificationPanel(open);if(open)void run(notifications);};
 document.addEventListener('click',e=>{if(!$('inbox').hidden&&!$('inbox').contains(e.target)&&!$('bell').contains(e.target))setNotificationPanel(false);});
