@@ -58,6 +58,14 @@ async function refreshSigningGmailStatus(){
   showSigningGmailStatus(status,'Gmail status is unavailable. Email drafts are available.');
  }
 }
+async function offerGmailDuringSignup(){
+ try{
+  const {email}=await gmail('status');
+  if(!email)await startGmailConnection();
+ }catch{
+  notice('Your broker request is pending admin approval. Gmail setup could not start. You can connect Gmail from Settings after approval.',true,true);
+ }
+}
 function showGmailStatus(email){
  connectedGmail=email;
  gmailStatus.textContent=email?'Connected as '+email:'Connect Gmail to send signing invitations from your Google account.';
@@ -870,6 +878,7 @@ $('brokerAccessRequest').onsubmit=e=>{
   const {name,phone}=Object.fromEntries(new FormData(form));
   const result=await onboarding('request',{name,phone});
   renderBrokerSignup(result);
+  if(result.status==='pending'&&result.google)await offerGmailDuringSignup();
  });
 };
 $('brokerGoogleSwitch').onclick=e=>busyRun(e.currentTarget,async()=>{
