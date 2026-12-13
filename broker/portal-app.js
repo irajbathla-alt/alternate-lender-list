@@ -6,7 +6,20 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const fmt=n=>Number(n||0).toLocaleString('en-CA',{style:'currency',currency:'CAD',maximumFractionDigits:0});
 const fmtDate=d=>d?new Date(d).toLocaleDateString('en-CA'):'—';
 const errText=e=>e?.message||'Please try again.';
-const db=window.supabase.createClient(URL,KEY,{auth:{storageKey:'vfc-broker-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const googleStorageKey='vfc-broker-oauth-v1';
+const googleVerifierKey=googleStorageKey+'-code-verifier';
+const googleStorage={
+ getItem:key=>key===googleVerifierKey?(localStorage.getItem(key)??sessionStorage.getItem(key)):null,
+ setItem:(key,value)=>{if(key===googleVerifierKey)localStorage.setItem(key,value);},
+ removeItem:key=>{
+  if(key!==googleVerifierKey)return;
+  localStorage.removeItem(key);
+  sessionStorage.removeItem(key);
+ },
+};
+const entryUrl=new window.URL(location.href);
+const googleCallback=entryUrl.searchParams.has('code')&&Boolean(googleStorage.getItem(googleVerifierKey));
+const db=window.supabase.createClient(URL,KEY,{auth:{storageKey:'vfc-broker-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:!googleCallback}});
 let user=null,profile=null,apps=[],selected=null,detailData=null,working=false,listSort='newest',statusFilter='all',productFilter='all';
 function notice(text,bad=false,auth=false){const el=$(auth?'loginNotice':'notice');if(!el)return;el.textContent=text;el.className=bad?'portal-alert error':'portal-alert';el.hidden=!text;}
 function authorized(){return Boolean(user&&profile?.role==='broker'&&profile?.active&&!profile?.archived_at)}
@@ -43,14 +56,6 @@ async function refreshSigningGmailStatus(){
   showSigningGmailStatus(status,email?'Gmail connected as '+email:'Gmail is not connected.',email?null:'Connect Gmail');
  }catch{
   showSigningGmailStatus(status,'Gmail status is unavailable. Email drafts are available.');
- }
-}
-async function offerGmailDuringSignup(){
- try{
-  const {email}=await gmail('status');
-  if(!email)await startGmailConnection();
- }catch{
-  notice('Your broker request is pending admin approval. Gmail setup could not start. You can connect Gmail from Settings after approval.',true,true);
  }
 }
 function showGmailStatus(email){
@@ -761,15 +766,13 @@ async function openFile(id,scroll=true){
  }
  // File opens in its own workspace; no scrolling below the Deals list.
 }
-const googleIntent='vfc-broker-google-intent';
-const googleStorage={
- getItem:key=>key.endsWith('-code-verifier')?sessionStorage.getItem(key):null,
- setItem:(key,value)=>{if(key.endsWith('-code-verifier'))sessionStorage.setItem(key,value);},
- removeItem:key=>sessionStorage.removeItem(key),
-};
+let googleClient;
 function googleAuth(){
- return window.supabase.createClient(URL,KEY,{auth:{storageKey:'vfc-broker-oauth-v1',storage:googleStorage,
-  flowType:'pkce',persistSession:true,autoRefreshToken:false,detectSessionInUrl:false}});
+ if(!googleClient)googleClient=window.supabase.createClient(URL,KEY,{auth:{
+  storageKey:googleStorageKey,storage:googleStorage,flowType:'pkce',persistSession:true,
+  autoRefreshToken:false,detectSessionInUrl:false
+ }});
+ return googleClient;
 }
 async function onboarding(action,params={}){
  const {data,error}=await db.rpc('vfc_broker_onboarding',{p_action:action,p_data:params});
@@ -845,26 +848,20 @@ async function loadBrokerEntry(){
  renderBrokerSignup(result);
 }
 async function finishGoogleSignup(){
- if(sessionStorage.getItem(googleIntent)!=='start')return;
- sessionStorage.removeItem(googleIntent);
- const callback=new window.URL(location.href);
- const code=callback.searchParams.get('code');
- const failed=callback.searchParams.has('error')||new URLSearchParams(callback.hash.slice(1)).has('error');
- if(!code&&!failed)return;
- history.replaceState(history.state,'',callback.pathname);
- if(!code)throw Error('Google sign-in could not be completed. Try again.');
- const {data,error}=await googleAuth().auth.exchangeCodeForSession(code);
+ if(!googleCallback)return;
+ const {data,error}=await googleAuth().auth.exchangeCodeForSession(entryUrl.searchParams.get('code'));
+ entryUrl.searchParams.delete('code');
+ history.replaceState(history.state,'',entryUrl.pathname+entryUrl.search+entryUrl.hash);
  if(error||!data.session)throw error||Error('Google sign-in could not be completed.');
- const session=data.session;
- const response=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
+ const {access_token,refresh_token}=data.session;
+ const response=await db.auth.setSession({access_token,refresh_token});
  if(response.error)throw response.error;
 }
 $('brokerGoogleSignup').onclick=e=>busyRun(e.currentTarget,async()=>{
- sessionStorage.setItem(googleIntent,'start');
  const {error}=await googleAuth().auth.signInWithOAuth({provider:'google',options:{
   redirectTo:location.origin+'/broker/',queryParams:{prompt:'select_account'},
  }});
- if(error){sessionStorage.removeItem(googleIntent);throw error;}
+ if(error){googleStorage.removeItem(googleVerifierKey);throw error;}
 });
 $('brokerAccessRequest').onsubmit=e=>{
  e.preventDefault();
@@ -873,7 +870,6 @@ $('brokerAccessRequest').onsubmit=e=>{
   const {name,phone}=Object.fromEntries(new FormData(form));
   const result=await onboarding('request',{name,phone});
   renderBrokerSignup(result);
-  if(result.status==='pending'&&result.google)await offerGmailDuringSignup();
  });
 };
 $('brokerGoogleSwitch').onclick=e=>busyRun(e.currentTarget,async()=>{
