@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#08090b">
+  <title>Log In | Vancouver Finance Company Inc.</title>
+  <link rel="icon" href="./favicon.png">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=DM+Sans:wght@400;600&display=swap">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #08090b; color: #f6f5f4; font: 16px 'DM Sans', sans-serif; }
+    header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 20px clamp(16px, 4vw, 44px); }
+    .brand { font: 600 clamp(15px, 3vw, 21px) 'Cormorant Garamond', Georgia, serif; }
+    a { color: inherit; text-decoration: none; }
+    .home { border: 1px solid #45464a; border-radius: 999px; padding: 9px 16px; font-size: 13px; }
+    main { display: grid; justify-items: center; padding: clamp(38px, 9vh, 100px) 16px 0; }
+    h1 { margin: 0 0 27px; font: 600 clamp(42px, 8vw, 66px)/1 'Cormorant Garamond', Georgia, serif; }
+    .portals { display: grid; gap: 10px; width: min(100%, 390px); }
+    .portals a { display: grid; grid-template-columns: 24px 1fr 24px; align-items: center; min-height: 52px; padding: 10px 18px; text-align: center; border: 1px solid #57585c; border-radius: 999px; font-weight: 600; }
+    .portals a:first-child { background: #f5f4f3; border-color: #f5f4f3; color: #141517; }
+    .portals a:hover, .home:hover { box-shadow: inset 0 0 0 1px currentColor; }
+    a:focus-visible { outline: 2px solid #bfc8fe; outline-offset: 4px; }
+    .auth-art { width: min(calc(100% + 32px), 720px); aspect-ratio: 2.07; margin-top: 24px; background: linear-gradient(180deg, #08090b, transparent 18%, transparent 89%, #08090b), url("./broker/auth-art.webp") center bottom / 100% auto no-repeat; mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="./">VANCOUVER FINANCE COMPANY INC.</a>
+    <a class="home" href="./">Website</a>
+  </header>
+  <main>
+    <h1>Log in</h1>
+    <nav class="portals" aria-label="Choose a portal">
+      <a href="./broker/"><span aria-hidden="true"></span>Broker Login<span aria-hidden="true">↗</span></a>
+      <a href="./admin/"><span aria-hidden="true"></span>Admin Login<span aria-hidden="true">↗</span></a>
+      <a href="./portal.html"><span aria-hidden="true"></span>Mortgage Lender Login<span aria-hidden="true">↗</span></a>
+    </nav>
+    <div class="auth-art" aria-hidden="true"></div>
+  </main>
+</body>
+</html>
