@@ -8,3 +8,5 @@ Master screen v1: 12 equal-weight product-defined checks; 84 residential records
 - Client reports label output as a traditional, research-based screen. Canonical evidence flags have not been changed. Keep differing Sanskrit readings, interpretations, and traditions separate; an AI reading is not a second published witness.
 
 Run `node --test realestatevastu/tests/evidence.test.cjs` from the repository root. Before production: configure pilot secrets server-side through the project administrator, then benchmark on private, previously unseen representative plans, rotate identical fixtures, include missing and conflicting arrows, and compare the output against known geometry, source passages, and withheld-score behavior. Do not turn incomplete checks into defects or treat screening compatibility as financial advice.
+
+Kitchen placement requires the traced room boundary to fit within a single sector under both relevant footprint references; a room label alone is insufficient. A separate dining route may be visible without demonstrating inconvenience. Mānasāra 36.26 also names Parjanya; this named plot remains unevaluated pending validated mapping.

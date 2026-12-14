@@ -2,7 +2,7 @@
 (function(root){
 const criteria=[
  ['entrance','Entrance direction','traditional','VASTU-135','Gobhila: E/N/S; west/back unresolved'],
- ['kitchen','Kitchen direction','traditional','VASTU-024','BS 52.116: SE; Manasara alternative N/NE'],
+ ['kitchen','Kitchen direction','traditional','VASTU-024','BS 52.116: SE; Mānasāra 36.26: N/NE or Parjanya (named plot not evaluated)'],
  ['drainage','Direction of site runoff','traditional','VASTU-133','Gobhila IV.7.3: E/N; measured runoff only'],
  ['sleep','Bed head direction','traditional','VASTU-094','South shared; west disputed; actual head bearing only'],
  ['connection','Kitchen–dining access','functional','VASTU-034','Actual convenient access; no distance threshold'],
@@ -23,6 +23,7 @@ const hasText=s=>typeof s==='string'&&s.trim().length>0&&s.length<=2000;
 const directional=new Set(['entrance','kitchen','sleep','drainage']);
 function supported(id,v){
  if(!v||!hasText(v.evidence)||!bases[id].includes(v.basis)||!hasText(v.sourceRef))return false;
+ if(id==='kitchen'&&v.coverage!=='traced_room_boundary')return false;
  if(!directional.has(id))return true;
  if(v.north?.status==='survey_verified')return hasText(v.north.sourceRef);
  if(!['entrance','kitchen'].includes(id)||v.north?.status!=='plan_corroborated')return false;
