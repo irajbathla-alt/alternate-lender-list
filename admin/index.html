@@ -760,6 +760,7 @@ const defaultBatchBody=lenderTemplate(lenderNamePlaceholder);
 $('lenderBody').value=defaultBatchBody;
 const lenderPresets={
  arbutus:{name:'Arbutus Capital',email:'credit@arbutuscapital.com'},
+ bizcap:{name:'Bizcap Funding',emailName:'Bizcap',email:'TeamJS@bizcapfunding.com'},
  canacap:{name:'Canacap',email:'apps@canacap.ca'},
  elect:{name:'Elect Capital',email:'hello@electcapital.ca'},
  km:{name:'KM Capital',email:'submissions@kmcapital.ca'},
@@ -848,7 +849,7 @@ $('lenderSend').onclick=async()=>{
   deliveries=boxes.map(box=>{
    const preset=lenderPresets[box.value];
    return {lender_preset:box.value,lender_name:preset.name,recipient_email:preset.email,cc:preset.cc,
-    subject:(preset.name+' LOC_'+a.business_name).slice(0,180),body:sharedBody.replace(defaultLenderAttachments,()=>lenderAttachmentText(attachments)).replaceAll(lenderNamePlaceholder,()=>preset.name)};
+    subject:((preset.emailName||preset.name)+' LOC_'+a.business_name).slice(0,180),body:sharedBody.replace(defaultLenderAttachments,()=>lenderAttachmentText(attachments)).replaceAll(lenderNamePlaceholder,()=>preset.emailName||preset.name)};
   });
  }else{
   const lenderName=$('lenderName').value.trim();
