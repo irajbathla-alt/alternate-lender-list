@@ -11,7 +11,7 @@ dialog.vfc-mca{
   color:var(--mca-ink);
   box-shadow:0 26px 80px #0b1e3659;
 }
-dialog.vfc-mca::backdrop{background:#0b1729ad}
+dialog.vfc-mca::backdrop{background:transparent;backdrop-filter:none}
 .vfc-mca header{
   padding:clamp(16px,4vw,26px);
   background:#252525;
