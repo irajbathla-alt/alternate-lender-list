@@ -28,6 +28,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     ['Funding approval story', 'Write a short, anonymized funding approval story using only the confirmed details I provide. Keep approval terms in a compact table and invite readers to explore eligibility.']
   ];
 
+  const approvalHeroImage = 'https://wyejyzxecvvspdruryzh.supabase.co/storage/v1/object/public/vfc-newsletter-images/a1081ecf-d4fb-4b80-a04d-277c4bdac25a.jpg';
   const companyEmail = 'info@vancouverfinancecompany.com';
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -375,7 +376,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
         const outcome = conditional ? 'Conditional funding approval' : 'Business financing approved';
         const title = amountText + ' in business financing ' + (conditional ? 'conditionally approved' : 'approved');
         const content = {
-          subject:title, title, edition:outcome,
+          subject:title, title, edition:outcome, heroImage:approvalHeroImage,
           preheader:conditional ? 'A recent approval, subject to lender conditions.' : 'A recent business financing approval.',
           intro:'A business client received ' + (conditional ? 'conditional approval' : 'approval') + ' for ' + amountText + ' in financing.',
           firstTitle:'Approval at a glance',
@@ -389,7 +390,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
         updateButtonFields();
         markEdited();
         updatePreview();
-        status.textContent = 'Approval added to a new draft.';
+        status.textContent = 'Approval and hero image added to a new draft.';
         approvalStatus.textContent = 'Approval added. Review the draft before saving.';
       };
     }
