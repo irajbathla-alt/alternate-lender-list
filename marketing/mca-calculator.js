@@ -20,7 +20,7 @@ if (trigger) {
   dialog.className = 'vfc-marketing vfc-mca';
   dialog.setAttribute('aria-labelledby', 'mcaCalculatorTitle');
   dialog.innerHTML = '<header><div><h2 id="mcaCalculatorTitle">Cash Advance Calculator</h2><p>Fixed-payment estimate in CAD</p></div><button type="button" class="mk-close" aria-label="Close calculator">×</button></header>'
-    + '<form class="mk-panel mk-editor"><fieldset class="mca-frequency"><legend>How often will payments be made?</legend>'
+    + '<form class="mk-panel mk-editor"><fieldset class="mca-frequency"><legend>Payment schedule</legend>'
     + '<div class="mca-options"><label><input type="radio" name="schedule" value="daily"><span><strong>Daily</strong><small>Each payment day</small></span></label>'
     + '<label><input type="radio" name="schedule" value="weekly" checked><span><strong>Weekly</strong><small>One payment per week</small></span></label></div></fieldset>'
     + '<div class="mca-inputs"><div class="mca-range-field"><label>Advance amount ($)<input name="advance" type="number" min="1" max="10000000" step="0.01" value="10000" required></label><input type="range" name="advanceSlider" aria-label="Advance amount in dollars" min="1000" max="500000" step="1000" value="10000"><div class="mca-scale"><span>$1,000</span><span>$500,000</span></div></div>'
@@ -72,6 +72,10 @@ if (trigger) {
     dialog.querySelector('.mca-term-max').textContent = days ? '728 days' : '104 weeks';
     advanceSlider.value = form.elements.namedItem('advance').value || advanceSlider.min;
     termSlider.value = form.elements.namedItem('term').value || termSlider.min;
+    for (const slider of [advanceSlider, termSlider]) {
+      const progress = (Number(slider.value) - Number(slider.min)) / (Number(slider.max) - Number(slider.min));
+      slider.style.setProperty('--mca-progress', (Math.max(0, Math.min(1, progress)) * 100) + '%');
+    }
   }
   form.addEventListener('input', event => {
     if (printTools?.contains(event.target)) return;
@@ -199,4 +203,5 @@ if (trigger) {
     dialog.showModal();
   });
   document.body.append(dialog);
+  syncSliders();
 }
