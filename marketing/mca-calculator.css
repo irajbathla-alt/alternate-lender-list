@@ -1,0 +1,18 @@
+dialog.vfc-mca{width:min(620px,calc(100% - 24px));background:#f8f8f8}
+.vfc-mca .mk-panel{padding:clamp(14px,4vw,26px)}
+.vfc-mca fieldset{min-width:0;margin:0;border:0;padding:0}
+.vfc-mca legend{padding:0;margin:0 0 10px;font-weight:700}
+.vfc-mca .mca-options,.vfc-mca .mca-inputs,.vfc-mca .mca-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.vfc-mca .mca-options label{display:flex;align-items:center;gap:10px;margin:0;padding:12px;border:1px solid #cacaca;border-radius:10px;background:#fff;cursor:pointer;min-height:48px}
+.vfc-mca .mca-options label:has(input:checked){outline:1px solid #222;border-color:#222;background:#ededed}
+.vfc-mca .mca-options input{width:16px;height:16px;margin:0;flex:none;accent-color:#222}
+.vfc-mca .mca-options small{display:block;color:#505050;font-weight:400;margin-top:4px}
+.vfc-mca .mca-inputs{margin:18px 0 12px}
+.vfc-mca .mca-inputs label{margin:0}
+.vfc-mca .mca-results{margin-top:16px}
+.vfc-mca .mca-result{display:grid;gap:4px;padding:12px;border-radius:10px;background:#fff;border:1px solid #ddd;overflow-wrap:anywhere}
+.vfc-mca .mca-primary{grid-column:1/-1;background:#242424;color:#fff;border-color:#242424}
+.vfc-mca .mca-primary strong{font-size:clamp(24px,5vw,34px);line-height:1.15}
+.vfc-mca .mca-print{margin-top:18px}
+.vfc-mca .mk-status{margin-top:14px}
+@media(max-width:380px){.vfc-mca .mca-inputs{grid-template-columns:minmax(0,1fr)}.vfc-mca .mca-options label{padding:8px;gap:6px}}
