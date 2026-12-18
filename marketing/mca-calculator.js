@@ -30,7 +30,7 @@ if (trigger) {
     + '<label>Payment days per week<select name="days"><option value="5">5 business days</option><option value="6">6 days</option><option value="7">7 calendar days</option></select></label></div>'
     + '<button type="submit">Calculate payment</button><div class="mca-results" hidden aria-live="polite"></div>'
     + (brokerSide ? '<fieldset class="mca-print" hidden><legend>Broker copy</legend>'
-      + '<label>Brokerage or brand name <input name="brand" maxlength="100" placeholder="Optional"></label>'
+      + '<label>Broker phone <input name="brokerPhone" type="tel" maxlength="40" autocomplete="tel" placeholder="Optional"></label>'
       + '<button type="button" class="mca-print-button">Print / Save as PDF</button></fieldset>' : '')
     + '<p class="mk-status">Estimates exclude separate fees and holidays. Weekly estimates round a partial week up. Sales-based remittances can vary.</p></form>';
   const form = dialog.querySelector('form');
@@ -127,13 +127,13 @@ if (trigger) {
       .ack{margin-top:23px;padding-top:13px;border-top:1px solid #777;break-inside:avoid}
       .ack p{font-size:12px}
       .signatures{grid-template-columns:1fr 1fr .6fr;gap:16px;margin-top:28px}
+      .broker-signature{margin-top:22px;break-inside:avoid}
+      .broker-name{font:22px Georgia,serif;margin-bottom:4px}
+      .broker-line{width:min(260px,100%);border-top:1px solid #444;margin-top:24px;padding-top:5px;font-size:11px}
       .signatures div{border-top:1px solid #444;padding-top:5px;font-size:11px}
       @media print{body{margin:0;padding:0;max-width:none}}
     `, doc.head);
-    const brand = String(fields.get('brand') || '').trim();
     const heading = add('header', '');
-    if (brand) add('h2', brand, heading);
-    add('p', trigger.dataset.brokerName + (trigger.dataset.brokerEmail ? ' · ' + trigger.dataset.brokerEmail : ''), heading).className = 'contact';
     add('h1', 'Cash Advance Estimate', heading);
     const summary = add('div', '');
     summary.className = 'summary';
@@ -159,6 +159,14 @@ if (trigger) {
     const signatures = add('div', '', acknowledgement);
     signatures.className = 'signatures';
     for (const label of ['Client name', 'Client signature', 'Date']) add('div', label, signatures);
+    const brokerBlock = add('section', '');
+    brokerBlock.className = 'broker-signature';
+    add('p', trigger.dataset.brokerName, brokerBlock).className = 'broker-name';
+    const phone = String(fields.get('brokerPhone') || '').trim();
+    for (const contact of [phone, trigger.dataset.brokerEmail].filter(Boolean)) {
+      add('p', contact, brokerBlock).className = 'contact';
+    }
+    add('div', 'Broker signature', brokerBlock).className = 'broker-line';
     page.focus();
     page.print();
   };
@@ -169,6 +177,7 @@ if (trigger) {
     if (brokerSide && brokerOwner !== trigger.dataset.brokerId) {
       brokerOwner = trigger.dataset.brokerId;
       form.reset();
+      form.elements.namedItem('brokerPhone').value = trigger.dataset.brokerPhone || '';
       estimate = null;
       renderEstimate();
     }
