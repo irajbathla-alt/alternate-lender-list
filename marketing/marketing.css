@@ -66,3 +66,21 @@ dialog.vfc-marketing {
 .vfc-marketing .mk-workspace-status { margin:0; padding:0 16px 12px; color:#444; }
 .vfc-marketing .mk-workspace-status:empty { display:none; }
 @media(max-width:680px){ .vfc-marketing .mk-audience { grid-template-columns:minmax(0,1fr); } }
+
+.vfc-marketing { width:min(1120px,calc(100% - 22px)); color:#242424; }
+.vfc-marketing .mk-tabs { border-bottom:1px solid #dedede; padding-bottom:12px; }
+.vfc-marketing .mk-ai { background:#eef2f5; border-color:#dce3e8; }
+.vfc-marketing .mk-ai textarea { background:#fff; }
+.vfc-marketing .mk-draft-title { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:6px; margin:12px 0 8px; }
+.vfc-marketing .mk-draft-state,.vfc-marketing .mk-preview-subject,.vfc-marketing .mk-sender { color:#535353; overflow-wrap:anywhere; }
+.vfc-marketing .mk-edit-fields,.vfc-marketing .mk-send-preview { border:1px solid #d9d9d9; border-radius:8px; padding:10px 12px; margin-bottom:12px; }
+.vfc-marketing summary { cursor:pointer; font-weight:600; }
+.vfc-marketing details[open]>summary { margin-bottom:10px; }
+.vfc-marketing .mk-prepare-send { background:#eef2f5; color:#222; border-color:#667a89; }
+.vfc-marketing .mk-send-preview iframe { width:100%; max-width:680px; height:500px; border:1px solid #ddd; }
+.vfc-marketing .mk-preview-subject { margin:0 0 8px; }
+.vfc-marketing .mk-record { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 12px; }
+.vfc-marketing .mk-record strong,.vfc-marketing .mk-record p { grid-column:1; }
+.vfc-marketing .mk-record button { grid-column:2; grid-row:1 / span 2; }
+.vfc-marketing :focus-visible { outline:2px solid #526d80; outline-offset:3px; }
+@media(max-width:500px){ .vfc-marketing .mk-tabs button { flex:1 1 auto; } .vfc-marketing .mk-actions button { flex:1 1 auto; } }
