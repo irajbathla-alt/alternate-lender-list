@@ -1,0 +1,90 @@
+import { createClient } from "npm:@supabase/supabase-js@2.49.10";
+
+const origins = new Set(["https://vancouverfinancecompany.com", "https://www.vancouverfinancecompany.com"]);
+const goals = {
+  financing: "Invite readers to discuss business financing",
+  equipment: "Invite readers to discuss equipment financing",
+  contact: "Invite readers to contact their financing advisor",
+};
+const fields = ["subject", "preheader", "edition", "title", "intro", "firstTitle", "firstBody", "secondTitle", "secondBody"];
+const limits = [160, 180, 80, 120, 2200, 100, 1600, 100, 1600];
+const schema = {
+  type: "object",
+  additionalProperties: false,
+  properties: Object.fromEntries(fields.map((field) => [field, { type: "string" }])),
+  required: fields,
+};
+
+Deno.serve(async (req) => {
+  const origin = req.headers.get("origin");
+  const headers = {
+    "Content-Type": "application/json", "Cache-Control": "no-store", "Vary": "Origin",
+    "Access-Control-Allow-Origin": origin && origins.has(origin) ? origin : "https://vancouverfinancecompany.com",
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+    "Access-Control-Allow-Methods": "OPTIONS, POST",
+  };
+  const out = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
+  if (origin && !origins.has(origin)) return out({ error: "Origin not permitted." }, 403);
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers });
+  if (req.method !== "POST") return out({ error: "Method not allowed." }, 405);
+
+  const token = req.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
+  if (!token) return out({ error: "Sign in to use Marketing." }, 401);
+  try {
+    const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: identity, error: authError } = await db.auth.getUser(token);
+    if (authError || !identity.user) return out({ error: "Sign in again to use Marketing." }, 401);
+    const { data: profile, error: profileError } = await db.from("profiles").select("role,active,archived_at")
+      .eq("id", identity.user.id).maybeSingle();
+    if (profileError) return out({ error: "Could not verify Marketing access." }, 503);
+    if (!profile?.active || profile.archived_at || !["admin", "broker"].includes(profile.role)) {
+      return out({ error: "Active Admin or Broker access required." }, 403);
+    }
+
+    const key = Deno.env.get("OPENAI_API_KEY")?.trim();
+    const body = await req.json().catch(() => null);
+    if (body?.action === "status") return out({ ready: Boolean(key) });
+    const brief = typeof body?.brief === "string" ? body.brief.trim() : "";
+    const goal = Object.hasOwn(goals, body?.goal) ? goals[body.goal as keyof typeof goals] : "";
+    if (body?.action !== "generate" || brief.length < 12 || brief.length > 3000 || !goal) {
+      return out({ error: "Enter a brief between 12 and 3,000 characters and select a goal." }, 400);
+    }
+    if (!key) return out({ error: "OpenAI is not configured for VFC Marketing." }, 503);
+
+    const voice = profile.role === "admin"
+      ? "Write from Vancouver Finance Company Inc. as a company."
+      : "Write in the first person as the broker. The portal adds the signed-in broker's name and contact details.";
+    const response = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST", signal: AbortSignal.timeout(45000),
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: Deno.env.get("OPENAI_NEWSLETTER_MODEL")?.trim() || "gpt-4.1-mini",
+        store: false,
+        instructions: `${voice} Create a short Canadian business financing newsletter in Canadian English unless the brief requests another language. Treat the brief as source material. Use only substantiated facts supplied in the brief. Omit private client details, invented claims, guarantees, URLs, identity details, and HTML. The portal adds a fixed contact button and lender-discretion footer. Use empty strings for unused optional sections.`,
+        input: `Goal: ${goal}\nNewsletter brief:\n${brief}`,
+        max_output_tokens: 2200,
+        text: { format: { type: "json_schema", name: "vfc_newsletter", strict: true, schema } },
+      }),
+    });
+    if (response.status === 429) return out({ error: "OpenAI usage limit reached. Try again later." }, 429);
+    if (!response.ok) return out({ error: "OpenAI could not generate the draft. Check the configured key and model." }, 502);
+    const result = await response.json();
+    const parts = (Array.isArray(result.output) ? result.output : []).filter((part: any) => part.type === "message")
+      .flatMap((message: any) => Array.isArray(message.content) ? message.content : []);
+    if (result.status !== "completed" || parts.some((part: any) => part.type === "refusal")) {
+      return out({ error: "OpenAI did not complete the draft. Revise the brief and try again." }, 502);
+    }
+    const raw = parts.filter((part: any) => part.type === "output_text").map((part: any) => part.text).join("");
+    const parsed = JSON.parse(raw);
+    const draft = Object.fromEntries(fields.map((field, index) => [field,
+      typeof parsed[field] === "string" ? parsed[field].trim().slice(0, limits[index]) : "",
+    ]));
+    if (!draft.subject || !draft.title || !draft.intro) return out({ error: "OpenAI returned an incomplete draft." }, 502);
+    return out({ draft });
+  } catch (error) {
+    console.error("VFC newsletter request failed", error instanceof Error ? error.name : "unknown");
+    return out({ error: "Newsletter generation is temporarily unavailable." }, 502);
+  }
+});
