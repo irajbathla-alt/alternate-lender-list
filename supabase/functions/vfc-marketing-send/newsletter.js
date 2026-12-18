@@ -6,13 +6,28 @@
   })[char]);
   const paragraphs = value => escape(value).replace(/\r?\n/g, '<br>');
 
+export function newsletterImageUrl(value) {
+  if (typeof value !== 'string' || value.length > 500) return '';
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
 export function renderNewsletter(draft, broker, unsubscribe = "") {
     const sender = broker?.name || company;
     const email = broker?.email || companyEmail;
     const contact = email ? 'mailto:' + encodeURIComponent(email).replace(/%40/g, '@') : website;
     const edition = escape(draft.edition || 'Business financing update');
-    const section = (title, body) => title || body ? `
+    const picture = (value, alt) => {
+      const src = newsletterImageUrl(value);
+      return src ? `<img src="${escape(src)}" alt="${escape(alt)}" width="552" style="display:block;width:100%;max-width:552px;height:auto;border:0;margin:0 0 14px;border-radius:8px">` : '';
+    };
+    const section = (title, body, image) => title || body || image ? `
       <tr><td style="padding:18px 24px;border-top:1px solid #ddd">
+        ${picture(image, title || 'Business financing resource')}
         <h2 style="font:normal 24px Georgia,serif;margin:0 0 7px">${escape(title)}</h2>
         <p style="margin:0;line-height:1.6">${paragraphs(body)}</p>
       </td></tr>` : '';
@@ -28,9 +43,9 @@ export function renderNewsletter(draft, broker, unsubscribe = "") {
             <p style="margin:26px 0 8px;font-size:12px;color:#ddd">${edition}</p>
             <h1 style="margin:0;font:normal 34px Georgia,serif">${escape(draft.title)}</h1>
           </td></tr>
-          <tr><td style="padding:22px 24px;line-height:1.65">${paragraphs(draft.intro)}</td></tr>
-          ${section(draft.firstTitle, draft.firstBody)}
-          ${section(draft.secondTitle, draft.secondBody)}
+          <tr><td style="padding:22px 24px;line-height:1.65;background:#f3f5f7">${picture(draft.heroImage, draft.title)}${paragraphs(draft.intro)}</td></tr>
+          ${section(draft.firstTitle, draft.firstBody, draft.firstImage)}
+          ${section(draft.secondTitle, draft.secondBody, draft.secondImage)}
           <tr><td style="padding:8px 24px 24px">
             <a href="${escape(contact)}" style="display:inline-block;padding:12px 17px;background:#222;color:#fff;border-radius:5px;text-decoration:none">${broker && email ? 'Contact ' + escape(sender) : 'Contact Vancouver Finance Company'}</a>
           </td></tr>
