@@ -45,3 +45,10 @@ dialog.vfc-marketing {
 .vfc-marketing .mk-ai button:disabled { opacity: .6; }
 .vfc-marketing .mk-ai-status { margin: 8px 0 0; }
 .vfc-marketing .mk-ai-status:empty { display: none; }
+.vfc-marketing .mk-delivery { border-top: 1px solid #ddd; margin-top: 16px; padding-top: 14px; }
+.vfc-marketing .mk-delivery h3 { margin: 0 0 10px; }
+.vfc-marketing .mk-clients { max-height: 180px; overflow: auto; margin-bottom: 12px; }
+.vfc-marketing .mk-check { display: flex; align-items: flex-start; gap: 8px; font-weight: 400; overflow-wrap: anywhere; }
+.vfc-marketing .mk-check input { width: auto; flex: none; margin-top: 3px; }
+.vfc-marketing .mk-delivery button:disabled { opacity: .6; }
+.vfc-marketing .mk-delivery-status { overflow-wrap: anywhere; }
