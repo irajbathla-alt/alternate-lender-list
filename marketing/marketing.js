@@ -1,4 +1,4 @@
-import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=1";
+import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=2";
 
 (() => {
   'use strict';
@@ -14,6 +14,9 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     ['firstBody', 'First section text', 1600, 3],
     ['secondTitle', 'Second section heading', 100],
     ['secondBody', 'Second section text', 1600, 3],
+    ['heroImage', 'Hero image URL', 500],
+    ['firstImage', 'First section image URL', 500],
+    ['secondImage', 'Second section image URL', 500],
   ];
 
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -60,7 +63,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
           <form class="mk-editor">
           ${fields.map(([name,label,max,rows]) => `<label>${label}${rows
             ? `<textarea name="${name}" rows="${rows}" maxlength="${max}" ${name === 'intro' ? 'required' : ''}></textarea>`
-            : `<input name="${name}" maxlength="${max}" ${name === 'subject' || name === 'title' ? 'required' : ''}>`}</label>`).join('')}
+            : `<input name="${name}" type="${name.endsWith('Image') ? 'url' : 'text'}" maxlength="${max}" ${name === 'subject' || name === 'title' ? 'required' : ''}>`}</label>`).join('')}
           <div class="mk-actions"><button type="submit">Save draft</button><button type="button" class="mk-download">Download HTML</button></div>
           <p role="status" class="mk-status">${saved ? 'Draft loaded from this browser.' : 'Drafts are saved in this browser.'}</p>
         </form>
@@ -78,7 +81,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     const form = dialog.querySelector('.mk-editor');
     const status = form.querySelector('[role=status]');
     const preview = dialog.querySelector('iframe');
-    for (const [name] of fields) form.elements.namedItem(name).value = draft[name];
+    for (const [name] of fields) form.elements.namedItem(name).value = draft[name] ?? '';
 
     function read() {
       return Object.fromEntries(fields.map(([name]) => [name, form.elements.namedItem(name).value.trim()]));
@@ -121,7 +124,9 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
           aiStatus.textContent = 'The newsletter changed during generation. Generate again to replace it.';
           return;
         }
-        for (const [name] of fields) form.elements.namedItem(name).value = generated[name] || '';
+        for (const [name] of fields) {
+          if (!name.endsWith('Image')) form.elements.namedItem(name).value = generated[name] || '';
+        }
         dirty = true;
         updatePreview();
         aiStatus.textContent = 'Draft ready. Review and edit it before saving.';
