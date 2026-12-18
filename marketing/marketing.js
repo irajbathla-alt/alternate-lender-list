@@ -176,6 +176,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
 
     function updatePreview() {
       const content = read();
+      updateStoryControls(content);
       previewSubject.textContent = content.subject || 'Email subject';
       inboxSnippet(dialog.querySelector('.mk-preview .mk-inbox-snippet'), content);
       preview.srcdoc = renderNewsletter(content, broker);
@@ -194,6 +195,17 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     const aiForm = dialog.querySelector('.mk-ai');
     const generate = aiForm.querySelector('button[type=submit]');
     const starter = aiForm.elements.namedItem('starter');
+    const artworkOption = aiForm.elements.namedItem('artwork').closest('label');
+    const isApprovalStory = content => ['Funding approval', 'Conditional funding approval', 'Business financing approved'].includes(content.edition);
+    function updateStoryControls(content) {
+      const approval = isApprovalStory(content);
+      starter.closest('label').hidden = approval;
+      artworkOption.hidden = approval;
+      briefInput.placeholder = approval
+        ? 'Tell the story. What did the business need, what made it difficult, and what changed? Leave out names and private details.'
+        : 'Example: Help small businesses prepare for seasonal cash-flow gaps.';
+      generate.textContent = approval ? 'Write approval story' : 'Generate newsletter';
+    }
     const briefInput = aiForm.elements.namedItem('brief');
     starter.addEventListener('change', () => {
       if (!starter.value) return;
@@ -215,9 +227,23 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     };
     aiForm.addEventListener('submit', async event => {
       event.preventDefault();
-      if (generate.disabled || (dirty && !confirm('Replace the unsaved newsletter with an AI draft?'))) return;
+      const existing = read();
+      const approvalStory = isApprovalStory(existing);
+      if (generate.disabled || (!approvalStory && dirty && !confirm('Replace the unsaved newsletter with an AI draft?'))) return;
       const currentRevision = revision;
-      const brief = aiForm.elements.namedItem('brief').value.trim();
+      const description = briefInput.value.trim();
+      if (approvalStory && !description) {
+        aiStatus.textContent = 'Add the story behind the approval in the description box.';
+        briefInput.focus();
+        return;
+      }
+      const brief = approvalStory
+        ? 'Write a warm, plainspoken introduction for an anonymized business financing approval story. Use the notes below to explain what the business needed and why the approval mattered. Use two or three short sentences. Keep the outcome consistent with this verified headline: ' + existing.title.slice(0,120) + '. The terms already appear elsewhere in the email. Avoid repeating numbers, adding facts, or implying that funds were disbursed.\n\nStory notes:\n' + description
+        : description;
+      if (brief.length > 3000) {
+        aiStatus.textContent = 'Shorten the description before generating the story.';
+        return;
+      }
       const referenceInput = aiForm.elements.namedItem('reference');
       const reference = referenceInput.files[0];
       if (!brief && !reference) {
@@ -230,7 +256,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
         aiStatus.textContent = 'Choose a PDF, PNG, JPEG or WebP up to 3 MB.';
         return;
       }
-      const includeArtwork = aiForm.elements.namedItem('artwork').checked;
+      const includeArtwork = !approvalStory && aiForm.elements.namedItem('artwork').checked;
       generate.disabled = true;
       aiStatus.textContent = reference ? 'Reading the reference and writing your newsletter…' : 'Writing your newsletter…';
       try {
@@ -250,13 +276,17 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
           aiStatus.textContent = 'The newsletter changed during generation. Generate again to replace it.';
           return;
         }
-        for (const [name] of fields) {
-          if (!name.startsWith('cta')) form.elements.namedItem(name).value = generated[name] || '';
+        if (approvalStory) {
+          form.elements.namedItem('intro').value = generated.intro;
+        } else {
+          for (const [name] of fields) {
+            if (!name.startsWith('cta')) form.elements.namedItem(name).value = generated[name] || '';
+          }
         }
         markEdited();
         updatePreview();
         if (reference && referenceInput.files[0] === reference) referenceInput.value = '';
-        aiStatus.textContent = imageWarning || (generated.heroImage ? 'Copy and hero image are ready to review.' : 'Newsletter copy is ready to review.');
+        aiStatus.textContent = approvalStory ? 'Approval story added. Review it in the preview.' : imageWarning || (generated.heroImage ? 'Copy and hero image are ready to review.' : 'Newsletter copy is ready to review.');
       } catch (error) {
         aiStatus.textContent = error.message || 'Could not generate a draft.';
       } finally {
@@ -315,6 +345,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       revision++;
       dirty = false;
       const content = item?.content || defaults(broker);
+      if (isApprovalStory(content) || isApprovalStory(read())) briefInput.value = '';
       for (const [name] of fields) form.elements.namedItem(name).value = content[name] || '';
       status.textContent = '';
       if (!ctaTarget.value) ctaTarget.value = 'contact';
@@ -391,7 +422,9 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
         markEdited();
         updatePreview();
         status.textContent = 'Approval and hero image added to a new draft.';
-        approvalStatus.textContent = 'Approval added. Review the draft before saving.';
+        approvalStatus.textContent = 'Approval added. Tell the story in the description box or save this draft.';
+        briefInput.value = '';
+        briefInput.focus();
       };
     }
 
