@@ -129,11 +129,14 @@ Deno.serve(async (req) => {
       return json({error:"Choose a saved newsletter and up to 10 subscribers."},400);
     }
     const [saved,contacts] = await Promise.all([
-      drafts().select("content").eq("scope",scope).eq("id",body.draftId).maybeSingle(),
+      drafts().select("content,updated_at").eq("scope",scope).eq("id",body.draftId).maybeSingle(),
       audience().select("email,consent_note,consent_date").eq("scope",scope).is("removed_at",null).in("id",ids),
     ]);
     if (saved.error || contacts.error) throw Error("Send data unavailable");
     if (!saved.data || contacts.data?.length !== ids.length) return json({error:"The draft or one of the subscribers is unavailable."},409);
+    if (body.draftVersion && body.draftVersion !== saved.data.updated_at) {
+      return json({error:"This newsletter changed. Reopen Marketing and preview the latest version before sending."},409);
+    }
     const draft = saved.data.content;
     const emails = contacts.data.map(contact=>contact.email);
     const notes = new Map(contacts.data.map(contact=>[contact.email,contact.consent_date + " · " + contact.consent_note]));
