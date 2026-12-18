@@ -29,7 +29,17 @@ $('openBrokerMarketing')?.addEventListener('click',()=>{
  const name=String(profile.full_name||user.user_metadata?.full_name||user.email||'').trim();
  const email=String(user.email||'').trim();
  if(!name||!email){notice('Your broker profile needs a name and email to open Marketing.',true);return;}
- window.VFCMarketing.open({id:user.id,broker:{name,email},delivery:async body=>{
+ const approvalFiles=apps.filter(a=>!a.qa_test&&a.submitted_at&&['approved','conditional_approval'].includes(a.status));
+ window.VFCMarketing.open({id:user.id,broker:{name,email},
+ approvalDeals:approvalFiles.map(a=>({id:a.id,label:[a.application_number,a.business_name].filter(Boolean).join(' · ')})),
+ loadApprovals:async id=>{
+  const file=approvalFiles.find(a=>a.id===id);
+  if(!file)return [];
+  const {data,error}=await db.rpc('vfc_deal_decision_history',{p_application:id});
+  if(error)throw error;
+  const decision=data?.[0];
+  return decision?.status===file.status?[{label:'Published client decision',status:decision.status,amount:decision.amount}]:[];
+ },delivery:async body=>{
   const {data,error}=await db.functions.invoke('vfc-marketing-send',{body});
   if(error){
    const detail=await error.context?.json?.().catch(()=>null);
@@ -203,7 +213,7 @@ function groupDealDocs(){
 }
 async function refresh(scroll=true){
  if(!authorized())return;
- const r=await db.from('applications').select('id,application_number,business_name,financing_product,requested_amount,status,submitted_at,created_at,deal_summary,clients(id,full_name,email,phone)').eq('broker_id',user.id).order('created_at',{ascending:false}).limit(250);
+ const r=await db.from('applications').select('id,application_number,business_name,financing_product,requested_amount,status,submitted_at,created_at,qa_test,deal_summary,clients(id,full_name,email,phone)').eq('broker_id',user.id).order('created_at',{ascending:false}).limit(250);
  if(r.error)throw r.error;apps=r.data||[];await refreshChatCounts().catch(()=>{});render();await refreshDashboardNotifications().catch(()=>{});
  if(selected){const exists=apps.find(a=>a.id===selected);if(exists)await openFile(selected,scroll);else{$('detail').innerHTML='';selected=null;showWorkspace('deals',false);}}
 }
