@@ -27,11 +27,13 @@ $('openMcaCalculator')?.addEventListener('click',event=>{
  const button=event.currentTarget;
  delete button.dataset.brokerName;
  delete button.dataset.brokerEmail;
+ delete button.dataset.brokerPhone;
  delete button.dataset.brokerId;
  if(!authorized())return;
  button.dataset.brokerId=user.id;
  button.dataset.brokerName=String(profile.full_name||user.user_metadata?.full_name||user.email||'').trim();
  button.dataset.brokerEmail=String(user.email||'').trim();
+ button.dataset.brokerPhone=String(user.phone||user.user_metadata?.phone||'').trim();
 },true);
 $('openBrokerMarketing')?.addEventListener('click',()=>{
  if(!authorized())return;
