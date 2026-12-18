@@ -22,6 +22,12 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     ['ctaUrl', 'Custom button link', 500],
   ];
 
+  const starters = [
+    ['Seasonal cash flow', 'Explain how business owners can prepare for a seasonal cash-flow gap. Include two practical steps and an invitation to discuss working capital options.'],
+    ['Equipment financing', 'Help business owners plan an equipment purchase. Explain what to prepare before requesting a quote and invite them to discuss financing options.'],
+    ['Funding approval story', 'Write a short, anonymized funding approval story using only the confirmed details I provide. Keep approval terms in a compact table and invite readers to explore eligibility.']
+  ];
+
   const companyEmail = 'info@vancouverfinancecompany.com';
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -66,6 +72,12 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
         <div class="mk-compose">
           <form class="mk-ai">
             <h3>AI Newsletter Composer</h3>
+            <label>Start with an idea
+              <select name="starter">
+                <option value="">Choose a newsletter idea</option>
+                ${starters.map(([label], index) => `<option value="${index}">${label}</option>`).join('')}
+              </select>
+            </label>
             <label>Describe your newsletter<textarea name="brief" rows="3" minlength="12" maxlength="3000" placeholder="Example: Help small businesses prepare for seasonal cash-flow gaps."></textarea></label>
             <details class="mk-reference"><summary>Use a reference PDF</summary>
             <label>Reference PDF <input name="reference" type="file" accept="application/pdf,.pdf"></label>
@@ -94,12 +106,12 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
           <div class="mk-actions"><button type="submit">Save draft</button><button type="button" class="mk-prepare-send">Prepare to send</button><button type="button" class="mk-download">Download HTML</button></div>
           <p role="status" class="mk-status">${saved ? 'Previous browser draft loaded. Save it to add it to Drafts.' : 'New draft'}</p>
         </form>
-        </div><section class="mk-preview"><h3>Email preview</h3><p class="mk-preview-subject"></p><iframe title="Newsletter preview" sandbox></iframe></section>
+        </div><section class="mk-preview"><h3>Email preview</h3><p class="mk-preview-subject"></p><p class="mk-inbox-snippet"></p><iframe title="Newsletter preview" sandbox></iframe></section>
       </div>
       <section class="mk-panel" data-panel="send" hidden><form class="mk-delivery">
         <h3>Send newsletter</h3>
         <label>Saved newsletter<select name="draft" required></select></label>
-        <p class="mk-sender"></p>
+        <p class="mk-sender"></p><div class="mk-send-inbox" hidden><p class="mk-preview-subject"></p><p class="mk-inbox-snippet"></p><p class="mk-inbox-review" role="status" hidden></p></div>
         <details class="mk-send-preview" hidden><summary>Preview saved newsletter</summary><iframe title="Saved newsletter preview" sandbox loading="lazy"></iframe></details>
         <label>Find a subscriber<input type="search" name="query" placeholder="Name or email"></label>
         <div class="mk-selection"><span role="status">0 selected</span><button type="button" class="mk-clear" disabled>Clear selection</button></div>
@@ -147,9 +159,14 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     }
     let dirty = false;
     let previewTimer;
+    function inboxSnippet(element, content) {
+      element.textContent = content.preheader?.trim() || 'No inbox preview text added.';
+    }
+
     function updatePreview() {
       const content = read();
       previewSubject.textContent = content.subject || 'Email subject';
+      inboxSnippet(dialog.querySelector('.mk-preview .mk-inbox-snippet'), content);
       preview.srcdoc = renderNewsletter(content, broker);
     }
     function markEdited() {
@@ -164,7 +181,23 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       previewTimer = setTimeout(updatePreview, 250);
     });
     const aiForm = dialog.querySelector('.mk-ai');
-    const generate = aiForm.querySelector('button');
+    const generate = aiForm.querySelector('button[type=submit]');
+    const starter = aiForm.elements.namedItem('starter');
+    const briefInput = aiForm.elements.namedItem('brief');
+    starter.addEventListener('change', () => {
+      if (!starter.value) return;
+      const [, prompt] = starters[Number(starter.value)];
+      const original = briefInput.value.trim();
+      const combined = original ? original + '\n\n' + prompt : prompt;
+      if (combined.length > briefInput.maxLength) {
+        aiStatus.textContent = 'Shorten your brief to make room for the starter.';
+      } else {
+        briefInput.value = combined;
+        aiStatus.textContent = '';
+        briefInput.focus();
+      }
+      starter.value = '';
+    });
     const aiStatus = dialog.querySelector('.mk-ai-status');
     let revision = 0;
     const checkAi = async () => {
@@ -309,6 +342,22 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       const item = workspace.drafts.find(draft => draft.id === draftSelect.value);
       const version = item ? item.id + ':' + item.updated_at : '';
       sendPreview.hidden = !item;
+      const inbox = dialog.querySelector('.mk-send-inbox');
+      inbox.hidden = !item;
+      if (item) {
+        const {content} = item;
+        inbox.querySelector('.mk-preview-subject').textContent = content.subject;
+        inboxSnippet(inbox.querySelector('.mk-inbox-snippet'), content);
+        const subject = content.subject?.trim() || '';
+        const snippet = content.preheader?.trim() || '';
+        const notes = [];
+        if (!snippet) notes.push('Add preview text to control what readers see next to the subject.');
+        else if (snippet.toLowerCase() === subject.toLowerCase()) notes.push('Use preview text that adds a detail to the subject.');
+        if (subject.length > 60) notes.push('Put the main point first so it is visible on smaller screens.');
+        const review = inbox.querySelector('.mk-inbox-review');
+        review.textContent = notes.join(' ');
+        review.hidden = !notes.length;
+      }
       if (version === shownVersion) return;
       shownVersion = version;
       sendPreview.querySelector('iframe').srcdoc = item ? renderNewsletter(item.content, broker) : '';
