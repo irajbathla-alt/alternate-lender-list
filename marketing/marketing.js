@@ -1,4 +1,4 @@
-import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=7";
+import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=8";
 
 (() => {
   'use strict';
@@ -104,7 +104,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
           </details>
           <details class="mk-button-fields"><summary>Customize newsletter button</summary>
           <label>Main website link<select name="ctaTarget">
-            <option value="contact">Contact me</option>
+            <option value="contact">Contact Human Advisor</option>
             <option value="apply">Apply Now</option>
             <option value="eligibility">Check Eligibility</option>
             <option value="website">Visit Website</option>
