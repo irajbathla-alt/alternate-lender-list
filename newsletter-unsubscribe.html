@@ -4,17 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
   <title>Unsubscribe | Vancouver Finance Company Inc.</title>
   <style>
     body{margin:0;background:#f5f5f5;color:#222;font:16px system-ui,sans-serif}
-    main{max-width:34rem;margin:12vh auto;padding:24px;background:#fff;border-radius:12px}
+    main{box-sizing:border-box;width:min(34rem,calc(100% - 32px));margin:10vh auto;padding:24px;background:#fff;border:1px solid #ddd;border-radius:12px}\n    .brand{font-size:13px;letter-spacing:.06em;text-transform:uppercase}\n    h1{font:normal clamp(24px,5vw,34px) Georgia,serif}
     button{font:inherit;padding:10px 16px;border:0;border-radius:6px;background:#222;color:#fff}
     button:disabled{opacity:.6}
   </style>
 </head>
 <body>
   <main>
+    <p class="brand">Vancouver Finance Company Inc.</p>
     <h1>Unsubscribe from VFC newsletters</h1>
+    <p id="description">Confirm below to stop receiving marketing newsletters from VFC.</p>
     <button type="button" id="unsubscribe">Unsubscribe</button>
     <p id="status" role="status"></p>
   </main>
@@ -22,18 +25,29 @@
     const token = location.hash.slice(1);
     const button = document.getElementById('unsubscribe');
     const status = document.getElementById('status');
+    const title = document.querySelector('h1');
+    const description = document.getElementById('description');
     if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(token)) {
-      button.disabled = true;
-      status.textContent = 'This unsubscribe link is invalid.';
+      button.hidden = true;
+      description.textContent = 'Open the unsubscribe link from a VFC newsletter, or contact info@vancouverfinancecompany.com.';
     }
     button.onclick = async () => {
       button.disabled = true;
+      status.textContent = 'Updating your email preferences…';
       try {
         const url = new URL('https://wyejyzxecvvspdruryzh.supabase.co/functions/v1/vfc-marketing-send');
         url.searchParams.set('unsubscribe', token);
         const response = await fetch(url,{method:'POST'});
+        if (response.status === 400 || response.status === 404) {
+          button.hidden = true;
+          status.textContent = 'This link is invalid. Contact info@vancouverfinancecompany.com for help.';
+          return;
+        }
         if (!response.ok) throw Error();
-        status.textContent = 'You have been unsubscribed from VFC newsletters.';
+        title.textContent = 'You’re unsubscribed';
+        description.textContent = 'Your email has been removed from the active VFC newsletter audience.';
+        button.hidden = true;
+        status.textContent = 'Unsubscribe confirmed.';
         history.replaceState(null,'',location.pathname);
       } catch {
         button.disabled = false;
