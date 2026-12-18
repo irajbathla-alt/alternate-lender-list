@@ -44,10 +44,10 @@ dialog.vfc-mca::backdrop{background:transparent;backdrop-filter:none}
   margin:0;
   padding:12px;
   border:1px solid var(--mca-line);
-  border-radius:12px;
+  border-radius:999px;
   background:#fff;
   cursor:pointer;
-  min-height:64px;
+  min-height:44px;
 }
 .vfc-mca .mca-options label:has(input[value="weekly"]){--schedule:#1f5a9f;--schedule-tint:#f4f7fb}
 .vfc-mca .mca-options label:has(input:checked){
@@ -96,3 +96,9 @@ dialog.vfc-mca::backdrop{background:transparent;backdrop-filter:none}
   .vfc-mca .mca-inputs{grid-template-columns:minmax(0,1fr)}
   .vfc-mca .mca-options label{padding:8px;gap:6px}
 }
+
+.vfc-mca .mca-options small{display:none}
+.vfc-mca .mca-options label{justify-content:center;padding:8px 12px}
+.vfc-mca .mca-range-field{min-width:0;grid-column:1/-1;padding:12px;border:1px solid var(--mca-line);border-radius:12px;background:#fff}
+.vfc-mca .mca-range-field input[type="range"]{display:block;width:100%;min-height:26px;margin:8px 0 2px;padding:0;border:0;background:transparent;accent-color:#333;cursor:pointer}
+.vfc-mca .mca-scale{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mca-muted)}
