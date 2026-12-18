@@ -24,10 +24,11 @@
         while (i < lines.length) {
           const row = cells(lines[i]);
           if (row.length !== columns.length) break;
-          rows.push(row);
+          if (row.some(Boolean)) rows.push(row);
           i++;
         }
         i--;
+        if (!rows.length) continue;
         // A single wide approval record stays readable on phones as a label/value table.
         const content = rows.length === 1 && columns.length > 2
           ? '<tbody>' + columns.map((label, index) =>
@@ -36,7 +37,7 @@
           : '<thead><tr>' + columns.map(label => '<th scope="col" style="' + headerStyle + '">' + escape(label) + '</th>').join('') +
             '</tr></thead><tbody>' + rows.map(row => '<tr>' + row.map(cell => '<td style="' + cellStyle + '">' + escape(cell) + '</td>').join('') + '</tr>').join('') + '</tbody>';
         markup.push('<table width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse;margin:8px 0;font-size:14px">' + content + '</table>');
-      } else if (lines[i].trim()) {
+      } else if (lines[i].trim() && !/^\s*\|[\s|:\-]*$/.test(lines[i])) {
         markup.push('<div style="line-height:1.6">' + escape(lines[i]) + '</div>');
       } else if (i > 0 && i < lines.length - 1) {
         markup.push('<br>');
@@ -77,7 +78,7 @@ export function renderNewsletter(draft, broker, unsubscribe = "") {
     const section = (title, body, image) => title || body || image ? `
       <tr><td style="padding:18px 24px;border-top:1px solid #ddd">
         ${picture(image, title || 'Business financing resource')}
-        <h2 style="font:normal 24px Georgia,serif;margin:0 0 7px">${escape(title)}</h2>
+        ${title ? `<h2 style="font:normal 24px Georgia,serif;margin:0 0 7px">${escape(title)}</h2>` : ''}
         ${renderBody(body)}
       </td></tr>` : '';
     return `<!doctype html><html lang="en"><meta charset="utf-8">
