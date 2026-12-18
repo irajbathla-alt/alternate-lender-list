@@ -1,9 +1,9 @@
+import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=1";
+
 (() => {
   'use strict';
 
   const company = 'Vancouver Finance Company Inc.';
-  const website = 'https://vancouverfinancecompany.com/';
-  const companyEmail = 'info@vancouverfinancecompany.com';
   const fields = [
     ['subject', 'Email subject', 160],
     ['preheader', 'Preview text', 180],
@@ -19,7 +19,6 @@
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);
-  const paragraphs = value => escape(value).replace(/\r?\n/g, '<br>');
 
   function defaults(broker) {
     return {
@@ -37,44 +36,7 @@
     };
   }
 
-  function renderNewsletter(draft, broker) {
-    const sender = broker?.name || company;
-    const email = broker?.email || companyEmail;
-    const contact = email ? 'mailto:' + encodeURIComponent(email).replace(/%40/g, '@') : website;
-    const edition = escape(draft.edition || 'Business financing update');
-    const section = (title, body) => title || body ? `
-      <tr><td style="padding:18px 24px;border-top:1px solid #ddd">
-        <h2 style="font:normal 24px Georgia,serif;margin:0 0 7px">${escape(title)}</h2>
-        <p style="margin:0;line-height:1.6">${paragraphs(body)}</p>
-      </td></tr>` : '';
-    return `<!doctype html><html lang="en"><meta charset="utf-8">
-      <meta name="viewport" content="width=device-width, initial-scale=1">
-      <title>${escape(draft.subject)}</title>
-      <body style="margin:0;background:#efefef;color:#202020;font:15px Arial,sans-serif">
-        <div style="display:none;max-height:0;overflow:hidden">${escape(draft.preheader)}</div>
-        <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:600px;margin:auto;background:#fff">
-          <tr><td style="background:#222;color:#fff;padding:24px;border-bottom:4px solid #8197a9">
-            <p style="margin:0;font-size:12px;letter-spacing:1px;text-transform:uppercase">${escape(sender)}</p>
-            ${broker ? `<p style="margin:5px 0 0;font-size:12px;color:#ddd">${company}</p>` : ''}
-            <p style="margin:26px 0 8px;font-size:12px;color:#ddd">${edition}</p>
-            <h1 style="margin:0;font:normal 34px Georgia,serif">${escape(draft.title)}</h1>
-          </td></tr>
-          <tr><td style="padding:22px 24px;line-height:1.65">${paragraphs(draft.intro)}</td></tr>
-          ${section(draft.firstTitle, draft.firstBody)}
-          ${section(draft.secondTitle, draft.secondBody)}
-          <tr><td style="padding:8px 24px 24px">
-            <a href="${escape(contact)}" style="display:inline-block;padding:12px 17px;background:#222;color:#fff;border-radius:5px;text-decoration:none">${broker && email ? 'Contact ' + escape(sender) : 'Contact Vancouver Finance Company'}</a>
-          </td></tr>
-          <tr><td style="background:#e9e9e9;padding:16px 24px;font-size:12px;line-height:1.5">
-            <strong>${escape(sender)}</strong>${email ? `<br><a href="${escape(contact)}" style="color:#222">${escape(email)}</a>` : ''}
-            <br><a href="${website}" style="color:#222">vancouverfinancecompany.com</a>
-            <p style="margin:8px 0 0">All approvals are subject to lender discretion and due diligence.</p>
-          </td></tr>
-        </table>
-      </body></html>`;
-  }
-
-  function open({id, broker = null, ai}) {
+  function open({id, broker = null, ai, delivery}) {
     if (!id || (broker && !broker.name) || document.querySelector('.vfc-marketing[open]')) return;
     const storageKey = 'vfc-newsletter-v1:' + (broker ? 'broker:' : 'admin:') + id;
     let saved;
@@ -101,7 +63,16 @@
             : `<input name="${name}" maxlength="${max}" ${name === 'subject' || name === 'title' ? 'required' : ''}>`}</label>`).join('')}
           <div class="mk-actions"><button type="submit">Save draft</button><button type="button" class="mk-download">Download HTML</button></div>
           <p role="status" class="mk-status">${saved ? 'Draft loaded from this browser.' : 'Drafts are saved in this browser.'}</p>
-        </form></div>
+        </form>
+          <form class="mk-delivery">
+            <h3>Send to clients</h3>
+            <label>Find a client<input type="search" name="query" placeholder="Name, business or email"></label>
+            <div class="mk-clients" aria-label="Newsletter recipients"></div>
+            <label>Consent record<input name="consent" required minlength="5" maxlength="500" placeholder="Where and when these clients opted in"></label>
+            <label class="mk-check"><input name="confirmed" type="checkbox" required> The selected clients agreed to receive newsletters.</label>
+            <button type="submit" disabled>Send newsletter</button>
+            <p class="mk-delivery-status" role="status">Loading clients…</p>
+          </form></div>
         <section class="mk-preview"><h3>Preview</h3><iframe title="Newsletter preview" sandbox></iframe></section>
       </div>`;
     const form = dialog.querySelector('.mk-editor');
@@ -170,6 +141,71 @@
         status.textContent = 'Browser storage is unavailable. Download the newsletter to keep a copy.';
       }
     });
+    const deliveryForm = dialog.querySelector('.mk-delivery');
+    const clientsRoot = deliveryForm.querySelector('.mk-clients');
+    const send = deliveryForm.querySelector('button');
+    const deliveryStatus = deliveryForm.querySelector('[role=status]');
+    const recipients = new Set();
+    let clients = [];
+    let pending = false;
+    let priorSend;
+
+    function showClients() {
+      const query = deliveryForm.elements.namedItem('query').value.trim().toLowerCase();
+      clientsRoot.replaceChildren();
+      for (const client of clients) {
+        if (query && ![client.name, client.business, client.email].join(' ').toLowerCase().includes(query)) continue;
+        const label = document.createElement('label');
+        label.className = 'mk-check';
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.value = client.id;
+        box.checked = recipients.has(client.id);
+        label.append(box, document.createTextNode((client.business || client.name || client.email) + ' · ' + client.email));
+        clientsRoot.append(label);
+      }
+      if (!clientsRoot.childElementCount) clientsRoot.textContent = 'No matching clients.';
+      send.disabled = pending || recipients.size === 0;
+      send.textContent = recipients.size ? 'Send newsletter (' + recipients.size + ')' : 'Send newsletter';
+    }
+
+    deliveryForm.elements.namedItem('query').addEventListener('input', showClients);
+    clientsRoot.addEventListener('change', event => {
+      const box = event.target;
+      if (box.checked && recipients.size === 10) {
+        box.checked = false;
+        deliveryStatus.textContent = 'Select up to 10 clients at a time.';
+        return;
+      }
+      if (box.checked) recipients.add(box.value);
+      else recipients.delete(box.value);
+      showClients();
+    });
+    deliveryForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (pending || !recipients.size || !form.reportValidity()) return;
+      const draft = read();
+      const applicationIds = [...recipients].sort();
+      const consentNote = deliveryForm.elements.namedItem('consent').value.trim();
+      const signature = JSON.stringify([draft,applicationIds,consentNote]);
+      if (priorSend?.signature !== signature) priorSend = {signature,requestId:crypto.randomUUID()};
+      pending = true;
+      send.disabled = true;
+      deliveryStatus.textContent = 'Sending newsletter…';
+      try {
+        const {results} = await delivery({action:'send',requestId:priorSend.requestId,draft,applicationIds,consentNote,consentConfirmed:true});
+        const accepted = results.filter(item => item.status === 'accepted');
+        const remaining = results.filter(item => item.status !== 'accepted');
+        deliveryStatus.textContent = accepted.length + ' accepted by the mail server.' +
+          (remaining.length ? ' Delivery unconfirmed for ' + remaining.map(item => item.email).join(', ') + '.' : '');
+      } catch (error) {
+        deliveryStatus.textContent = error.message || 'Could not confirm newsletter delivery.';
+      } finally {
+        pending = false;
+        send.disabled = !recipients.size;
+      }
+    });
+
     dialog.querySelector('.mk-download').addEventListener('click', () => {
       if (!form.reportValidity()) return;
       const file = new Blob([renderNewsletter(read(), broker)], {type:'text/html;charset=utf-8'});
@@ -195,6 +231,17 @@
     updatePreview();
     dialog.showModal();
     void checkAi();
+    void (async () => {
+      try {
+        const result = await delivery({action:'clients'});
+        if (!dialog.open) return;
+        clients = result.clients;
+        deliveryStatus.textContent = clients.length ? '' : 'No eligible client addresses are available.';
+        showClients();
+      } catch (error) {
+        deliveryStatus.textContent = error.message || 'Client list unavailable.';
+      }
+    })();
   }
 
   window.VFCMarketing = Object.freeze({open});
