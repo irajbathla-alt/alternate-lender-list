@@ -4,7 +4,46 @@
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);
-  const paragraphs = value => escape(value).replace(/\r?\n/g, '<br>');
+  function renderBody(value) {
+    const lines = String(value ?? '').split(/\r?\n/);
+    const cells = line => {
+      const text = (line || '').trim().replace(/^\||\|$/g, '');
+      return text.includes('|') ? text.split('|').map(cell => cell.trim()) : [];
+    };
+    const cellStyle = 'padding:8px 10px;border:1px solid #ddd;text-align:left;vertical-align:top;overflow-wrap:anywhere';
+    const headerStyle = cellStyle + ';background:#f3f5f7;color:#222';
+    const markup = [];
+    for (let i = 0; i < lines.length; i++) {
+      const columns = cells(lines[i]);
+      const divider = cells(lines[i + 1]);
+      const firstRow = cells(lines[i + 2]);
+      if (columns.length > 1 && divider.length === columns.length &&
+          divider.every(cell => /^:?-{3,}:?$/.test(cell)) && firstRow.length === columns.length) {
+        const rows = [];
+        i += 2;
+        while (i < lines.length) {
+          const row = cells(lines[i]);
+          if (row.length !== columns.length) break;
+          rows.push(row);
+          i++;
+        }
+        i--;
+        // A single wide approval record stays readable on phones as a label/value table.
+        const content = rows.length === 1 && columns.length > 2
+          ? '<tbody>' + columns.map((label, index) =>
+            '<tr><th scope="row" style="' + headerStyle + '">' + escape(label) + '</th><td style="' + cellStyle + '">' + escape(rows[0][index]) + '</td></tr>'
+          ).join('') + '</tbody>'
+          : '<thead><tr>' + columns.map(label => '<th scope="col" style="' + headerStyle + '">' + escape(label) + '</th>').join('') +
+            '</tr></thead><tbody>' + rows.map(row => '<tr>' + row.map(cell => '<td style="' + cellStyle + '">' + escape(cell) + '</td>').join('') + '</tr>').join('') + '</tbody>';
+        markup.push('<table width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse;margin:8px 0;font-size:14px">' + content + '</table>');
+      } else if (lines[i].trim()) {
+        markup.push('<div style="line-height:1.6">' + escape(lines[i]) + '</div>');
+      } else if (i > 0 && i < lines.length - 1) {
+        markup.push('<br>');
+      }
+    }
+    return markup.join('');
+  }
 
 export function newsletterImageUrl(value) {
   if (typeof value !== 'string' || value.length > 500) return '';
@@ -39,7 +78,7 @@ export function renderNewsletter(draft, broker, unsubscribe = "") {
       <tr><td style="padding:18px 24px;border-top:1px solid #ddd">
         ${picture(image, title || 'Business financing resource')}
         <h2 style="font:normal 24px Georgia,serif;margin:0 0 7px">${escape(title)}</h2>
-        <p style="margin:0;line-height:1.6">${paragraphs(body)}</p>
+        ${renderBody(body)}
       </td></tr>` : '';
     return `<!doctype html><html lang="en"><meta charset="utf-8">
       <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -53,7 +92,7 @@ export function renderNewsletter(draft, broker, unsubscribe = "") {
             <p style="margin:26px 0 8px;font-size:12px;color:#ddd">${edition}</p>
             <h1 style="margin:0;font:normal 34px Georgia,serif">${escape(draft.title)}</h1>
           </td></tr>
-          <tr><td style="padding:22px 24px;line-height:1.65;background:#f3f5f7">${picture(draft.heroImage, draft.title)}${paragraphs(draft.intro)}</td></tr>
+          <tr><td style="padding:22px 24px;line-height:1.65;background:#f3f5f7">${picture(draft.heroImage, draft.title)}${renderBody(draft.intro)}</td></tr>
           ${section(draft.firstTitle, draft.firstBody, draft.firstImage)}
           ${section(draft.secondTitle, draft.secondBody, draft.secondImage)}
           <tr><td style="padding:8px 24px 24px">
