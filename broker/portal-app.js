@@ -23,6 +23,16 @@ const db=window.supabase.createClient(URL,KEY,{auth:{storageKey:'vfc-broker-auth
 let user=null,profile=null,apps=[],selected=null,detailData=null,working=false,listSort='newest',statusFilter='all',productFilter='all';
 function notice(text,bad=false,auth=false){const el=$(auth?'loginNotice':'notice');if(!el)return;el.textContent=text;el.className=bad?'portal-alert error':'portal-alert';el.hidden=!text;}
 function authorized(){return Boolean(user&&profile?.role==='broker'&&profile?.active&&!profile?.archived_at)}
+$('openMcaCalculator')?.addEventListener('click',event=>{
+ const button=event.currentTarget;
+ delete button.dataset.brokerName;
+ delete button.dataset.brokerEmail;
+ delete button.dataset.brokerId;
+ if(!authorized())return;
+ button.dataset.brokerId=user.id;
+ button.dataset.brokerName=String(profile.full_name||user.user_metadata?.full_name||user.email||'').trim();
+ button.dataset.brokerEmail=String(user.email||'').trim();
+},true);
 $('openBrokerMarketing')?.addEventListener('click',()=>{
  if(!authorized())return;
  if(!window.VFCMarketing){notice('Marketing is unavailable. Refresh the portal and try again.',true);return;}
