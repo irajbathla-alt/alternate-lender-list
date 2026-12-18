@@ -102,3 +102,45 @@ dialog.vfc-mca::backdrop{background:transparent;backdrop-filter:none}
 .vfc-mca .mca-range-field{min-width:0;grid-column:1/-1;padding:12px;border:1px solid var(--mca-line);border-radius:12px;background:#fff}
 .vfc-mca .mca-range-field input[type="range"]{display:block;width:100%;min-height:26px;margin:8px 0 2px;padding:0;border:0;background:transparent;accent-color:#333;cursor:pointer}
 .vfc-mca .mca-scale{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mca-muted)}
+
+dialog.vfc-mca{
+  width:min(720px,calc(100% - 20px));
+  background:#f7f7f5;
+  border-color:#d8d8d3;
+}
+.vfc-mca header{background:#262626;padding:clamp(18px,4vw,28px);border-bottom:1px solid #444}
+.vfc-mca header h2{font-size:clamp(24px,5vw,34px);letter-spacing:-.025em}
+.vfc-mca header p{font-size:13px}
+.vfc-mca .mk-panel{padding:clamp(15px,4vw,28px)}
+.vfc-mca .mca-frequency legend{font-size:13px}
+.vfc-mca .mca-options{background:#ecece9;padding:4px;border-radius:999px;gap:5px}
+.vfc-mca .mca-options label{border-color:transparent;background:transparent;min-height:40px}
+.vfc-mca .mca-options label:has(input:checked){background:#fff;box-shadow:0 1px 5px #2222;border-color:var(--schedule)}
+.vfc-mca .mca-inputs{align-items:start;gap:14px;margin:18px 0}
+.vfc-mca .mca-range-field{padding:14px;border-radius:14px;border-color:#deded8}
+.vfc-mca .mca-range-field label{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+.vfc-mca .mca-range-field input[type="number"]{
+  width:min(45%,144px);text-align:end;background:#f7f7f5;font-variant-numeric:tabular-nums;
+}
+.vfc-mca .mca-range-field input[type="range"]{appearance:none;min-height:28px;--mca-progress:0%}
+.vfc-mca .mca-range-field input[type="range"]::-webkit-slider-runnable-track{
+  height:5px;border-radius:999px;background:linear-gradient(to right,#353535 var(--mca-progress),#dededa var(--mca-progress));
+}
+.vfc-mca .mca-range-field input[type="range"]::-moz-range-track{
+  height:5px;border-radius:999px;background:linear-gradient(to right,#353535 var(--mca-progress),#dededa var(--mca-progress));
+}
+.vfc-mca .mca-range-field input[type="range"]::-webkit-slider-thumb{
+  appearance:none;width:19px;height:19px;margin-top:-7px;border-radius:50%;background:#fff;border:2px solid #353535;box-shadow:0 2px 5px #2223;
+}
+.vfc-mca .mca-range-field input[type="range"]::-moz-range-thumb{
+  box-sizing:border-box;width:19px;height:19px;border-radius:50%;background:#fff;border:2px solid #353535;box-shadow:0 2px 5px #2223;
+}
+.vfc-mca .mk-panel>button[type="submit"]{border-radius:999px;min-height:48px}
+.vfc-mca .mca-primary{
+  padding:16px 18px;background:#fff;border-color:#deded8;border-left:4px solid #86a8ce;
+}
+.vfc-mca .mca-primary strong{font:normal clamp(30px,7vw,44px)/1.1 Georgia,serif}
+.vfc-mca .mca-result:not(.mca-primary){border-color:#deded8}
+.vfc-mca .mca-print-button{border-radius:999px}
