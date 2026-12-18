@@ -66,44 +66,77 @@ Deno.serve(async (req) => {
     } : null;
     if (broker && (!broker.name || !validEmail(broker.email))) return json({error:"A broker name and account email are required."},400);
 
-    let records = db.from("applications").select("id,business_name,application_number,clients!inner(full_name,email,archived_at,broker_id)")
-      .is("archived_at",null).eq("qa_test",false).is("clients.archived_at",null);
-    if (broker) records = records.eq("broker_id",actor).eq("clients.broker_id",actor);
-    else records = records.not("submitted_at","is",null);
-
-    const list = body?.action === "clients";
-    const ids = body?.applicationIds;
-    if (!list && (body?.action !== "send" || !uuid(body.requestId) || !Array.isArray(ids) ||
-        ids.length < 1 || ids.length > 10 || new Set(ids).size !== ids.length || !ids.every(uuid))) {
-      return json({error:"Select up to 10 clients and provide a valid send request."},400);
+    const scope = broker ? "broker:" + actor : "company";
+    const drafts = () => db.from("vfc_newsletter_drafts");
+    const audience = () => db.from("vfc_newsletter_audience");
+    const action = body?.action;
+    if (action === "workspace") {
+      const [saved,contacts,history] = await Promise.all([
+        drafts().select("id,content,updated_at").eq("scope",scope).order("updated_at",{ascending:false}).limit(100),
+        audience().select("id,name,email,consent_date").eq("scope",scope).is("removed_at",null).order("name").limit(500),
+        db.from("vfc_newsletter_deliveries").select("subject,recipient,status,created_at")
+          .eq("actor_id",actor).order("created_at",{ascending:false}).limit(100),
+      ]);
+      if (saved.error || contacts.error || history.error) throw Error("Workspace unavailable");
+      const emails = (contacts.data || []).map(contact => contact.email);
+      const blocked = emails.length ? await db.from("vfc_newsletter_suppressions").select("email").in("email",emails) : {data:[],error:null};
+      if (blocked.error) throw blocked.error;
+      const suppressed = new Set(blocked.data?.map(row => row.email));
+      return json({drafts:saved.data,audience:contacts.data?.filter(row=>!suppressed.has(row.email)),history:history.data});
     }
-    const note = typeof body?.consentNote === "string" ? body.consentNote.trim() : "";
-    if (!list && (body.consentConfirmed !== true || note.length < 5 || note.length > 500)) {
-      return json({error:"Confirm newsletter consent and record where it was obtained."},400);
+    if (action === "add-audience") {
+      const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      const name = typeof body.name === "string" ? body.name.trim().slice(0,160) : "";
+      const note = typeof body.consentNote === "string" ? body.consentNote.trim().slice(0,500) : "";
+      const date = typeof body.consentDate === "string" ? body.consentDate : "";
+      if (!validEmail(email) || !name || note.length < 5 || body.confirmed !== true ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) || date > new Date().toISOString().slice(0,10)) {
+        return json({error:"Enter the contact and record their newsletter consent."},400);
+      }
+      const blocked = await db.from("vfc_newsletter_suppressions").select("email").eq("email",email).maybeSingle();
+      if (blocked.error) throw blocked.error;
+      if (blocked.data) return json({error:"This email has unsubscribed."},409);
+      const result = await audience().insert({scope,name,email,consent_date:date,consent_note:note,recorded_by:actor});
+      if (result.error?.code === "23505") return json({error:"This email is already recorded in your audience."},409);
+      if (result.error) throw result.error;
+      return json({saved:true});
     }
-    records = list ? records.order("application_number",{ascending:false}).limit(250) : records.in("id",ids);
-    const {data:rows,error:rowsError} = await records;
-    if (rowsError) throw rowsError;
-    const clients = (rows || []).flatMap((row:any) => {
-      const email = String(row.clients?.email || "").trim().toLowerCase();
-      return validEmail(email) ? [{id:row.id,name:row.clients.full_name,business:row.business_name,email}] : [];
-    });
-    const emails = [...new Set(clients.map(client => client.email))];
-    const suppression = emails.length ? await db.from("vfc_newsletter_suppressions").select("email").in("email",emails) : {data:[],error:null};
-    if (suppression.error) throw suppression.error;
-    const blocked = new Set(suppression.data?.map(row => row.email));
-    const eligible = clients.filter(client => !blocked.has(client.email));
-    if (list) return json({clients:[...new Map(eligible.reverse().map(client => [client.email,client])).values()].reverse()});
-    if (clients.length !== ids.length || eligible.length !== ids.length) return json({error:"One or more recipients are unavailable or unsubscribed."},409);
-
-    const draft = Object.fromEntries(Object.entries(fieldLimits).map(([field,limit]) => [
-      field, typeof body.draft?.[field] === "string" ? body.draft[field].trim().slice(0,limit) : "",
-    ]));
-    if (['heroImage','firstImage','secondImage'].some(field => draft[field] && !newsletterImageUrl(draft[field]))) {
-      return json({error:"Newsletter images need public HTTPS links."},400);
+    if (action === "remove-audience" && uuid(body.id)) {
+      const result = await audience().update({removed_at:new Date().toISOString()}).eq("scope",scope).eq("id",body.id).is("removed_at",null);
+      if (result.error) throw result.error;
+      return json({saved:true});
     }
-    draft.subject = draft.subject.replace(/[\r\n]+/g," ");
-    if (!draft.subject || !draft.title || !draft.intro) return json({error:"Add a subject, headline and introduction."},400);
+    if (action === "save-draft") {
+      const content = Object.fromEntries(Object.entries(fieldLimits).map(([field,limit]) => [
+        field, typeof body.draft?.[field] === "string" ? body.draft[field].trim().slice(0,limit) : "",
+      ]));
+      content.subject = content.subject.replace(/[\r\n]+/g," ");
+      if (!content.subject || !content.title || !content.intro) return json({error:"Add a subject, headline and introduction."},400);
+      if (["heroImage","firstImage","secondImage"].some(field => content[field] && !newsletterImageUrl(content[field]))) {
+        return json({error:"Newsletter images need public HTTPS links."},400);
+      }
+      const row = {content,updated_at:new Date().toISOString()};
+      if (body.id != null && !uuid(body.id)) return json({error:"Invalid draft."},400);
+      const save = body.id ? drafts().update(row).eq("scope",scope).eq("id",body.id) : drafts().insert({...row,scope});
+      const {data,error} = await save.select("id,content,updated_at").maybeSingle();
+      if (error) throw error;
+      if (!data) return json({error:"Draft unavailable."},404);
+      return json({draft:data});
+    }
+    const ids = body?.audienceIds;
+    if (action !== "send" || !uuid(body.requestId) || !uuid(body.draftId) || !Array.isArray(ids) ||
+        ids.length < 1 || ids.length > 10 || new Set(ids).size !== ids.length || !ids.every(uuid)) {
+      return json({error:"Choose a saved newsletter and up to 10 subscribers."},400);
+    }
+    const [saved,contacts] = await Promise.all([
+      drafts().select("content").eq("scope",scope).eq("id",body.draftId).maybeSingle(),
+      audience().select("email,consent_note,consent_date").eq("scope",scope).is("removed_at",null).in("id",ids),
+    ]);
+    if (saved.error || contacts.error) throw Error("Send data unavailable");
+    if (!saved.data || contacts.data?.length !== ids.length) return json({error:"The draft or one of the subscribers is unavailable."},409);
+    const draft = saved.data.content;
+    const emails = contacts.data.map(contact=>contact.email);
+    const notes = new Map(contacts.data.map(contact=>[contact.email,contact.consent_date + " · " + contact.consent_note]));
     const password = Deno.env.get("VFC_BROKER_ALERT_SMTP_PASSWORD");
     if (!password) return json({error:"The VFC newsletter sender is unavailable."},503);
     const mailer = nodemailer.createTransport({
@@ -113,7 +146,7 @@ Deno.serve(async (req) => {
     try {
       const results = await Promise.all(emails.map(async (email) => {
         const key = {actor_id:actor,request_id:body.requestId,recipient:email};
-        const claim = await db.from("vfc_newsletter_deliveries").insert({...key,subject:draft.subject,consent_note:note})
+        const claim = await db.from("vfc_newsletter_deliveries").insert({...key,subject:draft.subject,consent_note:notes.get(email)})
           .select("unsubscribe_token").single();
         if (claim.error?.code === "23505") {
           const previous = await db.from("vfc_newsletter_deliveries").select("status").match(key).maybeSingle();
