@@ -49,7 +49,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     };
   }
 
-  function open({id, broker = null, ai, delivery}) {
+  function open({id, broker = null, ai, delivery, approvalDeals = [], loadApprovals}) {
     if (!id || (broker && !broker.name) || document.querySelector('.vfc-marketing[open]')) return;
     const storageKey = 'vfc-newsletter-v1:' + (broker ? 'broker:' : 'admin:') + id;
     let saved;
@@ -70,6 +70,15 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
           <button type="button" data-view="preview" aria-pressed="false">Preview</button>
         </div>
         <div class="mk-compose">
+          ${loadApprovals ? `<details class="mk-edit-fields mk-approval">
+            <summary>Use an existing approval</summary>
+            <label>Application<select class="mk-approval-deal"><option value="">Choose an application</option>
+              ${approvalDeals.map(deal => `<option value="${escape(deal.id)}">${escape(deal.label)}</option>`).join('')}
+            </select></label>
+            <label class="mk-approval-choice" hidden>Approval<select></select></label>
+            <button type="button" class="mk-use-approval" disabled>Use approval in new draft</button>
+            <p class="mk-approval-status" role="status">${approvalDeals.length ? '' : 'No eligible applications are available.'}</p>
+          </details>` : ''}
           <form class="mk-ai">
             <h3>AI Newsletter Composer</h3>
             <label>Start with an idea
@@ -315,6 +324,75 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       tab('composer');
     }
     dialog.querySelector('.mk-new').onclick = () => loadDraft(null);
+    if (loadApprovals) {
+      const deal = dialog.querySelector('.mk-approval-deal');
+      const choice = dialog.querySelector('.mk-approval-choice');
+      const offers = choice.querySelector('select');
+      const use = dialog.querySelector('.mk-use-approval');
+      const approvalStatus = dialog.querySelector('.mk-approval-status');
+      const currency = new Intl.NumberFormat('en-CA', {style:'currency', currency:'CAD'});
+      let request = 0;
+      let approvals = [];
+      deal.onchange = async () => {
+        const version = ++request;
+        approvals = [];
+        choice.hidden = true;
+        use.disabled = true;
+        approvalStatus.textContent = '';
+        if (!deal.value) return;
+        approvalStatus.textContent = 'Loading approval records…';
+        try {
+          const records = await loadApprovals(deal.value);
+          if (version !== request || !dialog.open) return;
+          approvals = records.filter(record => ['approved','conditional_approval'].includes(record.status) &&
+            Number.isFinite(Number(record.amount)) && Number(record.amount) > 0);
+          offers.replaceChildren(...approvals.map((record, index) => new Option(
+            record.label + ' · ' + currency.format(record.amount), String(index)
+          )));
+          choice.hidden = !approvals.length;
+          use.disabled = !approvals.length;
+          approvalStatus.textContent = approvals.length ? '' : 'No current approval with a recorded amount for this application.';
+        } catch {
+          if (version === request) approvalStatus.textContent = 'Could not load approval records. Select the application again to retry.';
+        }
+      };
+      use.onclick = () => {
+        const approval = approvals[Number(offers.value)];
+        if (!approval || saving || (dirty && !confirm('Replace the unsaved edits with a new approval draft?'))) return;
+        const conditional = approval.status === 'conditional_approval';
+        const amount = currency.format(approval.amount);
+        const min = Number(approval.amountMin);
+        const amountText = min > 0 && min < Number(approval.amount) ? currency.format(min) + '–' + amount : amount;
+        const rows = [[conditional ? 'Conditionally approved amount' : 'Approved amount', amountText]];
+        if (typeof approval.term === 'string' && /^\d{1,3}\s*(days?|weeks?|months?|years?)$/i.test(approval.term.trim())) {
+          rows.push(['Term', approval.term.trim()]);
+        }
+        if (Number.isFinite(Number(approval.payment)) && Number(approval.payment) > 0) {
+          const frequency = String(approval.frequency || '').toLowerCase();
+          rows.push(['Payment', currency.format(approval.payment) +
+            (['daily','weekly','biweekly','monthly'].includes(frequency) ? ' ' + frequency : '')]);
+        }
+        const outcome = conditional ? 'Conditional funding approval' : 'Business financing approved';
+        const title = amountText + ' in business financing ' + (conditional ? 'conditionally approved' : 'approved');
+        const content = {
+          subject:title, title, edition:outcome,
+          preheader:conditional ? 'A recent approval, subject to lender conditions.' : 'A recent business financing approval.',
+          intro:'A business client received ' + (conditional ? 'conditional approval' : 'approval') + ' for ' + amountText + ' in financing.',
+          firstTitle:'Approval at a glance',
+          firstBody:['| Term | Value |', '| --- | --- |', ...rows.map(([key, value]) => `| ${key} | ${value} |`)].join('\n'),
+          ctaTarget:ctaTarget.value, ctaLabel:form.elements.namedItem('ctaLabel').value,
+          ctaUrl:ctaUrl.value,
+        };
+        currentId = null;
+        editSession++;
+        for (const [name] of fields) form.elements.namedItem(name).value = content[name] ?? '';
+        updateButtonFields();
+        markEdited();
+        updatePreview();
+        status.textContent = 'Approval added to a new draft.';
+        approvalStatus.textContent = 'Approval added. Review the draft before saving.';
+      };
+    }
 
     function addRow(root, heading, detail, actionLabel, action) {
       const row = document.createElement('div');
