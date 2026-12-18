@@ -89,11 +89,9 @@ if (trigger) {
     const rows = [
       ['Advance amount', money.format(Number(fields.get('advance')))],
       ['Factor rate', String(Number(fields.get('factor')))],
-      ['Total repayment', format(estimate.total)],
       ['Financing cost', format(estimate.cost)],
       ['Payment frequency', selected === 'daily' ? 'Daily' : 'Weekly'],
       ['Estimated term', item.count + (selected === 'daily' ? ' payment days' : ' weeks')],
-      ['Scheduled payment', format(item.count === 1 ? item.final : item.regular)],
     ];
     if (item.count > 1 && item.final !== item.regular) rows.push(['Final payment', format(item.final)]);
     const page = window.open('', '_blank');
@@ -110,11 +108,43 @@ if (trigger) {
       parent.append(element);
       return element;
     };
-    add('style', 'body{margin:46px auto;padding:0 24px;max-width:680px;font:15px Arial,sans-serif;color:#202020}h1{font-size:30px;margin-top:30px}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:11px;border-bottom:1px solid #ddd}th{width:52%}small{display:block;margin-top:22px;line-height:1.5}', doc.head);
+    add('style', `
+      @page{size:letter;margin:.6in}
+      *{box-sizing:border-box}
+      body{max-width:690px;margin:36px auto;padding:0 20px;font:14px/1.45 Arial,sans-serif;color:#222}
+      header{border-top:4px solid #252525;padding-top:16px}
+      h1{font:32px/1.12 Georgia,serif;margin:14px 0 20px}
+      h2{font:21px Georgia,serif;margin:0 0 6px}
+      p{margin:0}
+      .contact,small,.caption{color:#4a4a4a;overflow-wrap:anywhere}
+      .summary,.signatures{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+      .summary div{border:1px solid #b7b7b7;border-radius:7px;padding:12px}
+      .summary strong{display:block;font:27px Georgia,serif;margin-top:4px}
+      table{border-collapse:collapse;width:100%;margin:15px 0}
+      th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #dedede}
+      th{width:52%;font-weight:600}
+      small{display:block;font-size:11px}
+      .ack{margin-top:23px;padding-top:13px;border-top:1px solid #777;break-inside:avoid}
+      .ack p{font-size:12px}
+      .signatures{grid-template-columns:1fr 1fr .6fr;gap:16px;margin-top:28px}
+      .signatures div{border-top:1px solid #444;padding-top:5px;font-size:11px}
+      @media print{body{margin:0;padding:0;max-width:none}}
+    `, doc.head);
     const brand = String(fields.get('brand') || '').trim();
-    if (brand) add('h2', brand);
-    add('p', trigger.dataset.brokerName + (trigger.dataset.brokerEmail ? ' · ' + trigger.dataset.brokerEmail : ''));
-    add('h1', 'Cash Advance Estimate');
+    const heading = add('header', '');
+    if (brand) add('h2', brand, heading);
+    add('p', trigger.dataset.brokerName + (trigger.dataset.brokerEmail ? ' · ' + trigger.dataset.brokerEmail : ''), heading).className = 'contact';
+    add('h1', 'Cash Advance Estimate', heading);
+    const summary = add('div', '');
+    summary.className = 'summary';
+    for (const [label, value] of [
+      ['Total repayment', format(estimate.total)],
+      [selected === 'daily' ? 'Daily payment' : 'Weekly payment', format(item.count === 1 ? item.final : item.regular)],
+    ]) {
+      const card = add('div', '', summary);
+      add('span', label, card).className = 'caption';
+      add('strong', value, card);
+    }
     const table = add('table', '');
     for (const [label, value] of rows) {
       const row = table.insertRow();
@@ -122,6 +152,13 @@ if (trigger) {
       add('td', value, row);
     }
     add('small', 'Illustrative estimate. Separate fees and holidays are excluded. Sales-based remittances can vary. Final terms are subject to the financing agreement.');
+    const acknowledgement = add('section', '');
+    acknowledgement.className = 'ack';
+    add('h2', 'Client acknowledgment', acknowledgement);
+    add('p', 'I acknowledge receipt of this estimate for review. Any financing agreement is signed separately.', acknowledgement);
+    const signatures = add('div', '', acknowledgement);
+    signatures.className = 'signatures';
+    for (const label of ['Client name', 'Client signature', 'Date']) add('div', label, signatures);
     page.focus();
     page.print();
   };
