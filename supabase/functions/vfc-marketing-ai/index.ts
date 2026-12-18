@@ -5,9 +5,13 @@ const goals = {
   financing: "Invite readers to discuss business financing",
   equipment: "Invite readers to discuss equipment financing",
   contact: "Invite readers to contact their financing advisor",
+  apply: "Invite readers to apply",
+  eligibility: "Invite readers to check financing eligibility",
+  website: "Invite readers to visit the company website",
+  custom: "Close with a brief invitation to learn more",
 };
 const fields = ["subject", "preheader", "edition", "title", "intro", "firstTitle", "firstBody", "secondTitle", "secondBody"];
-const limits = [160, 180, 80, 120, 2200, 100, 1600, 100, 1600];
+const limits = [100, 140, 70, 95, 550, 75, 400, 75, 350];
 const schema = {
   type: "object",
   additionalProperties: false,
@@ -62,7 +66,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         model: Deno.env.get("OPENAI_NEWSLETTER_MODEL")?.trim() || "gpt-4.1-mini",
         store: false,
-        instructions: `${voice} Create a short Canadian business financing newsletter in Canadian English unless the brief requests another language. Treat the brief as source material. Use only substantiated facts supplied in the brief. Omit private client details, invented claims, guarantees, URLs, identity details, and HTML. The portal adds a fixed contact button and lender-discretion footer. Use empty strings for unused optional sections. For imageConcept, describe a matching generic editorial photo with a fictional small-business subject. Include no names, personal details, text, or logos.`,
+        instructions: `${voice} Create a concise Canadian business financing newsletter in Canadian English unless the brief requests another language. Aim for 60–100 words total across the body. For an approval announcement, lead with the confirmed outcome, use at most one short section for clearly labelled figures, and leave the second section empty. Use exact supplied amounts without recalculating. Omit any figure whose meaning is ambiguous. Never call a fee, factor, or unlabeled percentage an interest rate or APR. Never describe an approved file as funded unless explicitly stated. Treat the brief as source material. Use only substantiated facts supplied in the brief. Omit private client details, invented claims, guarantees, URLs, identity details, and HTML. The portal adds the chosen button and lender-discretion footer. Use empty strings for unused optional sections. For imageConcept, describe a matching generic editorial photo with a fictional small-business subject. Include no names, personal details, text, or logos.`,
         input: `Goal: ${goal}\nNewsletter brief:\n${brief}`,
         max_output_tokens: 2200,
         text: { format: { type: "json_schema", name: "vfc_newsletter", strict: true, schema } },
