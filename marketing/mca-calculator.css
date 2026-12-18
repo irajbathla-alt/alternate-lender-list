@@ -14,12 +14,12 @@ dialog.vfc-mca{
 dialog.vfc-mca::backdrop{background:#0b1729ad}
 .vfc-mca header{
   padding:clamp(16px,4vw,26px);
-  background:linear-gradient(120deg,#132638,#1d374b);
+  background:#252525;
   color:#fff;
   border-bottom:0;
 }
 .vfc-mca header h2{font-size:clamp(21px,4.5vw,30px);line-height:1.16}
-.vfc-mca header p{color:#d4e1eb}
+.vfc-mca header p{color:#e0e0e0}
 .vfc-mca header .mk-close{
   color:#fff;
   background:#ffffff14;
@@ -37,7 +37,7 @@ dialog.vfc-mca::backdrop{background:#0b1729ad}
 }
 .vfc-mca .mca-options label{
   --schedule:#176647;
-  --schedule-tint:#edfaf3;
+  --schedule-tint:#f4f9f6;
   display:flex;
   align-items:center;
   gap:10px;
@@ -49,7 +49,7 @@ dialog.vfc-mca::backdrop{background:#0b1729ad}
   cursor:pointer;
   min-height:64px;
 }
-.vfc-mca .mca-options label:has(input[value="weekly"]){--schedule:#1f5a9f;--schedule-tint:#eff6ff}
+.vfc-mca .mca-options label:has(input[value="weekly"]){--schedule:#1f5a9f;--schedule-tint:#f4f7fb}
 .vfc-mca .mca-options label:has(input:checked){
   border-color:var(--schedule);
   background:var(--schedule-tint);
@@ -78,7 +78,7 @@ dialog.vfc-mca::backdrop{background:#0b1729ad}
   min-width:0;min-height:44px;border-color:var(--mca-line);border-radius:9px;background:#fff;color:var(--mca-ink);
 }
 .vfc-mca .mk-panel>button[type="submit"]{
-  width:100%;min-height:45px;border-radius:10px;background:#19364e;border-color:#19364e;color:#fff;font-weight:700;
+  width:100%;min-height:45px;border-radius:10px;background:#282828;border-color:#282828;color:#fff;font-weight:700;
 }
 .vfc-mca .mca-results{margin-top:18px}
 .vfc-mca .mca-result{
@@ -86,9 +86,9 @@ dialog.vfc-mca::backdrop{background:#0b1729ad}
 }
 .vfc-mca .mca-result span{font-size:13px;color:var(--mca-muted)}
 .vfc-mca .mca-primary{
-  grid-column:1/-1;background:#edf4fa; color:var(--mca-ink);border-color:#a0bfd7;
+  grid-column:1/-1;background:#fff; color:var(--mca-ink);border-color:var(--mca-line);border-left:3px solid #86a8ce;
 }
-.vfc-mca form:has(input[value="daily"]:checked) .mca-primary{background:#edfaf3;border-color:#93bea9}
+.vfc-mca form:has(input[value="daily"]:checked) .mca-primary{border-left-color:#78aa91}
 .vfc-mca .mca-primary strong{font-size:clamp(26px,6vw,36px);font-variant-numeric:tabular-nums;line-height:1.15}
 .vfc-mca .mca-print{margin-top:18px;padding-top:10px;border-top:1px solid var(--mca-line)}
 .vfc-mca .mk-status{margin-top:14px;color:var(--mca-muted)}
