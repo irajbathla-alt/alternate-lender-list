@@ -16,10 +16,20 @@ export function newsletterImageUrl(value) {
   }
 }
 
+const buttonOptions = {
+  apply: { url: "https://na4.documents.adobe.com/public/esignWidget?wid=CBFCIBAA3AAABLblqZhD-Y0hMf-j1ObJDT2g4od_O2eQksWeqmJMwWM2orkPVRUfXjPsdMDSKLK40Zmr9IJE*", label: 'Apply Now' },
+  eligibility: { url: website + 'eligibility/', label: 'Check Eligibility' },
+  website: { url: website, label: 'Visit Website' },
+};
+
 export function renderNewsletter(draft, broker, unsubscribe = "") {
     const sender = broker?.name || company;
     const email = broker?.email || companyEmail;
     const contact = email ? 'mailto:' + encodeURIComponent(email).replace(/%40/g, '@') : website;
+    const preset = Object.hasOwn(buttonOptions, draft.ctaTarget) ? buttonOptions[draft.ctaTarget] : null;
+    const buttonUrl = draft.ctaTarget === 'custom' ? newsletterImageUrl(draft.ctaUrl) || contact : preset?.url || contact;
+    const buttonText = draft.ctaLabel || preset?.label || (draft.ctaTarget === 'custom' ? 'Learn More' :
+      broker && email ? 'Contact ' + sender : 'Contact Vancouver Finance Company');
     const edition = escape(draft.edition || 'Business financing update');
     const picture = (value, alt) => {
       const src = newsletterImageUrl(value);
@@ -47,7 +57,7 @@ export function renderNewsletter(draft, broker, unsubscribe = "") {
           ${section(draft.firstTitle, draft.firstBody, draft.firstImage)}
           ${section(draft.secondTitle, draft.secondBody, draft.secondImage)}
           <tr><td style="padding:8px 24px 24px">
-            <a href="${escape(contact)}" style="display:inline-block;padding:12px 17px;background:#222;color:#fff;border-radius:5px;text-decoration:none">${broker && email ? 'Contact ' + escape(sender) : 'Contact Vancouver Finance Company'}</a>
+            <a href="${escape(buttonUrl)}" style="display:inline-block;padding:12px 17px;background:#222;color:#fff;border-radius:5px;text-decoration:none">${escape(buttonText)}</a>
           </td></tr>
           <tr><td style="background:#e9e9e9;padding:16px 24px;font-size:12px;line-height:1.5">
             <strong>${escape(sender)}</strong>${email ? `<br><a href="${escape(contact)}" style="color:#222">${escape(email)}</a>` : ''}
