@@ -23,6 +23,14 @@ const db=window.supabase.createClient(URL,KEY,{auth:{storageKey:'vfc-broker-auth
 let user=null,profile=null,apps=[],selected=null,detailData=null,working=false,listSort='newest',statusFilter='all',productFilter='all';
 function notice(text,bad=false,auth=false){const el=$(auth?'loginNotice':'notice');if(!el)return;el.textContent=text;el.className=bad?'portal-alert error':'portal-alert';el.hidden=!text;}
 function authorized(){return Boolean(user&&profile?.role==='broker'&&profile?.active&&!profile?.archived_at)}
+$('openBrokerMarketing')?.addEventListener('click',()=>{
+ if(!authorized())return;
+ if(!window.VFCMarketing){notice('Marketing is unavailable. Refresh the portal and try again.',true);return;}
+ const name=String(profile.full_name||user.user_metadata?.full_name||user.email||'').trim();
+ const email=String(user.email||'').trim();
+ if(!name||!email){notice('Your broker profile needs a name and email to open Marketing.',true);return;}
+ window.VFCMarketing.open({id:user.id,broker:{name,email}});
+});
 const settingsDialog=$('brokerSettings');
 const gmailButton=$('brokerGmailAction');
 const gmailStatus=$('brokerGmailStatus');
