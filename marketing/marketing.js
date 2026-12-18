@@ -1,4 +1,4 @@
-import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=2";
+import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=3";
 
 (() => {
   'use strict';
@@ -19,6 +19,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     ['secondImage', 'Second section image URL', 500],
   ];
 
+  const companyEmail = 'info@vancouverfinancecompany.com';
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);
@@ -58,22 +59,27 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
         <div>
           <form class="mk-ai">
             <h3>Draft with AI</h3>
-            <label>Newsletter brief<textarea name="brief" rows="3" minlength="12" maxlength="3000" required></textarea></label>
+            <label>Newsletter idea<textarea name="brief" rows="4" minlength="12" maxlength="3000" placeholder="Example: Help small businesses prepare for seasonal cash-flow gaps." required></textarea></label>
             <button type="submit" disabled>Generate newsletter</button>
             <p class="mk-ai-status" role="status">Checking AI availability…</p>
           </form>
           <form class="mk-editor">
+          <div class="mk-draft-title"><strong>Newsletter content</strong><span class="mk-draft-state">New draft</span></div>
+          <details class="mk-edit-fields"><summary>Edit text and images</summary>
           ${fields.map(([name,label,max,rows]) => `<label>${label}${rows
             ? `<textarea name="${name}" rows="${rows}" maxlength="${max}" ${name === 'intro' ? 'required' : ''}></textarea>`
             : `<input name="${name}" type="${name.endsWith('Image') ? 'url' : 'text'}" maxlength="${max}" ${name === 'subject' || name === 'title' ? 'required' : ''}>`}</label>`).join('')}
-          <div class="mk-actions"><button type="submit">Save draft</button><button type="button" class="mk-download">Download HTML</button></div>
+          </details>
+          <div class="mk-actions"><button type="submit">Save draft</button><button type="button" class="mk-prepare-send">Prepare to send</button><button type="button" class="mk-download">Download HTML</button></div>
           <p role="status" class="mk-status">${saved ? 'Previous browser draft loaded. Save it to add it to Drafts.' : 'New draft'}</p>
         </form>
-        </div><section class="mk-preview"><h3>Email preview</h3><iframe title="Newsletter preview" sandbox></iframe></section>
+        </div><section class="mk-preview"><h3>Email preview</h3><p class="mk-preview-subject"></p><iframe title="Newsletter preview" sandbox></iframe></section>
       </div>
       <section class="mk-panel" data-panel="send" hidden><form class="mk-delivery">
         <h3>Send newsletter</h3>
         <label>Saved newsletter<select name="draft" required></select></label>
+        <p class="mk-sender"></p>
+        <details class="mk-send-preview" hidden><summary>Preview saved newsletter</summary><iframe title="Saved newsletter preview" sandbox loading="lazy"></iframe></details>
         <label>Find a subscriber<input type="search" name="query" placeholder="Name or email"></label>
         <div class="mk-clients" aria-label="Newsletter recipients"></div>
         <button type="submit" disabled>Send newsletter</button><p class="mk-delivery-status" role="status"></p>
@@ -94,6 +100,10 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     const form = dialog.querySelector('.mk-editor');
     const status = form.querySelector('[role=status]');
     const preview = dialog.querySelector('iframe');
+    const editFields = dialog.querySelector('.mk-edit-fields');
+    const draftState = dialog.querySelector('.mk-draft-state');
+    const previewSubject = dialog.querySelector('.mk-preview-subject');
+    form.addEventListener('invalid', () => { editFields.open = true; }, true);
     for (const [name] of fields) form.elements.namedItem(name).value = draft[name] ?? '';
 
     function read() {
@@ -101,9 +111,18 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     }
     let dirty = false;
     let previewTimer;
-    function updatePreview() { preview.srcdoc = renderNewsletter(read(), broker); }
-    form.addEventListener('input', () => {
+    function updatePreview() {
+      const content = read();
+      previewSubject.textContent = content.subject || 'Email subject';
+      preview.srcdoc = renderNewsletter(content, broker);
+    }
+    function markEdited() {
+      revision++;
       dirty = true;
+      draftState.textContent = 'Unsaved changes';
+    }
+    form.addEventListener('input', () => {
+      markEdited();
       status.textContent = '';
       clearTimeout(previewTimer);
       previewTimer = setTimeout(updatePreview, 250);
@@ -112,7 +131,6 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     const generate = aiForm.querySelector('button');
     const aiStatus = dialog.querySelector('.mk-ai-status');
     let revision = 0;
-    form.addEventListener('input', () => { revision++; });
     const checkAi = async () => {
       try {
         const {ready} = await ai({action:'status'});
@@ -139,7 +157,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
         for (const [name] of fields) {
           if (!name.endsWith('Image') || generated[name]) form.elements.namedItem(name).value = generated[name] || '';
         }
-        dirty = true;
+        markEdited();
         updatePreview();
         aiStatus.textContent = imageWarning || 'Copy and hero image are ready to review.';
       } catch (error) {
@@ -163,6 +181,11 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     let workspace = {drafts:[],audience:[],history:[]};
     let pending = false;
     let priorSend;
+    let saving = false;
+    let editSession = 0;
+    let shownVersion = '';
+    const sendPreview = dialog.querySelector('.mk-send-preview');
+    dialog.querySelector('.mk-sender').textContent = 'From ' + (broker?.name || company) + ' · Replies to ' + (broker?.email || companyEmail);
 
     function tab(name) {
       for (const button of dialog.querySelectorAll('[data-tab]')) button.setAttribute('aria-pressed', String(button.dataset.tab === name));
@@ -173,11 +196,13 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     function loadDraft(item) {
       if (dirty && !confirm('Open another draft without saving your edits?')) return;
       currentId = item?.id || null;
+      editSession++;
       revision++;
       dirty = false;
       const content = item?.content || defaults(broker);
       for (const [name] of fields) form.elements.namedItem(name).value = content[name] || '';
-      status.textContent = currentId ? 'Saved draft' : 'New draft';
+      status.textContent = '';
+      draftState.textContent = currentId ? 'Saved draft' : 'New draft';
       updatePreview();
       tab('composer');
     }
@@ -204,6 +229,15 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     function clearList(root, items, empty) {
       root.replaceChildren();
       if (!items.length) root.textContent = empty;
+    }
+
+    function updateSendPreview() {
+      const item = workspace.drafts.find(draft => draft.id === draftSelect.value);
+      const version = item ? item.id + ':' + item.updated_at : '';
+      sendPreview.hidden = !item;
+      if (version === shownVersion) return;
+      shownVersion = version;
+      sendPreview.querySelector('iframe').srcdoc = item ? renderNewsletter(item.content, broker) : '';
     }
 
     function showClients() {
@@ -246,6 +280,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       for (const row of workspace.history) addRow(history,row.subject,
         row.recipient + ' · ' + ({accepted:'Accepted by mail server',failed:'Failed',sending:'Delivery unconfirmed'}[row.status] || row.status) + ' · ' + new Date(row.created_at).toLocaleString());
       showClients();
+      updateSendPreview();
     }
 
     async function refreshWorkspace() {
@@ -253,21 +288,48 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       if (dialog.open) renderWorkspace();
     }
 
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
+    async function saveDraft() {
+      if (saving || !form.reportValidity()) return null;
       const button = form.querySelector('button[type=submit]');
-      button.disabled = true;
       const at = revision;
+      const editing = currentId;
+      const session = editSession;
+      saving = true;
+      button.disabled = true;
       try {
-        const {draft:record} = await delivery({action:'save-draft',id:currentId,draft:read()});
-        currentId = record.id;
-        if (at === revision) dirty = false;
+        const {draft:record} = await delivery({action:'save-draft',id:editing,draft:read()});
+        if (session === editSession) currentId = record.id;
+        if (at === revision) {
+          dirty = false;
+          draftState.textContent = 'Saved draft';
+          try { localStorage.removeItem(storageKey); } catch {}
+        }
         status.textContent = 'Newsletter saved.';
-        try { localStorage.removeItem(storageKey); } catch {}
-        await refreshWorkspace();
-      } catch (error) { status.textContent = error.message || 'Could not save the newsletter.'; }
-      finally { button.disabled = false; }
+        workspace.drafts = [record, ...workspace.drafts.filter(item => item.id !== record.id)];
+        renderWorkspace();
+        return record;
+      } catch (error) {
+        status.textContent = error.message || 'Could not save the newsletter.';
+        return null;
+      } finally {
+        saving = false;
+        button.disabled = false;
+      }
+    }
+
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      void saveDraft();
     });
+    dialog.querySelector('.mk-prepare-send').onclick = async () => {
+      if (saving) return;
+      const record = dirty || !currentId ? await saveDraft() : workspace.drafts.find(item => item.id === currentId);
+      if (!record || dirty || record.id !== currentId || !dialog.open) return;
+      draftSelect.value = record.id;
+      updateSendPreview();
+      showClients();
+      tab('send');
+    };
 
     subscribers.addEventListener('submit', async event => {
       event.preventDefault();
@@ -284,7 +346,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       finally { button.disabled = false; }
     });
 
-    draftSelect.addEventListener('change',showClients);
+    draftSelect.addEventListener('change',() => { updateSendPreview(); showClients(); });
     deliveryForm.elements.namedItem('query').addEventListener('input',showClients);
     clientsRoot.addEventListener('change',event => {
       const box = event.target;
@@ -301,14 +363,16 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       event.preventDefault();
       if (pending || !recipients.size || !draftSelect.value) return;
       const draftId = draftSelect.value;
+      const draftVersion = workspace.drafts.find(item=>item.id===draftId)?.updated_at;
+      if (!draftVersion) return;
       const audienceIds = [...recipients].sort();
-      const signature = JSON.stringify([draftId,audienceIds]);
+      const signature = JSON.stringify([shownVersion,audienceIds]);
       if (priorSend?.signature !== signature) priorSend = {signature,requestId:crypto.randomUUID()};
       pending = true;
       send.disabled = true;
       deliveryStatus.textContent = 'Sending newsletter…';
       try {
-        const {results} = await delivery({action:'send',requestId:priorSend.requestId,draftId,audienceIds});
+        const {results} = await delivery({action:'send',requestId:priorSend.requestId,draftId,draftVersion,audienceIds});
         const accepted = results.filter(item=>item.status==='accepted').length;
         const remaining = results.filter(item=>item.status!=='accepted');
         deliveryStatus.textContent = accepted + ' accepted by the mail server.' +
