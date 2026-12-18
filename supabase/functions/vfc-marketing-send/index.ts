@@ -8,7 +8,7 @@ const company = "Vancouver Finance Company Inc.";
 const origins = new Set([website, "https://www.vancouverfinancecompany.com"]);
 const uuid = (value: unknown) => typeof value === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 const validEmail = (value: string) => value.length <= 254 && /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(value);
-const fieldLimits = {subject:160, preheader:180, edition:80, title:120, intro:2200, firstTitle:100, firstBody:1600, secondTitle:100, secondBody:1600, heroImage:500, firstImage:500, secondImage:500};
+const fieldLimits = {subject:160, preheader:180, edition:80, title:120, intro:2200, firstTitle:100, firstBody:1600, secondTitle:100, secondBody:1600, heroImage:500, firstImage:500, secondImage:500, ctaTarget:20, ctaLabel:60, ctaUrl:500};
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
@@ -114,6 +114,13 @@ Deno.serve(async (req) => {
       if (!content.subject || !content.title || !content.intro) return json({error:"Add a subject, headline and introduction."},400);
       if (["heroImage","firstImage","secondImage"].some(field => content[field] && !newsletterImageUrl(content[field]))) {
         return json({error:"Newsletter images need public HTTPS links."},400);
+      }
+      if (!content.ctaTarget) content.ctaTarget = "contact";
+      if (!["contact","apply","eligibility","website","custom"].includes(content.ctaTarget)) {
+        return json({error:"Choose a valid main website link."},400);
+      }
+      if (content.ctaTarget === "custom" && !newsletterImageUrl(content.ctaUrl)) {
+        return json({error:"Enter a valid HTTPS link for the newsletter button."},400);
       }
       const row = {content,updated_at:new Date().toISOString()};
       if (body.id != null && !uuid(body.id)) return json({error:"Invalid draft."},400);
