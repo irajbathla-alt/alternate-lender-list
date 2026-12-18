@@ -1,4 +1,4 @@
-import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=3";
+import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=4";
 
 (() => {
   'use strict';
@@ -17,6 +17,9 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     ['heroImage', 'Hero image URL', 500],
     ['firstImage', 'First section image URL', 500],
     ['secondImage', 'Second section image URL', 500],
+    ['ctaTarget', 'Main website link', 20],
+    ['ctaLabel', 'Button text', 60],
+    ['ctaUrl', 'Custom button link', 500],
   ];
 
   const companyEmail = 'info@vancouverfinancecompany.com';
@@ -58,15 +61,24 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       <div class="mk-workspace" data-panel="composer">
         <div>
           <form class="mk-ai">
-            <h3>Draft with AI</h3>
-            <label>Newsletter idea<textarea name="brief" rows="4" minlength="12" maxlength="3000" placeholder="Example: Help small businesses prepare for seasonal cash-flow gaps." required></textarea></label>
+            <h3>AI Newsletter Composer</h3>
+            <label>Describe your newsletter<textarea name="brief" rows="4" minlength="12" maxlength="3000" placeholder="Example: Help small businesses prepare for seasonal cash-flow gaps." required></textarea></label>
             <button type="submit" disabled>Generate newsletter</button>
             <p class="mk-ai-status" role="status">Checking AI availability…</p>
           </form>
           <form class="mk-editor">
+          <label>Main website link<select name="ctaTarget">
+            <option value="contact">Contact me</option>
+            <option value="apply">Apply Now</option>
+            <option value="eligibility">Check Eligibility</option>
+            <option value="website">Visit Website</option>
+            <option value="custom">Custom link</option>
+          </select></label>
+          <label>Button text<input name="ctaLabel" maxlength="60" placeholder="Use the default button text"></label>
+          <label class="mk-custom-link" hidden>Custom button link<input name="ctaUrl" type="url" maxlength="500" placeholder="https://"></label>
           <div class="mk-draft-title"><strong>Newsletter content</strong><span class="mk-draft-state">New draft</span></div>
           <details class="mk-edit-fields"><summary>Edit text and images</summary>
-          ${fields.map(([name,label,max,rows]) => `<label>${label}${rows
+          ${fields.filter(([name]) => !name.startsWith('cta')).map(([name,label,max,rows]) => `<label>${label}${rows
             ? `<textarea name="${name}" rows="${rows}" maxlength="${max}" ${name === 'intro' ? 'required' : ''}></textarea>`
             : `<input name="${name}" type="${name.endsWith('Image') ? 'url' : 'text'}" maxlength="${max}" ${name === 'subject' || name === 'title' ? 'required' : ''}>`}</label>`).join('')}
           </details>
@@ -105,6 +117,17 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     const previewSubject = dialog.querySelector('.mk-preview-subject');
     form.addEventListener('invalid', () => { editFields.open = true; }, true);
     for (const [name] of fields) form.elements.namedItem(name).value = draft[name] ?? '';
+    const ctaTarget = form.elements.namedItem('ctaTarget');
+    const ctaUrl = form.elements.namedItem('ctaUrl');
+    if (!ctaTarget.value) ctaTarget.value = 'contact';
+    function updateButtonFields() {
+      const custom = ctaTarget.value === 'custom';
+      dialog.querySelector('.mk-custom-link').hidden = !custom;
+      ctaUrl.required = custom;
+      ctaUrl.disabled = !custom;
+    }
+    ctaTarget.addEventListener('change', updateButtonFields);
+    updateButtonFields();
 
     function read() {
       return Object.fromEntries(fields.map(([name]) => [name, form.elements.namedItem(name).value.trim()]));
@@ -148,14 +171,14 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       generate.disabled = true;
       aiStatus.textContent = 'Creating newsletter copy and artwork…';
       try {
-        const {draft: generated, imageWarning} = await ai({action:'generate',brief,goal:'financing'});
+        const {draft: generated, imageWarning} = await ai({action:'generate',brief,goal:ctaTarget.value});
         if (!dialog.open) return;
         if (revision !== currentRevision) {
           aiStatus.textContent = 'The newsletter changed during generation. Generate again to replace it.';
           return;
         }
         for (const [name] of fields) {
-          if (!name.endsWith('Image') || generated[name]) form.elements.namedItem(name).value = generated[name] || '';
+          if (!name.startsWith('cta') && (!name.endsWith('Image') || generated[name])) form.elements.namedItem(name).value = generated[name] || '';
         }
         markEdited();
         updatePreview();
@@ -202,6 +225,8 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       const content = item?.content || defaults(broker);
       for (const [name] of fields) form.elements.namedItem(name).value = content[name] || '';
       status.textContent = '';
+      if (!ctaTarget.value) ctaTarget.value = 'contact';
+      updateButtonFields();
       draftState.textContent = currentId ? 'Saved draft' : 'New draft';
       updatePreview();
       tab('composer');
