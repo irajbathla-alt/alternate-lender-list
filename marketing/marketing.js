@@ -53,22 +53,34 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     dialog.className = 'vfc-marketing';
     dialog.setAttribute('aria-labelledby', 'vfc-marketing-title');
     dialog.innerHTML = `
-      <header><div><h2 id="vfc-marketing-title">Marketing</h2><p>Newsletter · ${escape(broker?.name || company)}</p></div>
+      <div class="mk-top"><header><div><h2 id="vfc-marketing-title">Marketing</h2><p>Newsletter · ${escape(broker?.name || company)}</p></div>
         <button type="button" class="mk-close" aria-label="Close marketing">×</button></header>
       <nav class="mk-tabs" aria-label="Marketing sections">
         <button type="button" data-tab="composer">Composer</button><button type="button" data-tab="send">Send Newsletter</button><button type="button" data-tab="drafts">Drafts</button><button type="button" data-tab="audience">Audience</button><button type="button" data-tab="history">Send History</button>
-      </nav>
+      </nav></div>
       <div class="mk-workspace" data-panel="composer">
-        <div>
+        <div class="mk-view-switch" aria-label="Composer view">
+          <button type="button" data-view="edit" aria-pressed="true">Compose</button>
+          <button type="button" data-view="preview" aria-pressed="false">Preview</button>
+        </div>
+        <div class="mk-compose">
           <form class="mk-ai">
             <h3>AI Newsletter Composer</h3>
-            <label>Describe your newsletter<textarea name="brief" rows="4" minlength="12" maxlength="3000" placeholder="Example: Help small businesses prepare for seasonal cash-flow gaps."></textarea></label>
+            <label>Describe your newsletter<textarea name="brief" rows="3" minlength="12" maxlength="3000" placeholder="Example: Help small businesses prepare for seasonal cash-flow gaps."></textarea></label>
+            <details class="mk-reference"><summary>Use a reference PDF</summary>
             <label>Reference PDF <input name="reference" type="file" accept="application/pdf,.pdf"></label>
-            <p class="mk-reference-note">Optional. PDF up to 3 MB. Sent to OpenAI for this draft and cleared from the form after use.</p>
+            <p class="mk-reference-note">Optional. PDF up to 3 MB. Sent to OpenAI for this draft and cleared from the form after use.</p></details>
             <button type="submit" disabled>Generate newsletter</button>
             <p class="mk-ai-status" role="status">Checking AI availability…</p>
           </form>
           <form class="mk-editor">
+          <div class="mk-draft-title"><h3>Newsletter content</h3><span class="mk-draft-state">New draft</span></div>
+          <details class="mk-edit-fields"><summary>Edit text and images</summary>
+          ${fields.filter(([name]) => !name.startsWith('cta')).map(([name,label,max,rows]) => `<label>${label}${rows
+            ? `<textarea name="${name}" rows="${rows}" maxlength="${max}" ${name === 'intro' ? 'required' : ''}></textarea>`
+            : `<input name="${name}" type="${name.endsWith('Image') ? 'url' : 'text'}" maxlength="${max}" ${name === 'subject' || name === 'title' ? 'required' : ''}>`}</label>`).join('')}
+          </details>
+          <details class="mk-button-fields"><summary>Customize newsletter button</summary>
           <label>Main website link<select name="ctaTarget">
             <option value="contact">Contact me</option>
             <option value="apply">Apply Now</option>
@@ -78,11 +90,6 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
           </select></label>
           <label>Button text<input name="ctaLabel" maxlength="60" placeholder="Use the default button text"></label>
           <label class="mk-custom-link" hidden>Custom button link<input name="ctaUrl" type="url" maxlength="500" placeholder="https://"></label>
-          <div class="mk-draft-title"><strong>Newsletter content</strong><span class="mk-draft-state">New draft</span></div>
-          <details class="mk-edit-fields"><summary>Edit text and images</summary>
-          ${fields.filter(([name]) => !name.startsWith('cta')).map(([name,label,max,rows]) => `<label>${label}${rows
-            ? `<textarea name="${name}" rows="${rows}" maxlength="${max}" ${name === 'intro' ? 'required' : ''}></textarea>`
-            : `<input name="${name}" type="${name.endsWith('Image') ? 'url' : 'text'}" maxlength="${max}" ${name === 'subject' || name === 'title' ? 'required' : ''}>`}</label>`).join('')}
           </details>
           <div class="mk-actions"><button type="submit">Save draft</button><button type="button" class="mk-prepare-send">Prepare to send</button><button type="button" class="mk-download">Download HTML</button></div>
           <p role="status" class="mk-status">${saved ? 'Previous browser draft loaded. Save it to add it to Drafts.' : 'New draft'}</p>
@@ -95,6 +102,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
         <p class="mk-sender"></p>
         <details class="mk-send-preview" hidden><summary>Preview saved newsletter</summary><iframe title="Saved newsletter preview" sandbox loading="lazy"></iframe></details>
         <label>Find a subscriber<input type="search" name="query" placeholder="Name or email"></label>
+        <div class="mk-selection"><span role="status">0 selected</span><button type="button" class="mk-clear" disabled>Clear selection</button></div>
         <div class="mk-clients" aria-label="Newsletter recipients"></div>
         <button type="submit" disabled>Send newsletter</button><p class="mk-delivery-status" role="status"></p>
       </form></section>
@@ -114,10 +122,13 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     const form = dialog.querySelector('.mk-editor');
     const status = form.querySelector('[role=status]');
     const preview = dialog.querySelector('iframe');
-    const editFields = dialog.querySelector('.mk-edit-fields');
     const draftState = dialog.querySelector('.mk-draft-state');
     const previewSubject = dialog.querySelector('.mk-preview-subject');
-    form.addEventListener('invalid', () => { editFields.open = true; }, true);
+    form.addEventListener('invalid', event => {
+      showComposerView('edit');
+      const group = event.target.closest('details');
+      if (group) group.open = true;
+    }, true);
     for (const [name] of fields) form.elements.namedItem(name).value = draft[name] ?? '';
     const ctaTarget = form.elements.namedItem('ctaTarget');
     const ctaUrl = form.elements.namedItem('ctaUrl');
@@ -215,7 +226,9 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     const deliveryForm = dialog.querySelector('.mk-delivery');
     const draftSelect = deliveryForm.elements.namedItem('draft');
     const clientsRoot = dialog.querySelector('.mk-clients');
-    const send = deliveryForm.querySelector('button');
+    const send = deliveryForm.querySelector('button[type=submit]');
+    const clear = deliveryForm.querySelector('.mk-clear');
+    const selectedCount = deliveryForm.querySelector('.mk-selection span');
     const deliveryStatus = dialog.querySelector('.mk-delivery-status');
     const subscribers = dialog.querySelector('.mk-subscribe');
     const recipients = new Set();
@@ -229,7 +242,23 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     const sendPreview = dialog.querySelector('.mk-send-preview');
     dialog.querySelector('.mk-sender').textContent = 'From ' + (broker?.name || company) + ' · Replies to ' + (broker?.email || companyEmail);
 
+    const composer = dialog.querySelector('.mk-workspace');
+    function showComposerView(view) {
+      composer.dataset.view = view;
+      for (const button of composer.querySelectorAll('[data-view]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.view === view));
+      }
+    }
+    for (const button of composer.querySelectorAll('[data-view]')) {
+      button.onclick = () => {
+        showComposerView(button.dataset.view);
+        if (button.dataset.view === 'preview') updatePreview();
+        composer.scrollIntoView({block:'nearest'});
+      };
+    }
+
     function tab(name) {
+      dialog.scrollTop = 0;
       for (const button of dialog.querySelectorAll('[data-tab]')) button.setAttribute('aria-pressed', String(button.dataset.tab === name));
       for (const panel of dialog.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== name;
     }
@@ -248,6 +277,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       updateButtonFields();
       draftState.textContent = currentId ? 'Saved draft' : 'New draft';
       updatePreview();
+      showComposerView('edit');
       tab('composer');
     }
     dialog.querySelector('.mk-new').onclick = () => loadDraft(null);
@@ -295,10 +325,17 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
         box.type = 'checkbox';
         box.value = client.id;
         box.checked = recipients.has(client.id);
+        box.disabled = pending;
         label.append(box,document.createTextNode(client.name + ' · ' + client.email));
         clientsRoot.append(label);
       }
       if (!clientsRoot.childElementCount) clientsRoot.textContent = 'No matching subscribers. Add a contact from Audience.';
+      updateSelection();
+    }
+
+    function updateSelection() {
+      selectedCount.textContent = recipients.size + ' selected · up to 10';
+      clear.disabled = pending || !recipients.size;
       send.disabled = pending || !recipients.size || !draftSelect.value;
       send.textContent = recipients.size ? 'Send newsletter (' + recipients.size + ')' : 'Send newsletter';
     }
@@ -392,7 +429,12 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
 
     draftSelect.addEventListener('change',() => { updateSendPreview(); showClients(); });
     deliveryForm.elements.namedItem('query').addEventListener('input',showClients);
-    clientsRoot.addEventListener('change',event => {
+    clear.onclick = () => {
+      recipients.clear();
+      showClients();
+      deliveryStatus.textContent = '';
+    };
+    clientsRoot.addEventListener('change', event => {
       const box = event.target;
       if (box.checked && recipients.size === 10) {
         box.checked = false;
@@ -401,7 +443,8 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       }
       if (box.checked) recipients.add(box.value);
       else recipients.delete(box.value);
-      showClients();
+      deliveryStatus.textContent = '';
+      updateSelection();
     });
     deliveryForm.addEventListener('submit',async event => {
       event.preventDefault();
@@ -413,7 +456,9 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       const signature = JSON.stringify([shownVersion,audienceIds]);
       if (priorSend?.signature !== signature) priorSend = {signature,requestId:crypto.randomUUID()};
       pending = true;
-      send.disabled = true;
+      draftSelect.disabled = true;
+      for (const box of clientsRoot.querySelectorAll('input')) box.disabled = true;
+      updateSelection();
       deliveryStatus.textContent = 'Sending newsletter…';
       try {
         const {results} = await delivery({action:'send',requestId:priorSend.requestId,draftId,draftVersion,audienceIds});
@@ -423,7 +468,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
           (remaining.length ? ' Delivery unconfirmed for ' + remaining.map(item=>item.email).join(', ') + '.' : '');
         await refreshWorkspace();
       } catch (error) { deliveryStatus.textContent = error.message || 'Could not confirm newsletter delivery.'; }
-      finally { pending = false; showClients(); }
+      finally { pending = false; draftSelect.disabled = false; showClients(); }
     });
     dialog.querySelector('.mk-download').addEventListener('click', () => {
       if (!form.reportValidity()) return;
