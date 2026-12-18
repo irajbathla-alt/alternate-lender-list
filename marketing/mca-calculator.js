@@ -17,60 +17,74 @@ if (trigger) {
   const brokerSide = trigger.dataset.mode === 'broker';
   let estimate = null;
   const dialog = document.createElement('dialog');
-  dialog.className = 'vfc-marketing';
+  dialog.className = 'vfc-marketing vfc-mca';
   dialog.setAttribute('aria-labelledby', 'mcaCalculatorTitle');
   dialog.innerHTML = '<header><div><h2 id="mcaCalculatorTitle">Cash Advance Calculator</h2><p>Fixed-payment estimate in CAD</p></div><button type="button" class="mk-close" aria-label="Close calculator">×</button></header>'
-    + '<form class="mk-panel mk-editor"><label>Advance amount ($)<input name="advance" type="number" min="1" max="10000000" step="0.01" required></label>'
+    + '<form class="mk-panel mk-editor"><fieldset class="mca-frequency"><legend>How often will payments be made?</legend>'
+    + '<div class="mca-options"><label><input type="radio" name="schedule" value="daily"><span><strong>Daily</strong><small>Each payment day</small></span></label>'
+    + '<label><input type="radio" name="schedule" value="weekly" checked><span><strong>Weekly</strong><small>One payment per week</small></span></label></div></fieldset>'
+    + '<div class="mca-inputs"><label>Advance amount ($)<input name="advance" type="number" min="1" max="10000000" step="0.01" required></label>'
     + '<label>Factor rate<input name="factor" type="number" min="1" max="10" step="0.0001" placeholder="1.25" required></label>'
     + '<label>Term unit<select name="unit"><option value="weeks">Weeks</option><option value="days">Daily payment days</option></select></label>'
     + '<label>Term length<input name="term" type="number" min="1" max="3650" step="1" required></label>'
-    + '<label>Payment days per week<select name="days"><option value="5">5 business days</option><option value="6">6 days</option><option value="7">7 calendar days</option></select></label>'
-    + '<button type="submit">Calculate</button><div class="mca-results" aria-live="polite"></div>'
+    + '<label>Payment days per week<select name="days"><option value="5">5 business days</option><option value="6">6 days</option><option value="7">7 calendar days</option></select></label></div>'
+    + '<button type="submit">Calculate payment</button><div class="mca-results" hidden aria-live="polite"></div>'
     + (brokerSide ? '<fieldset class="mca-print" hidden><legend>Broker copy</legend>'
       + '<label>Brokerage or brand name <input name="brand" maxlength="100" placeholder="Optional"></label>'
-      + '<label>Schedule to print<select name="schedule"><option value="daily">Daily</option><option value="weekly">Weekly</option></select></label>'
       + '<button type="button" class="mca-print-button">Print / Save as PDF</button></fieldset>' : '')
-    + '<p class="mk-status">Estimates exclude separate fees and holidays. Daily and weekly are alternative schedules. A partial week is rounded up for the weekly estimate. Sales-based remittances can vary.</p></form>';
+    + '<p class="mk-status">Estimates exclude separate fees and holidays. Weekly estimates round a partial week up. Sales-based remittances can vary.</p></form>';
   const form = dialog.querySelector('form');
   const result = dialog.querySelector('.mca-results');
   const format = cents => money.format(cents / 100);
   const printTools = dialog.querySelector('.mca-print');
+  const selectedSchedule = () => form.elements.namedItem('schedule').value;
+  function renderEstimate() {
+    result.replaceChildren();
+    result.hidden = !estimate;
+    if (printTools) printTools.hidden = !estimate;
+    if (!estimate) return;
+    const selected = selectedSchedule();
+    const item = estimate[selected];
+    const label = selected === 'daily' ? 'Daily' : 'Weekly';
+    const card = (name, value, primary = false) => {
+      const row = document.createElement('div');
+      row.className = primary ? 'mca-result mca-primary' : 'mca-result';
+      const caption = document.createElement('span');
+      caption.textContent = name;
+      const amount = document.createElement('strong');
+      amount.textContent = value;
+      row.append(caption, amount);
+      result.append(row);
+    };
+    card(label + ' payment', format(item.count === 1 ? item.final : item.regular), true);
+    card('Total repayment', format(estimate.total));
+    card('Financing cost', format(estimate.cost));
+    card('Number of payments', String(item.count));
+    if (item.count > 1 && item.final !== item.regular) card('Final payment', format(item.final));
+  }
   form.addEventListener('input', event => {
     if (printTools?.contains(event.target)) return;
-    estimate = null;
-    result.replaceChildren();
-    if (printTools) printTools.hidden = true;
+    if (event.target.name !== 'schedule') estimate = null;
+    renderEstimate();
   });
   form.addEventListener('submit', event => {
     event.preventDefault();
     const fields = new FormData(form);
     estimate = calculate(Number(fields.get('advance')), Number(fields.get('factor')),
       Number(fields.get('term')), fields.get('unit'), Number(fields.get('days')));
-    result.replaceChildren();
     if (estimate.daily.count > estimate.total) {
-      result.textContent = 'The daily payment count exceeds the total number of cents. Shorten the term or increase the advance.';
+      estimate = null;
+      renderEstimate();
+      result.hidden = false;
+      result.textContent = 'Shorten the term or increase the advance to calculate payments of at least one cent.';
       return;
     }
-    const line = (label, value) => {
-      const row = document.createElement('p');
-      const title = document.createElement('strong');
-      title.textContent = label + ' ';
-      row.append(title, value);
-      result.append(row);
-    };
-    if (printTools) printTools.hidden = false;
-    line('Total repayment', format(estimate.total));
-    line('Financing cost', format(estimate.cost));
-    for (const [label, item] of [['Daily', estimate.daily], ['Weekly', estimate.weekly]]) {
-      const payment = item.count === 1 ? item.final : item.regular;
-      line(label, format(payment) + ' · ' + item.count + (item.count === 1 ? ' payment' : ' payments') +
-        (item.count > 1 && item.final !== payment ? ' (final payment ' + format(item.final) + ')' : ''));
-    }
+    renderEstimate();
   });
   if (printTools) dialog.querySelector('.mca-print-button').onclick = () => {
     if (!estimate || !trigger.dataset.brokerName) return;
     const fields = new FormData(form);
-    const selected = fields.get('schedule');
+    const selected = selectedSchedule();
     const item = estimate[selected];
     const rows = [
       ['Advance amount', money.format(Number(fields.get('advance')))],
@@ -119,8 +133,7 @@ if (trigger) {
       brokerOwner = trigger.dataset.brokerId;
       form.reset();
       estimate = null;
-      result.replaceChildren();
-      printTools.hidden = true;
+      renderEstimate();
     }
     dialog.showModal();
   });
