@@ -418,7 +418,7 @@ $('adminSetup').onsubmit=e=>{e.preventDefault();run(async()=>{
 $('adminReset').onclick=()=>run(async()=>{
  const email=$('email');
  if(!email.reportValidity())return;
- check(await db.auth.resetPasswordForEmail(email.value.trim(),{redirectTo:location.origin+'/broker/'}));
+ check(await db.auth.resetPasswordForEmail(email.value.trim(),{redirectTo:'https://vancouverfinancecompany.com/admin/?setup=1'}));
  $('notice').textContent='If this address has an account, check its inbox for the setup link.';
 });
 $('login').onsubmit=e=>{e.preventDefault();run(async()=>{check(await db.auth.signInWithPassword({email:$('email').value,password:$('password').value}));$('password').value='';await identity()})};$('logout').onclick=()=>run(async()=>{if(adminKey())try{sessionStorage.removeItem(adminKey());localStorage.removeItem(adminKey());}catch{}uid=null;check(await db.auth.signOut());await identity()});
