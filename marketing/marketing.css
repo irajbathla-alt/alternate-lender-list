@@ -84,3 +84,5 @@ dialog.vfc-marketing {
 .vfc-marketing .mk-record button { grid-column:2; grid-row:1 / span 2; }
 .vfc-marketing :focus-visible { outline:2px solid #526d80; outline-offset:3px; }
 @media(max-width:500px){ .vfc-marketing .mk-tabs button { flex:1 1 auto; } .vfc-marketing .mk-actions button { flex:1 1 auto; } }
+
+.vfc-marketing .mk-editor select { box-sizing:border-box; width:100%; padding:8px 10px; border:1px solid #c9c9c9; border-radius:6px; background:#fff; color:#242424; font:400 16px 'DM Sans',Arial,sans-serif; }
