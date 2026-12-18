@@ -23,10 +23,10 @@ if (trigger) {
     + '<form class="mk-panel mk-editor"><fieldset class="mca-frequency"><legend>How often will payments be made?</legend>'
     + '<div class="mca-options"><label><input type="radio" name="schedule" value="daily"><span><strong>Daily</strong><small>Each payment day</small></span></label>'
     + '<label><input type="radio" name="schedule" value="weekly" checked><span><strong>Weekly</strong><small>One payment per week</small></span></label></div></fieldset>'
-    + '<div class="mca-inputs"><label>Advance amount ($)<input name="advance" type="number" min="1" max="10000000" step="0.01" required></label>'
+    + '<div class="mca-inputs"><div class="mca-range-field"><label>Advance amount ($)<input name="advance" type="number" min="1" max="10000000" step="0.01" value="10000" required></label><input type="range" name="advanceSlider" aria-label="Advance amount in dollars" min="1000" max="500000" step="1000" value="10000"><div class="mca-scale"><span>$1,000</span><span>$500,000</span></div></div>'
     + '<label>Factor rate<input name="factor" type="number" min="1" max="10" step="0.0001" placeholder="1.25" required></label>'
     + '<label>Term unit<select name="unit"><option value="weeks">Weeks</option><option value="days">Daily payment days</option></select></label>'
-    + '<label>Term length<input name="term" type="number" min="1" max="3650" step="1" required></label>'
+    + '<div class="mca-range-field"><label>Term length<input name="term" type="number" min="1" max="3650" step="1" value="12" required></label><input type="range" name="termSlider" aria-label="Term in weeks" min="1" max="104" step="1" value="12"><div class="mca-scale"><span class="mca-term-min">1 week</span><span class="mca-term-max">104 weeks</span></div></div>'
     + '<label>Payment days per week<select name="days"><option value="5">5 business days</option><option value="6">6 days</option><option value="7">7 calendar days</option></select></label></div>'
     + '<button type="submit">Calculate payment</button><div class="mca-results" hidden aria-live="polite"></div>'
     + (brokerSide ? '<fieldset class="mca-print" hidden><legend>Broker copy</legend>'
@@ -62,8 +62,22 @@ if (trigger) {
     card('Number of payments', String(item.count));
     if (item.count > 1 && item.final !== item.regular) card('Final payment', format(item.final));
   }
+  const advanceSlider = form.elements.namedItem('advanceSlider');
+  const termSlider = form.elements.namedItem('termSlider');
+  function syncSliders() {
+    const days = form.elements.namedItem('unit').value === 'days';
+    termSlider.max = days ? 728 : 104;
+    termSlider.setAttribute('aria-label', days ? 'Term in daily payment days' : 'Term in weeks');
+    dialog.querySelector('.mca-term-min').textContent = days ? '1 day' : '1 week';
+    dialog.querySelector('.mca-term-max').textContent = days ? '728 days' : '104 weeks';
+    advanceSlider.value = form.elements.namedItem('advance').value || advanceSlider.min;
+    termSlider.value = form.elements.namedItem('term').value || termSlider.min;
+  }
   form.addEventListener('input', event => {
     if (printTools?.contains(event.target)) return;
+    if (event.target === advanceSlider) form.elements.namedItem('advance').value = advanceSlider.value;
+    if (event.target === termSlider) form.elements.namedItem('term').value = termSlider.value;
+    syncSliders();
     if (event.target.name !== 'schedule') estimate = null;
     renderEstimate();
   });
@@ -177,6 +191,7 @@ if (trigger) {
     if (brokerSide && brokerOwner !== trigger.dataset.brokerId) {
       brokerOwner = trigger.dataset.brokerId;
       form.reset();
+      syncSliders();
       form.elements.namedItem('brokerPhone').value = trigger.dataset.brokerPhone || '';
       estimate = null;
       renderEstimate();
