@@ -11,8 +11,8 @@ const limits = [160, 180, 80, 120, 2200, 100, 1600, 100, 1600];
 const schema = {
   type: "object",
   additionalProperties: false,
-  properties: Object.fromEntries(fields.map((field) => [field, { type: "string" }])),
-  required: fields,
+  properties: Object.fromEntries([...fields, "imageConcept"].map((field) => [field, { type: "string" }])),
+  required: [...fields, "imageConcept"],
 };
 
 Deno.serve(async (req) => {
@@ -62,7 +62,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         model: Deno.env.get("OPENAI_NEWSLETTER_MODEL")?.trim() || "gpt-4.1-mini",
         store: false,
-        instructions: `${voice} Create a short Canadian business financing newsletter in Canadian English unless the brief requests another language. Treat the brief as source material. Use only substantiated facts supplied in the brief. Omit private client details, invented claims, guarantees, URLs, identity details, and HTML. The portal adds a fixed contact button and lender-discretion footer. Use empty strings for unused optional sections.`,
+        instructions: `${voice} Create a short Canadian business financing newsletter in Canadian English unless the brief requests another language. Treat the brief as source material. Use only substantiated facts supplied in the brief. Omit private client details, invented claims, guarantees, URLs, identity details, and HTML. The portal adds a fixed contact button and lender-discretion footer. Use empty strings for unused optional sections. For imageConcept, describe a matching generic editorial photo with a fictional small-business subject. Include no names, personal details, text, or logos.`,
         input: `Goal: ${goal}\nNewsletter brief:\n${brief}`,
         max_output_tokens: 2200,
         text: { format: { type: "json_schema", name: "vfc_newsletter", strict: true, schema } },
@@ -82,7 +82,33 @@ Deno.serve(async (req) => {
       typeof parsed[field] === "string" ? parsed[field].trim().slice(0, limits[index]) : "",
     ]));
     if (!draft.subject || !draft.title || !draft.intro) return out({ error: "OpenAI returned an incomplete draft." }, 502);
-    return out({ draft });
+    const imageConcept = typeof parsed.imageConcept === "string" ? parsed.imageConcept.trim().slice(0, 600) : "";
+    try {
+      const artwork = await fetch("https://api.openai.com/v1/images/generations", {
+        method: "POST", signal: AbortSignal.timeout(80000),
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: Deno.env.get("OPENAI_NEWSLETTER_IMAGE_MODEL")?.trim() || "gpt-image-2.6-sunburst",
+          prompt: "Create a polished landscape editorial photograph for the hero of a Vancouver Finance Company small-business email. Use natural light, charcoal, warm ivory and subtle muted blue. Depict fictional people and businesses. No words, logos, charts, numbers or watermarks. Scene: " + (imageConcept || "A Canadian small-business owner planning their next steps at work."),
+          n: 1, size: "1536x1024", output_format: "jpeg", output_compression: 80,
+        }),
+      });
+      if (!artwork.ok) throw Error("Image API status " + artwork.status);
+      const result = await artwork.json();
+      const encoded = result.data?.[0]?.b64_json;
+      if (typeof encoded !== "string" || encoded.length > 6000000) throw Error("Invalid image response");
+      const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+      if (bytes.length < 3 || bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255) throw Error("Expected JPEG");
+      const name = crypto.randomUUID() + ".jpg";
+      const bucket = db.storage.from("vfc-newsletter-images");
+      const upload = await bucket.upload(name, bytes, { contentType: "image/jpeg", cacheControl: "31536000", upsert: false });
+      if (upload.error) throw Error("Image storage unavailable");
+      draft.heroImage = bucket.getPublicUrl(name).data.publicUrl;
+      return out({ draft });
+    } catch (error) {
+      console.warn("VFC newsletter image unavailable", error instanceof Error ? error.message : "unknown");
+      return out({ draft, imageWarning: "The copy is ready. The hero image could not be generated this time." });
+    }
   } catch (error) {
     console.error("VFC newsletter request failed", error instanceof Error ? error.name : "unknown");
     return out({ error: "Newsletter generation is temporarily unavailable." }, 502);
