@@ -78,10 +78,11 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
                 ${starters.map(([label], index) => `<option value="${index}">${label}</option>`).join('')}
               </select>
             </label>
-            <label>Describe your newsletter<textarea name="brief" rows="3" minlength="12" maxlength="3000" placeholder="Example: Help small businesses prepare for seasonal cash-flow gaps."></textarea></label>
-            <details class="mk-reference"><summary>Use a reference PDF</summary>
-            <label>Reference PDF <input name="reference" type="file" accept="application/pdf,.pdf"></label>
-            <p class="mk-reference-note">Optional. PDF up to 3 MB. Sent to OpenAI for this draft and cleared from the form after use.</p></details>
+            <label>Describe your newsletter<textarea name="brief" rows="3" maxlength="3000" placeholder="Example: Help small businesses prepare for seasonal cash-flow gaps."></textarea></label>
+            <details class="mk-reference"><summary>Attach a PDF or screenshot</summary>
+            <label>Reference file <input name="reference" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"></label>
+            <p class="mk-reference-note">One PDF, PNG, JPEG or WebP up to 3 MB. Tell the AI if the file is a style example or a source for the story. VFC does not save the upload.</p></details>
+            <label class="mk-check"><input name="artwork" type="checkbox" checked> Generate a hero image</label>
             <button type="submit" disabled>Generate newsletter</button>
             <p class="mk-ai-status" role="status">Checking AI availability…</p>
           </form>
@@ -187,15 +188,8 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     starter.addEventListener('change', () => {
       if (!starter.value) return;
       const [, prompt] = starters[Number(starter.value)];
-      const original = briefInput.value.trim();
-      const combined = original ? original + '\n\n' + prompt : prompt;
-      if (combined.length > briefInput.maxLength) {
-        aiStatus.textContent = 'Shorten your brief to make room for the starter.';
-      } else {
-        briefInput.value = combined;
-        aiStatus.textContent = '';
-        briefInput.focus();
-      }
+      if (!briefInput.value.trim()) briefInput.value = prompt;
+      briefInput.focus();
       starter.value = '';
     });
     const aiStatus = dialog.querySelector('.mk-ai-status');
@@ -216,39 +210,46 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       const brief = aiForm.elements.namedItem('brief').value.trim();
       const referenceInput = aiForm.elements.namedItem('reference');
       const reference = referenceInput.files[0];
-      if ((!brief && !reference) || (brief && brief.length < 12)) {
-        aiStatus.textContent = 'Describe your newsletter in at least 12 characters or choose a reference PDF.';
+      if (!brief && !reference) {
+        aiStatus.textContent = 'Enter your instructions or attach a PDF or screenshot.';
         return;
       }
-      if (reference && (reference.size > 3 * 1024 * 1024 || !reference.name.toLowerCase().endsWith('.pdf'))) {
-        aiStatus.textContent = 'Choose a PDF no larger than 3 MB.';
+      const typeByExtension = {pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'};
+      const mime = reference ? typeByExtension[reference.name.split('.').pop().toLowerCase()] : '';
+      if (reference && (!mime || !reference.size || reference.size > 3 * 1024 * 1024)) {
+        aiStatus.textContent = 'Choose a PDF, PNG, JPEG or WebP up to 3 MB.';
         return;
       }
+      const includeArtwork = aiForm.elements.namedItem('artwork').checked;
       generate.disabled = true;
-      aiStatus.textContent = 'Creating newsletter copy and artwork…';
+      aiStatus.textContent = reference ? 'Reading the reference and writing your newsletter…' : 'Writing your newsletter…';
       try {
-        const referencePdf = reference ? await new Promise((resolve,reject) => {
+        const encoded = reference ? await new Promise((resolve,reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(String(reader.result).split(',',2)[1]);
-          reader.onerror = () => reject(Error('Could not read the reference PDF.'));
+          reader.onerror = () => reject(Error('Could not read the reference file.'));
           reader.readAsDataURL(reference);
         }) : undefined;
-        const {draft: generated, imageWarning} = await ai({action:'generate',brief,goal:ctaTarget.value,referencePdf});
+        const {draft: generated, imageWarning} = await ai({
+          action:'generate', brief, goal:ctaTarget.value, includeArtwork,
+          referencePdf: mime === 'application/pdf' ? encoded : undefined,
+          referenceImage: reference && mime !== 'application/pdf' ? {mime, data:encoded} : undefined,
+        });
         if (!dialog.open) return;
         if (revision !== currentRevision) {
           aiStatus.textContent = 'The newsletter changed during generation. Generate again to replace it.';
           return;
         }
         for (const [name] of fields) {
-          if (!name.startsWith('cta') && (!name.endsWith('Image') || generated[name])) form.elements.namedItem(name).value = generated[name] || '';
+          if (!name.startsWith('cta')) form.elements.namedItem(name).value = generated[name] || '';
         }
         markEdited();
         updatePreview();
-        aiStatus.textContent = imageWarning || 'Copy and hero image are ready to review.';
+        if (reference && referenceInput.files[0] === reference) referenceInput.value = '';
+        aiStatus.textContent = imageWarning || (generated.heroImage ? 'Copy and hero image are ready to review.' : 'Newsletter copy is ready to review.');
       } catch (error) {
         aiStatus.textContent = error.message || 'Could not generate a draft.';
       } finally {
-        if (referenceInput.files[0] === reference) referenceInput.value = '';
         generate.disabled = false;
       }
     });
