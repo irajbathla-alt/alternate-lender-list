@@ -69,7 +69,7 @@ export function renderNewsletter(draft, broker, unsubscribe = "") {
     const preset = Object.hasOwn(buttonOptions, draft.ctaTarget) ? buttonOptions[draft.ctaTarget] : null;
     const buttonUrl = draft.ctaTarget === 'custom' ? newsletterImageUrl(draft.ctaUrl) || contact : preset?.url || contact;
     const buttonText = draft.ctaLabel || preset?.label || (draft.ctaTarget === 'custom' ? 'Learn More' :
-      broker && email ? 'Contact ' + sender : 'Contact Vancouver Finance Company');
+      'Contact Human Advisor');
     const edition = escape(draft.edition || 'Business financing update');
     const picture = (value, alt) => {
       const src = newsletterImageUrl(value);
