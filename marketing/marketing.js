@@ -59,8 +59,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
           <form class="mk-ai">
             <h3>Draft with AI</h3>
             <label>Newsletter brief<textarea name="brief" rows="3" minlength="12" maxlength="3000" required></textarea></label>
-            <label>Goal<select name="goal"><option value="financing">Business financing</option><option value="equipment">Equipment financing</option><option value="contact">Contact your advisor</option></select></label>
-            <button type="submit" disabled>Generate draft</button>
+            <button type="submit" disabled>Generate newsletter</button>
             <p class="mk-ai-status" role="status">Checking AI availability…</p>
           </form>
           <form class="mk-editor">
@@ -128,22 +127,21 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       if (generate.disabled || (dirty && !confirm('Replace the unsaved newsletter with an AI draft?'))) return;
       const currentRevision = revision;
       const brief = aiForm.elements.namedItem('brief').value.trim();
-      const goal = aiForm.elements.namedItem('goal').value;
       generate.disabled = true;
-      aiStatus.textContent = 'Creating the newsletter draft…';
+      aiStatus.textContent = 'Creating newsletter copy and artwork…';
       try {
-        const {draft: generated} = await ai({action:'generate',brief,goal});
+        const {draft: generated, imageWarning} = await ai({action:'generate',brief,goal:'financing'});
         if (!dialog.open) return;
         if (revision !== currentRevision) {
           aiStatus.textContent = 'The newsletter changed during generation. Generate again to replace it.';
           return;
         }
         for (const [name] of fields) {
-          if (!name.endsWith('Image')) form.elements.namedItem(name).value = generated[name] || '';
+          if (!name.endsWith('Image') || generated[name]) form.elements.namedItem(name).value = generated[name] || '';
         }
         dirty = true;
         updatePreview();
-        aiStatus.textContent = 'Draft ready. Review and edit it before saving.';
+        aiStatus.textContent = imageWarning || 'Copy and hero image are ready to review.';
       } catch (error) {
         aiStatus.textContent = error.message || 'Could not generate a draft.';
       } finally {
