@@ -254,6 +254,29 @@ function lenderDisclosure(title,sections,source){
  for(const [heading,items] of sections){if(!items?.length)continue;const section=lenderNode('section','vfc-lender-detail-section');if(heading)section.append(lenderNode('h4',null,heading));const list=lenderNode('ul');for(const item of items)list.append(lenderNode('li',null,item));section.append(list);body.append(section);}
  if(source)body.append(lenderNode('p','vfc-lender-source','Source: '+source));details.append(body);return details;
 }
+const bizcapLenderGuidelines = {
+  "amount": "Up to $1 million per product",
+  "revenue": "LOC $100K+ average monthly · RBF $30K+ monthly ($50K+ construction)",
+  "time": "1+ year",
+  "credit": "550+",
+  "summary": "A reusable Line of Capital for ongoing cash needs, or Revenue-Based Financing for working capital.",
+  "criteria": [
+    "Line of Capital (LOC): $100,000+ average monthly revenue and an active Business Number. Estimated term 6–12 months. Availability is restored as payments are made.",
+    "Revenue-Based Financing (RBF): $30,000+ monthly revenue, or $50,000+ for construction. Estimated term 4–12 months. Eligible for renewal after 50% has been paid.",
+    "Both products: 550+ credit score, at least one year in business, at least four deposits per month, maximum five NSFs per month, a business checking account and no open bankruptcy.",
+    "Both products: daily or weekly payments, up to fourth position and an available early payoff discount."
+  ],
+  "docs": [
+    "Business bank statements via Flinks or upload.",
+    "Void cheque.",
+    "Contracts are signed through DocuSign after approval."
+  ],
+  "pricing": [
+    "The partner guides list buy rates from 1.27 for terms up to 12 months. Confirm file-specific pricing with Bizcap."
+  ],
+  "source": "Bizcap Canadian ISO Line of Capital and Revenue-Based Financing guides, pp. 1–2."
+};
+
 function renderLenderDirectory(){
  if(!authorized()||workspaceView!=='lenders'||!$('brokerLenderCards'))return;
  const root=$('brokerLenderCards'),q=$('brokerLenderSearch').value.trim().toLowerCase(),tag=$('brokerLenderProduct').value;
@@ -276,7 +299,7 @@ async function loadLenderDirectory(){
  if(!authorized()||workspaceView!=='lenders'||!$('brokerLenderCards'))return;
  const uid=user.id,req=++lenderDirectoryRequest,live=()=>authorized()&&user.id===uid&&workspaceView==='lenders'&&req===lenderDirectoryRequest;
  lenderDirectoryData=[];$('brokerLenderCards').replaceChildren();$('brokerLenderStatus').textContent='Loading lender guidelines…';$('brokerLenderRefresh').disabled=true;
- try{const {data,error}=await db.rpc('vfc_broker_lender_directory');if(!live())return;if(error||!Array.isArray(data?.lenders))throw Error('Lender guidelines could not be loaded. Confirm broker access and try again.');lenderDirectoryData=data.lenders;renderLenderDirectory();}
+ try{const {data,error}=await db.rpc('vfc_broker_lender_directory');if(!live())return;if(error||!Array.isArray(data?.lenders))throw Error('Lender guidelines could not be loaded. Confirm broker access and try again.');lenderDirectoryData=data.lenders.map(lender=>lender.key==='bizcap'?{...lender,...bizcapLenderGuidelines}:lender);renderLenderDirectory();}
  catch(e){if(live())$('brokerLenderStatus').textContent=e.message;}
  finally{if(live())$('brokerLenderRefresh').disabled=false;}
 }
