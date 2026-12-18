@@ -101,8 +101,8 @@ export function renderNewsletter(draft, broker, unsubscribe = "") {
           <tr><td style="background:#e9e9e9;padding:16px 24px;font-size:12px;line-height:1.5">
             <strong>${escape(sender)}</strong>${email ? `<br><a href="${escape(contact)}" style="color:#222">${escape(email)}</a>` : ''}
             <br><a href="${website}" style="color:#222">vancouverfinancecompany.com</a><br>Unit 306, 15300 54A Ave, Surrey, BC V3S 5J9
-            ${unsubscribe ? `<p style="margin:12px 0 0"><a href="${escape(unsubscribe)}" style="color:#222;text-decoration:underline">Unsubscribe from VFC newsletters</a></p>` : ""}
             <p style="margin:8px 0 0">All approvals are subject to lender discretion and due diligence.</p>
+            <p style="margin:12px 0 0">${unsubscribe ? `<a href="${escape(unsubscribe)}" style="color:#222;text-decoration:underline">Unsubscribe from VFC newsletters</a>` : '<span style="color:#555">Unsubscribe from VFC newsletters</span>'}</p>
           </td></tr>
         </table>
       </body></html>`;
