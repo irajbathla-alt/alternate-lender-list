@@ -74,7 +74,7 @@
       </body></html>`;
   }
 
-  function open({id, broker = null}) {
+  function open({id, broker = null, ai}) {
     if (!id || (broker && !broker.name) || document.querySelector('.vfc-marketing[open]')) return;
     const storageKey = 'vfc-newsletter-v1:' + (broker ? 'broker:' : 'admin:') + id;
     let saved;
@@ -87,17 +87,25 @@
       <header><div><h2 id="vfc-marketing-title">Marketing</h2><p>Newsletter · ${escape(broker?.name || company)}</p></div>
         <button type="button" class="mk-close" aria-label="Close marketing">×</button></header>
       <div class="mk-workspace">
-        <form class="mk-editor">
+        <div>
+          <form class="mk-ai">
+            <h3>Draft with AI</h3>
+            <label>Newsletter brief<textarea name="brief" rows="3" minlength="12" maxlength="3000" required></textarea></label>
+            <label>Goal<select name="goal"><option value="financing">Business financing</option><option value="equipment">Equipment financing</option><option value="contact">Contact your advisor</option></select></label>
+            <button type="submit" disabled>Generate draft</button>
+            <p class="mk-ai-status" role="status">Checking AI availability…</p>
+          </form>
+          <form class="mk-editor">
           ${fields.map(([name,label,max,rows]) => `<label>${label}${rows
             ? `<textarea name="${name}" rows="${rows}" maxlength="${max}" ${name === 'intro' ? 'required' : ''}></textarea>`
             : `<input name="${name}" maxlength="${max}" ${name === 'subject' || name === 'title' ? 'required' : ''}>`}</label>`).join('')}
           <div class="mk-actions"><button type="submit">Save draft</button><button type="button" class="mk-download">Download HTML</button></div>
           <p role="status" class="mk-status">${saved ? 'Draft loaded from this browser.' : 'Drafts are saved in this browser.'}</p>
-        </form>
+        </form></div>
         <section class="mk-preview"><h3>Preview</h3><iframe title="Newsletter preview" sandbox></iframe></section>
       </div>`;
-    const form = dialog.querySelector('form');
-    const status = dialog.querySelector('[role=status]');
+    const form = dialog.querySelector('.mk-editor');
+    const status = form.querySelector('[role=status]');
     const preview = dialog.querySelector('iframe');
     for (const [name] of fields) form.elements.namedItem(name).value = draft[name];
 
@@ -112,6 +120,45 @@
       status.textContent = '';
       clearTimeout(previewTimer);
       previewTimer = setTimeout(updatePreview, 250);
+    });
+    const aiForm = dialog.querySelector('.mk-ai');
+    const generate = aiForm.querySelector('button');
+    const aiStatus = dialog.querySelector('.mk-ai-status');
+    let revision = 0;
+    form.addEventListener('input', () => { revision++; });
+    const checkAi = async () => {
+      try {
+        const {ready} = await ai({action:'status'});
+        generate.disabled = !ready;
+        aiStatus.textContent = ready ? '' : 'OpenAI is not configured for this portal.';
+      } catch {
+        aiStatus.textContent = 'AI drafting is currently unavailable.';
+      }
+    };
+    aiForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (generate.disabled || (dirty && !confirm('Replace the unsaved newsletter with an AI draft?'))) return;
+      const currentRevision = revision;
+      const brief = aiForm.elements.namedItem('brief').value.trim();
+      const goal = aiForm.elements.namedItem('goal').value;
+      generate.disabled = true;
+      aiStatus.textContent = 'Creating the newsletter draft…';
+      try {
+        const {draft: generated} = await ai({action:'generate',brief,goal});
+        if (!dialog.open) return;
+        if (revision !== currentRevision) {
+          aiStatus.textContent = 'The newsletter changed during generation. Generate again to replace it.';
+          return;
+        }
+        for (const [name] of fields) form.elements.namedItem(name).value = generated[name] || '';
+        dirty = true;
+        updatePreview();
+        aiStatus.textContent = 'Draft ready. Review and edit it before saving.';
+      } catch (error) {
+        aiStatus.textContent = error.message || 'Could not generate a draft.';
+      } finally {
+        generate.disabled = false;
+      }
     });
     form.addEventListener('submit', event => {
       event.preventDefault();
@@ -147,6 +194,7 @@
     document.body.append(dialog);
     updatePreview();
     dialog.showModal();
+    void checkAi();
   }
 
   window.VFCMarketing = Object.freeze({open});
