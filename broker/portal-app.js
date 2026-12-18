@@ -29,7 +29,14 @@ $('openBrokerMarketing')?.addEventListener('click',()=>{
  const name=String(profile.full_name||user.user_metadata?.full_name||user.email||'').trim();
  const email=String(user.email||'').trim();
  if(!name||!email){notice('Your broker profile needs a name and email to open Marketing.',true);return;}
- window.VFCMarketing.open({id:user.id,broker:{name,email}});
+ window.VFCMarketing.open({id:user.id,broker:{name,email},ai:async body=>{
+  const {data,error}=await db.functions.invoke('vfc-marketing-ai',{body});
+  if(error){
+   const detail=await error.context?.json?.().catch(()=>null);
+   throw Error(detail?.error||'AI drafting is currently unavailable.');
+  }
+  return data;
+ }});
 });
 const settingsDialog=$('brokerSettings');
 const gmailButton=$('brokerGmailAction');
