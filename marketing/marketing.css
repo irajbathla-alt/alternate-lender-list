@@ -39,3 +39,9 @@ dialog.vfc-marketing {
   .vfc-marketing .mk-workspace { grid-template-columns: minmax(0,1fr); gap: 14px; padding: 12px; }
   .vfc-marketing .mk-preview iframe { height: 600px; }
 }
+.vfc-marketing .mk-ai { padding: 12px; margin-bottom: 14px; background: #f4f4f4; border: 1px solid #ddd; border-radius: 8px; }
+.vfc-marketing .mk-ai h3 { margin: 0 0 10px; }
+.vfc-marketing .mk-ai select { width: 100%; font: inherit; padding: 8px; border: 1px solid #ccc; border-radius: 6px; background: #fff; color: #222; }
+.vfc-marketing .mk-ai button:disabled { opacity: .6; }
+.vfc-marketing .mk-ai-status { margin: 8px 0 0; }
+.vfc-marketing .mk-ai-status:empty { display: none; }
