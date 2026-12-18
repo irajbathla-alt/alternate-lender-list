@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.10";
 import nodemailer from "npm:nodemailer@10.6.3";
-import { renderNewsletter } from "./newsletter.js";
+import { renderNewsletter, newsletterImageUrl } from "./newsletter.js";
 
 const website = "https://vancouverfinancecompany.com";
 const companyEmail = "info@vancouverfinancecompany.com";
@@ -8,7 +8,7 @@ const company = "Vancouver Finance Company Inc.";
 const origins = new Set([website, "https://www.vancouverfinancecompany.com"]);
 const uuid = (value: unknown) => typeof value === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 const validEmail = (value: string) => value.length <= 254 && /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(value);
-const fieldLimits = {subject:160, preheader:180, edition:80, title:120, intro:2200, firstTitle:100, firstBody:1600, secondTitle:100, secondBody:1600};
+const fieldLimits = {subject:160, preheader:180, edition:80, title:120, intro:2200, firstTitle:100, firstBody:1600, secondTitle:100, secondBody:1600, heroImage:500, firstImage:500, secondImage:500};
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
@@ -99,6 +99,9 @@ Deno.serve(async (req) => {
     const draft = Object.fromEntries(Object.entries(fieldLimits).map(([field,limit]) => [
       field, typeof body.draft?.[field] === "string" ? body.draft[field].trim().slice(0,limit) : "",
     ]));
+    if (['heroImage','firstImage','secondImage'].some(field => draft[field] && !newsletterImageUrl(draft[field]))) {
+      return json({error:"Newsletter images need public HTTPS links."},400);
+    }
     draft.subject = draft.subject.replace(/[\r\n]+/g," ");
     if (!draft.subject || !draft.title || !draft.intro) return json({error:"Add a subject, headline and introduction."},400);
     const password = Deno.env.get("VFC_BROKER_ALERT_SMTP_PASSWORD");
