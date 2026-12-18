@@ -86,3 +86,58 @@ dialog.vfc-marketing {
 @media(max-width:500px){ .vfc-marketing .mk-tabs button { flex:1 1 auto; } .vfc-marketing .mk-actions button { flex:1 1 auto; } }
 
 .vfc-marketing .mk-editor select { box-sizing:border-box; width:100%; padding:8px 10px; border:1px solid #c9c9c9; border-radius:6px; background:#fff; color:#242424; font:400 16px 'DM Sans',Arial,sans-serif; }
+
+/* Keep navigation and the preview within reach while editing. */
+dialog.vfc-marketing {
+  width: min(1180px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  background: #f6f6f5;
+}
+.vfc-marketing .mk-top { position: sticky; top: 0; z-index: 2; background: #fff; }
+.vfc-marketing .mk-top header { position: static; }
+.vfc-marketing .mk-tabs { padding: 8px 16px; }
+.vfc-marketing .mk-tabs button { min-height: 36px; padding-block: 5px; }
+.vfc-marketing .mk-view-switch { display: none; }
+.vfc-marketing .mk-workspace { align-items: start; }
+.vfc-marketing .mk-workspace > *, .vfc-marketing .mk-audience > * { min-width: 0; }
+.vfc-marketing .mk-ai { margin-bottom: 12px; }
+.vfc-marketing .mk-ai, .vfc-marketing .mk-editor, .vfc-marketing .mk-preview,
+.vfc-marketing .mk-audience > *, .vfc-marketing .mk-panel .mk-delivery {
+  box-sizing: border-box;
+  border: 1px solid #dedede;
+  border-radius: 12px;
+  padding: clamp(12px, 2vw, 20px);
+}
+.vfc-marketing .mk-editor, .vfc-marketing .mk-preview,
+.vfc-marketing .mk-audience > *, .vfc-marketing .mk-panel .mk-delivery { background: #fff; }
+.vfc-marketing .mk-draft-title { margin-top: 0; }
+.vfc-marketing .mk-draft-title h3, .vfc-marketing .mk-audience h3 { margin: 0 0 8px; }
+.vfc-marketing .mk-reference { margin: 12px 0; }
+.vfc-marketing .mk-reference-note, .vfc-marketing .mk-draft-state { font-size: 13px; }
+.vfc-marketing .mk-button-fields { border: 1px solid #d9d9d9; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+.vfc-marketing .mk-prepare-send { background: #262626; color: #fff; border-color: #262626; }
+.vfc-marketing .mk-editor button[type=submit], .vfc-marketing .mk-clear, .vfc-marketing .mk-view-switch button {
+  background: #fff; color: #222; border-color: #bbb;
+}
+.vfc-marketing button:disabled { opacity: .56; cursor: default; }
+.vfc-marketing .mk-status:empty, .vfc-marketing .mk-delivery-status:empty { display: none; }
+.vfc-marketing .mk-preview { position: sticky; top: 134px; }
+.vfc-marketing .mk-preview iframe { height: clamp(260px, calc(100dvh - 245px), 720px); }
+.vfc-marketing .mk-send-preview iframe { display: block; box-sizing: border-box; }
+.vfc-marketing .mk-selection { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.vfc-marketing .mk-clients { max-height: min(280px, 34dvh); padding: 8px; border: 1px solid #ddd; border-radius: 8px; }
+.vfc-marketing .mk-clients .mk-check { margin: 0; padding: 9px 6px; cursor: pointer; }
+.vfc-marketing .mk-clients .mk-check + .mk-check { border-top: 1px solid #eee; }
+.vfc-marketing .mk-check input { accent-color: #333; }
+.vfc-marketing button { -webkit-tap-highlight-color: transparent; }
+@media (max-width: 760px) {
+  .vfc-marketing .mk-workspace { grid-template-columns: minmax(0, 1fr); }
+  .vfc-marketing .mk-view-switch { display: flex; gap: 6px; }
+  .vfc-marketing .mk-view-switch button { flex: 1; }
+  .vfc-marketing .mk-view-switch button[aria-pressed="true"] { background: #252525; color: #fff; border-color: #252525; }
+  .vfc-marketing .mk-workspace:not([data-view="preview"]) .mk-preview,
+  .vfc-marketing .mk-workspace[data-view="preview"] .mk-compose { display: none; }
+  .vfc-marketing .mk-preview { position: static; }
+  .vfc-marketing .mk-tabs { flex-wrap: nowrap; overflow-x: auto; }
+  .vfc-marketing .mk-tabs button { flex: 0 0 auto; }
+}
