@@ -1,4 +1,4 @@
-import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=4";
+import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=5";
 
 (() => {
   'use strict';
