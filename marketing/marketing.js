@@ -1,4 +1,4 @@
-import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=10";
+import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=11";
 
 (() => {
   'use strict';
@@ -97,7 +97,7 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
       <div class="mk-top"><header><div><h2 id="vfc-marketing-title">Marketing</h2><p>Newsletter · ${escape(broker ? draft.brokerName || 'Broker' : company)}</p></div>
         <button type="button" class="mk-close" aria-label="Close marketing">×</button></header>
       <nav class="mk-tabs" aria-label="Marketing sections">
-        <button type="button" data-tab="composer">Composer</button><button type="button" data-tab="send">Send Newsletter</button><button type="button" data-tab="drafts">Drafts</button><button type="button" data-tab="audience">Audience</button><button type="button" data-tab="history">Send History</button>
+          <button type="button" data-tab="composer">Composer</button><button type="button" data-tab="send">Send<span> Newsletter</span></button><button type="button" data-tab="drafts">Drafts</button><button type="button" data-tab="audience">Audience</button><button type="button" data-tab="history"><span>Send </span>History</button>
       </nav></div>
       <div class="mk-workspace" data-panel="composer">
         <div class="mk-view-switch" aria-label="Composer view">
@@ -153,7 +153,7 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
               <label>Image description<input name="heroAlt" maxlength="180" placeholder="Optional for a decorative photo"></label>
             </details>
           </details>
-          <details class="mk-edit-fields"><summary>Edit text and images</summary>
+          <details class="mk-edit-fields mk-copy"><summary>Edit text and images</summary>
           ${fields.filter(([name]) => !name.startsWith('cta') && !['layout','heroImage','heroAlt'].includes(name)).map(([name,label,max,rows]) => `<label>${label}${rows
             ? `<textarea name="${name}" rows="${rows}" maxlength="${max}" ${name === 'intro' ? 'required' : ''}></textarea>`
             : `<input name="${name}" type="${name.endsWith('Image') ? 'url' : 'text'}" maxlength="${max}" ${name === 'subject' || name === 'title' ? 'required' : ''}>`}</label>`).join('')}
@@ -188,14 +188,16 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
         <h3>Send newsletter</h3>
         <label>Saved newsletter<select name="draft" required></select></label>
         <p class="mk-sender"></p><div class="mk-send-inbox mk-inbox-card" hidden><p class="mk-preview-subject"></p><p class="mk-inbox-snippet"></p><p class="mk-inbox-review" role="status" hidden></p></div>
-        <details class="mk-send-preview" hidden><summary>Preview saved newsletter</summary><iframe title="Saved newsletter preview" sandbox loading="lazy"></iframe></details>
+        <details class="mk-send-preview" hidden><summary>Preview saved newsletter</summary><iframe title="Saved newsletter preview" sandbox></iframe></details>
         <label>Find a subscriber<input type="search" name="query" placeholder="Name or email"></label>
-        <div class="mk-selection"><span role="status">0 selected</span><button type="button" class="mk-clear" disabled>Clear selection</button></div>
+        <div class="mk-selection"><span role="status">0 selected</span>${broker ? '<button type="button" class="mk-select-all" disabled>Select all</button>' : ''}<button type="button" class="mk-clear" disabled>Clear selection</button></div>
+        ${broker ? '<p class="mk-selection-note" role="status" hidden></p>' : ''}
         <div class="mk-clients" aria-label="Newsletter recipients"></div>
-        <button type="submit" disabled>Send newsletter</button><p class="mk-delivery-status" role="status"></p>
+        <button type="submit" disabled>Send newsletter</button>${broker ? '<button type="button" class="mk-pause" hidden>Pause after this group</button>' : ''}<p class="mk-delivery-status" role="status"></p>
       </form></section>
       <section class="mk-panel" data-panel="drafts" hidden><h3>Saved newsletters</h3><button type="button" class="mk-new">New draft</button><div class="mk-draft-list"></div></section>
       <section class="mk-panel" data-panel="audience" hidden><div class="mk-audience">
+        ${broker ? '<details class="mk-import"><summary>Import contacts <span>Paste emails or upload Excel or CSV</span></summary><div class="mk-import-body"></div></details>' : ''}
         <form class="mk-subscribe"><h3>Add subscriber</h3>
           <label>Contact name<input name="name" maxlength="160" required></label>
           <label>Email address<input name="email" type="email" maxlength="254" required></label>
@@ -485,6 +487,11 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
     const subscribers = dialog.querySelector('.mk-subscribe');
     const recipients = new Set();
     let currentId = null;
+    let currentVersion = null;
+    const limit = broker ? 200 : 10;
+    const selectAll = deliveryForm.querySelector('.mk-select-all');
+    const selectionNote = deliveryForm.querySelector('.mk-selection-note');
+    const queryInput = deliveryForm.elements.namedItem('query');
     let workspace = {drafts:[],audience:[],history:[]};
     let pending = false;
     let priorSend;
@@ -518,6 +525,16 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
     }
 
     const composer = dialog.querySelector('.mk-workspace');
+    const copyFields = form.querySelector('.mk-copy');
+    const saveButton = form.querySelector('button[type=submit]');
+    function setEditorRecord(item) {
+      currentId = item?.id || null;
+      currentVersion = item?.updated_at || null;
+      if (!broker) return;
+      composer.classList.toggle('mk-existing', !!currentId);
+      saveButton.textContent = currentId ? 'Update draft' : 'Save draft';
+      composer.querySelector('button[data-view=edit]').textContent = currentId ? 'Edit draft' : 'Compose';
+    }
     function showComposerView(view) {
       composer.dataset.view = view;
       for (const button of composer.querySelectorAll('[data-view]')) {
@@ -528,7 +545,8 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
       button.onclick = () => {
         showComposerView(button.dataset.view);
         if (button.dataset.view === 'preview') updatePreview();
-        composer.scrollIntoView({block:'nearest'});
+        if (broker && currentId && button.dataset.view === 'edit') copyFields.open = true;
+        dialog.scrollTop = 0;
       };
     }
     for (const button of previewPanel.querySelectorAll('[data-proof-width]')) {
@@ -544,12 +562,14 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
       dialog.scrollTop = 0;
       for (const button of dialog.querySelectorAll('[data-tab]')) button.setAttribute('aria-pressed', String(button.dataset.tab === name));
       for (const panel of dialog.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== name;
+      if (broker && name === 'send') updateSelection();
     }
     for (const button of dialog.querySelectorAll('[data-tab]')) button.onclick = () => tab(button.dataset.tab);
 
-    function loadDraft(item) {
+    function loadDraft(item, view = 'edit') {
       if (dirty && !confirm('Open another draft without saving your edits?')) return;
-      currentId = item?.id || null;
+      clearTimeout(previewTimer);
+      setEditorRecord(item);
       editSession++;
       revision++;
       dirty = false;
@@ -563,9 +583,19 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
       if (!ctaTarget.value) ctaTarget.value = 'contact';
       updateButtonFields();
       draftState.textContent = currentId ? 'Saved draft' : 'New draft';
-      updatePreview();
-      showComposerView('edit');
+      if (broker) {
+        copyFields.open = !!item;
+        form.querySelector('.mk-design').open = !item;
+        form.querySelector('.mk-button-fields').open = false;
+        previewPanel.querySelector('.mk-design-check').open = false;
+        if (item) {
+          draftSelect.value = currentId;
+          updateSendPreview();
+        }
+      }
+      showComposerView(view);
       tab('composer');
+      updatePreview();
     }
     dialog.querySelector('.mk-new').onclick = () => loadDraft(null);
     if (loadApprovals) {
@@ -627,7 +657,7 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
           ctaTarget:ctaTarget.value, ctaLabel:form.elements.namedItem('ctaLabel').value,
           ctaUrl:ctaUrl.value,
         };
-        currentId = null;
+        setEditorRecord(null);
         editSession++;
         resetInputs();
         for (const [name] of fields) form.elements.namedItem(name).value = content[name] ?? '';
@@ -656,6 +686,7 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
         row.append(button);
       }
       root.append(row);
+      return row;
     }
 
     function clearList(root, items, empty) {
@@ -701,7 +732,7 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
     }
 
     function showClients() {
-      const query = deliveryForm.elements.namedItem('query').value.trim().toLowerCase();
+      const query = queryInput.value.trim().toLowerCase();
       clientsRoot.replaceChildren();
       for (const client of workspace.audience) {
         if (query && ![client.name,client.email].join(' ').toLowerCase().includes(query)) continue;
@@ -712,7 +743,8 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
         box.value = client.id;
         box.checked = recipients.has(client.id);
         box.disabled = pending;
-        label.append(box,document.createTextNode(client.name + ' · ' + client.email));
+        const name = client.name && client.name !== client.email ? client.name + ' · ' : '';
+        label.append(box,document.createTextNode(name + client.email));
         clientsRoot.append(label);
       }
       if (!clientsRoot.childElementCount) clientsRoot.textContent = 'No matching subscribers. Add a contact from Audience.';
@@ -720,11 +752,27 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
     }
 
     function updateSelection() {
-      selectedCount.textContent = recipients.size + ' selected · up to 10';
+      selectedCount.textContent = broker ? recipients.size + ' of ' + limit + ' selected' : recipients.size + ' selected · up to ' + limit;
       clear.disabled = pending || !recipients.size;
-      send.disabled = pending || !recipients.size || !draftSelect.value || !!(broker && (!workspace.brokerSender ||
+      const unsaved = dirty && currentId && currentId === draftSelect.value;
+      if (broker) {
+        const boxes = clientsRoot.querySelectorAll('input');
+        const checked = clientsRoot.querySelectorAll('input:checked').length;
+        const filtered = !!queryInput.value.trim();
+        const room = limit - recipients.size;
+        const available = boxes.length - checked;
+        selectAll.disabled = pending || !available || !room;
+        selectAll.textContent = available > room && room ? 'Select first ' + room : filtered ? 'Select all matches' : 'Select all';
+        const notes = [];
+        if (filtered) notes.push(boxes.length + ' matching.' + (recipients.size > checked ? ' ' + (recipients.size - checked) + ' selected outside this search.' : ''));
+        if (available > room) notes.push(room ? 'Search to narrow the list or select the first '+room+' available.' : 'Selection full. Uncheck someone to add another subscriber.');
+        if (unsaved) notes.push('Update this draft in Composer before sending.');
+        selectionNote.textContent = notes.join(' ');
+        selectionNote.hidden = !notes.length;
+      }
+      send.disabled = pending || !recipients.size || !draftSelect.value || !!(broker && (unsaved || !workspace.brokerSender ||
         !brokerReady(workspace.drafts.find(item=>item.id===draftSelect.value)?.content)));
-      send.textContent = recipients.size ? 'Send newsletter (' + recipients.size + ')' : 'Send newsletter';
+      send.textContent = pending && broker ? 'Sending…' : recipients.size ? 'Send newsletter (' + recipients.size + ')' : 'Send newsletter';
     }
 
     function renderWorkspace() {
@@ -735,9 +783,23 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
       const active = new Set(workspace.audience.map(contact => contact.id));
       for (const id of recipients) if (!active.has(id)) recipients.delete(id);
       clearList(draftList,workspace.drafts,'No saved newsletters.');
-      for (const item of workspace.drafts) addRow(draftList,item.content.subject,new Date(item.updated_at).toLocaleString(),'Open',()=>loadDraft(item));
+      for (const item of workspace.drafts) {
+        const row = addRow(draftList,item.content.subject,new Date(item.updated_at).toLocaleString(),'Open',
+          ()=>loadDraft(item, broker ? 'preview' : 'edit'));
+        if (broker) {
+          const actions = document.createElement('div');
+          actions.className = 'mk-draft-actions';
+          const edit = document.createElement('button');
+          edit.type = 'button';
+          edit.textContent = 'Edit draft';
+          edit.onclick = () => loadDraft(item);
+          actions.append(row.querySelector('button'),edit);
+          row.append(actions);
+        }
+      }
       clearList(audienceList,workspace.audience,'No active subscribers.');
-      for (const contact of workspace.audience) addRow(audienceList,contact.name,contact.email + ' · Consent ' + contact.consent_date,'Remove', async button => {
+      for (const contact of workspace.audience) addRow(audienceList,contact.name || contact.email,
+        (contact.name && contact.name !== contact.email ? contact.email + ' · ' : '') + 'Consent ' + contact.consent_date,'Remove', async button => {
         if (!confirm('Remove ' + contact.email + ' from this newsletter audience?')) return;
         button.disabled = true;
         try { await delivery({action:'remove-audience',id:contact.id}); await refreshWorkspace(); }
@@ -780,17 +842,25 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
       saving = true;
       button.disabled = true;
       try {
-        const {draft:record} = await delivery({action:'save-draft',id:editing,draft:read()});
+        clearTimeout(previewTimer);
+        updatePreview();
+        const {draft:record} = await delivery({action:'save-draft',id:editing,draft:read(),
+          ...(broker && editing ? {draftVersion:currentVersion} : {})});
         if (broker) contactDefaults = brokerDetails(broker,record.content);
-        if (session === editSession) currentId = record.id;
+        if (session === editSession) setEditorRecord(record);
         if (at === revision) {
           dirty = false;
           draftState.textContent = 'Saved draft';
           try { localStorage.removeItem(storageKey); } catch {}
         }
-        status.textContent = 'Newsletter saved.';
+        if (session === editSession) status.textContent = at !== revision ? 'You have newer unsaved edits.' :
+          broker && editing ? 'Draft updated.' : 'Newsletter saved.';
         workspace.drafts = [record, ...workspace.drafts.filter(item => item.id !== record.id)];
         renderWorkspace();
+        if (broker && session === editSession) {
+          draftSelect.value = record.id;
+          updateSendPreview();
+        }
         return record;
       } catch (error) {
         status.textContent = error.message || 'Could not save the newsletter.';
@@ -830,8 +900,32 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
       finally { button.disabled = false; }
     });
 
-    draftSelect.addEventListener('change',() => { updateSendPreview(); showClients(); });
-    deliveryForm.elements.namedItem('query').addEventListener('input',showClients);
+    if (broker) {
+      const box = dialog.querySelector('.mk-import');
+      const root = box.querySelector('.mk-import-body');
+      box.ontoggle = async () => {
+        if (!box.open || root.querySelector('form')) return;
+        root.textContent = 'Loading contact importer…';
+        try {
+          const {setupImport} = await import('./audience-import.js?v=1');
+          setupImport(root,{limit,getAudience:()=>workspace.audience,delivery,refreshWorkspace});
+        } catch {
+          root.textContent = 'Could not load the importer. Check your connection and reopen Import contacts.';
+        }
+      };
+      selectAll.onclick = () => {
+        if (pending) return;
+        for (const box of clientsRoot.querySelectorAll('input:not(:checked)')) {
+          if (recipients.size >= limit) break;
+          recipients.add(box.value);
+          box.checked = true;
+        }
+        updateSelection();
+        deliveryStatus.textContent = '';
+      };
+    }
+    draftSelect.addEventListener('change',() => { deliveryStatus.textContent = ''; updateSendPreview(); showClients(); });
+    queryInput.addEventListener('input',showClients);
     clear.onclick = () => {
       recipients.clear();
       showClients();
@@ -839,9 +933,9 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
     };
     clientsRoot.addEventListener('change', event => {
       const box = event.target;
-      if (box.checked && recipients.size === 10) {
+      if (box.checked && recipients.size >= limit) {
         box.checked = false;
-        deliveryStatus.textContent = 'Select up to 10 subscribers at a time.';
+        deliveryStatus.textContent = 'Select up to ' + limit + ' subscribers at a time.';
         return;
       }
       if (box.checked) recipients.add(box.value);
@@ -849,35 +943,137 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
       deliveryStatus.textContent = '';
       updateSelection();
     });
+    const pause = deliveryForm.querySelector('.mk-pause');
+    const progressKey = storageKey + ':delivery';
+    let pauseRequested = false;
+    let endWait;
+    const restore = document.createElement('button');
+    const beforeLeaving = event => { event.preventDefault(); event.returnValue = ''; };
+    // Store only opaque IDs and counts for an interrupted campaign in this tab.
+    function rememberProgress() {
+      if (!broker) return;
+      try {
+        if (priorSend.complete) sessionStorage.removeItem(progressKey);
+        else sessionStorage.setItem(progressKey, JSON.stringify(priorSend));
+      } catch {}
+    }
+    if (broker) {
+      pause.onclick = () => {
+        pauseRequested = true;
+        pause.disabled = true;
+        endWait?.();
+      };
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(progressKey) || 'null');
+        if (saved?.requestId && Array.isArray(saved.audienceIds) && saved.audienceIds.length <= limit &&
+            saved.offset >= 0 && saved.offset < saved.audienceIds.length) priorSend = saved;
+      } catch {}
+      restore.type = 'button';
+      restore.className = 'mk-clear mk-restore';
+      restore.hidden = !priorSend;
+      restore.textContent = 'Review interrupted send';
+      draftSelect.closest('label').before(restore);
+      restore.onclick = () => {
+        const item = workspace.drafts.find(item=>item.id===priorSend.draftId);
+        const active = new Set(workspace.audience.map(row=>row.id));
+        if (!item || item.updated_at !== priorSend.draftVersion || priorSend.audienceIds.some(id=>!active.has(id))) {
+          deliveryStatus.textContent = 'The saved draft or audience changed. Review Send History before starting again.';
+          return;
+        }
+        draftSelect.value = item.id;
+        recipients.clear();
+        for (const id of priorSend.audienceIds) recipients.add(id);
+        queryInput.value = '';
+        showClients();
+        updateSendPreview();
+        deliveryStatus.textContent = priorSend.offset + ' of ' + recipients.size + ' processed. Confirm the same selection to resume.';
+      };
+    }
+
+    function lockDelivery(busy) {
+      pending = busy;
+      queryInput.disabled = draftSelect.disabled = busy;
+      if (broker) {
+        editSender.disabled = busy;
+        restore.hidden = busy || !priorSend || priorSend.complete;
+        pause.hidden = !busy || recipients.size <= 10;
+        pause.disabled = false;
+        for (const button of dialog.querySelectorAll('.mk-close,[data-tab]')) button.disabled = busy;
+        if (busy) window.addEventListener('beforeunload',beforeLeaving);
+        else window.removeEventListener('beforeunload',beforeLeaving);
+      }
+      showClients();
+    }
+
     deliveryForm.addEventListener('submit',async event => {
       event.preventDefault();
-      if (pending || !recipients.size || !draftSelect.value) return;
+      if (pending || send.disabled || !recipients.size || recipients.size > limit || !draftSelect.value) return;
       const draftId = draftSelect.value;
-      const draftVersion = workspace.drafts.find(item=>item.id===draftId)?.updated_at;
+      const selected = workspace.drafts.find(item=>item.id===draftId);
+      const draftVersion = selected?.updated_at;
       if (!draftVersion) return;
-      if (broker) {
-        const selected = workspace.drafts.find(item=>item.id===draftId);
-        if (!workspace.brokerSender || !brokerReady(selected?.content)) return;
-        if (!confirm('Send this newsletter from '+workspace.brokerSender+' to '+recipients.size+' selected subscriber(s)?')) return;
-      }
       const audienceIds = [...recipients].sort();
-      const signature = JSON.stringify([shownVersion,audienceIds]);
-      if (priorSend?.signature !== signature) priorSend = {signature,requestId:crypto.randomUUID()};
-      pending = true;
-      draftSelect.disabled = true;
-      for (const box of clientsRoot.querySelectorAll('input')) box.disabled = true;
-      updateSelection();
+      const signature = JSON.stringify([draftId,draftVersion,audienceIds]);
+      const same = priorSend?.signature === signature;
+      const brokerSender = workspace.brokerSender;
+      if (broker) {
+        if (!brokerSender || !brokerReady(selected.content) || (dirty && currentId === draftId)) return;
+        if (same && priorSend.complete) {
+          deliveryStatus.textContent = 'This selection was already processed. Review Send History.';
+          return;
+        }
+        const warning = priorSend && !same && !priorSend.complete ?
+          'A different send is paused. Starting a new send could repeat messages and will replace the paused selection.\n\n' : '';
+        const action = same ? 'Resume sending' : 'Send';
+        const amount = audienceIds.length - (same ? priorSend.offset : 0);
+        if (!confirm(warning + action + ' “' + selected.content.subject + '” from ' + brokerSender + ' to ' + amount +
+          (amount === 1 ? ' subscriber?' : ' subscribers?') +
+          (amount > 10 ? '\n\nEach gets a separate email. Keep this tab open while sending.' : ''))) return;
+      }
+      if (!same) priorSend = {signature,requestId:crypto.randomUUID(),draftId,draftVersion,audienceIds,offset:0,accepted:0};
+      const campaign = priorSend;
+      const total = audienceIds.length;
+      const progress = () => campaign.offset+' of '+total+' processed. '+campaign.accepted+' accepted by the mail server.';
+      const issues = [];
+      pauseRequested = false;
+      rememberProgress();
+      lockDelivery(true);
       deliveryStatus.textContent = 'Sending newsletter…';
       try {
-        const {results} = await delivery({action:'send',requestId:priorSend.requestId,draftId,draftVersion,audienceIds,
-          ...(broker ? {brokerSender:workspace.brokerSender} : {})});
-        const accepted = results.filter(item=>item.status==='accepted').length;
-        const remaining = results.filter(item=>item.status!=='accepted');
-        deliveryStatus.textContent = accepted + ' accepted by the mail server.' +
-          (remaining.length ? ' Delivery unconfirmed for ' + remaining.map(item=>item.email).join(', ') + '.' : '');
-        await refreshWorkspace();
-      } catch (error) { deliveryStatus.textContent = error.message || 'Could not confirm newsletter delivery.'; }
-      finally { pending = false; draftSelect.disabled = false; showClients(); }
+        while (campaign.offset < total && !pauseRequested) {
+          const started = Date.now();
+          const {results,nextOffset} = await delivery({action:'send',requestId:campaign.requestId,draftId,draftVersion,audienceIds,
+            ...(broker ? {brokerSender,offset:campaign.offset} : {})});
+          if (!Array.isArray(results) || !results.length || campaign.offset + results.length !== (nextOffset ?? total)) {
+            throw Error('Could not verify this group. Check Send History before resuming.');
+          }
+          campaign.accepted += results.filter(item=>item.status==='accepted').length;
+          issues.push(...results.filter(item=>item.status!=='accepted').map(item=>item.email));
+          campaign.offset += results.length;
+          campaign.complete = campaign.offset === total;
+          rememberProgress();
+          if (campaign.complete || pauseRequested) break;
+          deliveryStatus.textContent = progress() + ' Keep this tab open while sending.';
+          // Allow headroom for Gmail calls made by this mailbox outside Marketing.
+          await new Promise(resolve => {
+            const timer = setTimeout(resolve,Math.max(0,12500 - (Date.now() - started)));
+            endWait = () => { clearTimeout(timer); resolve(); };
+          });
+          endWait = null;
+        }
+        const remaining = campaign.offset - campaign.accepted;
+        deliveryStatus.textContent = (campaign.complete ? '' : 'Paused. Confirm this selection again to resume. ') + progress() +
+          (remaining ? ' Check Send History for ' + remaining + ' unconfirmed.' : '') +
+          (issues.length && issues.length <= 10 ? ' ' + issues.join(', ') : '');
+        if (broker && campaign.complete) recipients.clear();
+      } catch (error) {
+        deliveryStatus.textContent = (campaign.offset ? progress() + ' ' : '') + (error.message || 'Could not confirm delivery.') +
+          (broker ? ' Keep the same selection to resume.' : '');
+      } finally {
+        try { await refreshWorkspace(); }
+        catch { deliveryStatus.textContent += ' Reopen Marketing to reload Send History.'; }
+        lockDelivery(false);
+      }
     });
     const printButton = dialog.querySelector('.mk-print');
     const exportStatus = previewPanel.querySelector('.mk-export-status');
@@ -929,7 +1125,7 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
       if (!dirty || confirm('Close without saving your newsletter draft?')) dialog.close();
     });
     dialog.addEventListener('cancel', event => {
-      if (dirty && !confirm('Close without saving your newsletter draft?')) event.preventDefault();
+      if (pending || (dirty && !confirm('Close without saving your newsletter draft?'))) event.preventDefault();
     });
     dialog.addEventListener('close', () => {
       clearTimeout(previewTimer);

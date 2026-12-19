@@ -123,8 +123,11 @@ Deno.serve(async (req) => {
       return json({error:"Active Admin or Broker access required."},403);
     }
     const raw = await req.text();
-    if (raw.length > 16000) return json({error:"Request too large."},413);
+    if (raw.length > 180000) return json({error:"Request too large."},413);
     const body = JSON.parse(raw);
+    if (raw.length > 16000 && !(profile.role === "broker" && body?.action === "import-audience")) {
+      return json({error:"Request too large."},413);
+    }
     const broker = profile.role === "broker" ? {
       name:String(profile.full_name || identity.user.user_metadata?.full_name || identity.user.email || "").trim().replace(/[\r\n]/g," ").slice(0,160),
       email:String(identity.user.email || "").trim(),
@@ -136,20 +139,80 @@ Deno.serve(async (req) => {
     const drafts = () => db.from("vfc_newsletter_drafts");
     const audience = () => db.from("vfc_newsletter_audience");
     const action = body?.action;
+    const limit = broker ? 200 : 10;
+    async function getSuppressions(emails: string[]) {
+      // Bound the encoded PostgREST filter, including long addresses and plus tags.
+      const suppressed = new Set<string>();
+      let group: string[] = [], size = 0;
+      async function check() {
+        if (!group.length) return;
+        const {data,error} = await db.from("vfc_newsletter_suppressions").select("email").in("email",group);
+        if (error) throw error;
+        for (const row of data || []) suppressed.add(row.email);
+        group = [];
+        size = 0;
+      }
+      for (const email of emails) {
+        const length = encodeURIComponent(email).length + 12;
+        if (size + length > 4800 || group.length >= 100) await check();
+        group.push(email);
+        size += length;
+      }
+      await check();
+      return suppressed;
+    }
     if (action === "workspace") {
+      const activePage = (start: number) => audience().select("id,name,email,consent_date").eq("scope",scope)
+        .is("removed_at",null).order("name").order("id").range(start,start+499);
       const [saved,contacts,history] = await Promise.all([
         drafts().select("id,content,updated_at").eq("scope",scope).order("updated_at",{ascending:false}).limit(100),
-        audience().select("id,name,email,consent_date").eq("scope",scope).is("removed_at",null).order("name").limit(500),
+        activePage(0),
         db.from("vfc_newsletter_deliveries").select("subject,recipient,status,created_at")
-          .eq("actor_id",actor).order("created_at",{ascending:false}).limit(100),
+          .eq("actor_id",actor).order("created_at",{ascending:false}).limit(broker ? 200 : 100),
       ]);
       if (saved.error || contacts.error || history.error) throw Error("Workspace unavailable");
+      // Repeated imports should not hide names beyond the first page.
+      if (broker && contacts.data?.length === 500) {
+        for (let start=500; ; start+=500) {
+          const more = await activePage(start);
+          if (more.error) throw more.error;
+          contacts.data.push(...more.data);
+          if (more.data.length < 500) break;
+        }
+      }
       const emails = (contacts.data || []).map(contact => contact.email);
-      const blocked = emails.length ? await db.from("vfc_newsletter_suppressions").select("email").in("email",emails) : {data:[],error:null};
-      if (blocked.error) throw blocked.error;
-      const suppressed = new Set(blocked.data?.map(row => row.email));
+      const suppressed = await getSuppressions(emails);
       const sender = broker ? (await brokerMailbox(db,actor).catch(()=>null))?.email || null : undefined;
       return json({drafts:saved.data,audience:contacts.data?.filter(row=>!suppressed.has(row.email)),history:history.data,brokerSender:sender});
+    }
+    if (action === "import-audience") {
+      if (!broker) return json({error:"Open Broker Marketing to import contacts."},403);
+      const contacts = body.contacts;
+      if (!Array.isArray(contacts) || !contacts.length || contacts.length > limit) {
+        return json({error:"Review between 1 and 200 contacts per import."},400);
+      }
+      const note = typeof body.consentNote === "string" ? body.consentNote.trim() : "";
+      const date = typeof body.consentDate === "string" ? body.consentDate : "";
+      if (body.confirmed !== true || note.length < 5 || note.length > 500 || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+          !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0,10) !== date || date > new Date().toISOString().slice(0,10)) {
+        return json({error:"Confirm consent and enter a valid consent date and source for this group."},400);
+      }
+      const unique = new Map<string,string>();
+      for (const contact of contacts) {
+        const email = typeof contact?.email === "string" ? contact.email.trim().toLowerCase() : "";
+        const name = typeof contact?.name === "string" ? contact.name.trim().replace(/\s+/g," ").slice(0,160) : "";
+        if (!validEmail(email) || /[\u0000-\u001f\u007f"]|\.\.|^[.]|[.]@|@[.]|[.]$/.test(email) || unique.has(email)) continue;
+        unique.set(email,name || email.slice(0,160));
+      }
+      const blocked = await getSuppressions([...unique.keys()]);
+      const rows = Array.from(unique,([email,name]) => ({scope,name,email,consent_date:date,consent_note:note,recorded_by:actor}))
+        .filter(row => !blocked.has(row.email));
+      // The unique key also covers removed entries. Never overwrite consent or reactivate a contact.
+      if (!rows.length) return json({added:0,skipped:contacts.length});
+      const {data,error} = await audience().upsert(rows,{onConflict:"scope,email",ignoreDuplicates:true}).select("id");
+      if (error) throw error;
+      const added = data?.length || 0;
+      return json({added,skipped:contacts.length-added});
     }
     if (action === "add-audience") {
       const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
@@ -208,16 +271,28 @@ Deno.serve(async (req) => {
       }
       const row = {content,updated_at:new Date().toISOString()};
       const save = body.id ? drafts().update(row).eq("scope",scope).eq("id",body.id) : drafts().insert({...row,scope});
+      if (broker && body.id && body.draftVersion) {
+        if (typeof body.draftVersion !== "string" || !Number.isFinite(Date.parse(body.draftVersion))) return json({error:"Invalid draft version."},400);
+        save.eq("updated_at",body.draftVersion);
+      }
       const {data,error} = await save.select("id,content,updated_at").maybeSingle();
       if (error) throw error;
+      if (!data && broker && body.id && body.draftVersion) {
+        return json({error:"This draft changed elsewhere. Copy your edits and reopen Marketing to check the latest version."},409);
+      }
       if (!data) return json({error:"Draft unavailable."},404);
       return json({draft:data});
     }
-    const ids = body?.audienceIds;
-    if (action !== "send" || !uuid(body.requestId) || !uuid(body.draftId) || !Array.isArray(ids) ||
-        ids.length < 1 || ids.length > 10 || new Set(ids).size !== ids.length || !ids.every(uuid)) {
-      return json({error:"Choose a saved newsletter and up to 10 subscribers."},400);
+    const selection = body?.audienceIds;
+    const offset = broker ? body?.offset ?? 0 : 0;
+    const batchSize = 10;
+    if (action !== "send" || !uuid(body.requestId) || !uuid(body.draftId) || !Array.isArray(selection) ||
+        selection.length < 1 || selection.length > limit || new Set(selection).size !== selection.length || !selection.every(uuid) ||
+        !Number.isInteger(offset) || offset < 0 || offset >= selection.length || offset % batchSize !== 0) {
+      return json({error:"Choose a saved newsletter and up to "+limit+" subscribers."},400);
     }
+    // One confirmed campaign, continued in short requests with the same per-recipient delivery key.
+    const ids = selection.slice(offset,offset + batchSize);
     const [saved,contacts] = await Promise.all([
       drafts().select("content,updated_at").eq("scope",scope).eq("id",body.draftId).maybeSingle(),
       audience().select("email,consent_note,consent_date").eq("scope",scope).is("removed_at",null).in("id",ids),
@@ -257,7 +332,7 @@ Deno.serve(async (req) => {
       connectionTimeout:6000,greetingTimeout:6000,socketTimeout:15000,disableFileAccess:true,disableUrlAccess:true,
     });
     try {
-      const results = await Promise.all(emails.map(async (email) => {
+      const deliver = async (email: string) => {
         const key = {actor_id:actor,request_id:body.requestId,recipient:email};
         const claim = await db.from("vfc_newsletter_deliveries").insert({...key,subject:draft.subject,consent_note:notes.get(email)})
           .select("unsubscribe_token").single();
@@ -285,8 +360,14 @@ Deno.serve(async (req) => {
         }
         const logged = await db.from("vfc_newsletter_deliveries").update({status}).match(key);
         return {email,status:logged.error ? "unconfirmed" : status};
-      }));
-      return json({results});
+      };
+      const results = [];
+      const parallel = broker ? 4 : batchSize;
+      for (let i=0; i<emails.length; i+=parallel) {
+        results.push(...await Promise.all(emails.slice(i,i+parallel).map(deliver)));
+      }
+      const nextOffset = offset + ids.length < selection.length ? offset + ids.length : null;
+      return json(broker ? {results,nextOffset} : {results});
     } finally {
       mailer.close();
     }

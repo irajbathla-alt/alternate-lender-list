@@ -294,3 +294,49 @@ dialog.mk-studio.mk-broker::backdrop {background:#e7e7e5}
 .mk-broker .mk-broker-contact input {min-width:0}
 .mk-broker .mk-top header>div {min-width:0}
 .mk-broker .mk-sender {overflow-wrap:anywhere}
+
+/* A saved issue opens at the preview, with editing one tap away at any width. */
+.mk-broker .mk-draft-actions { grid-area: 1 / 2 / 3 / 3; display: flex; gap: 7px; }
+.mk-broker .mk-draft-actions button + button, .mk-broker .mk-pause { background: white; border-color: #bbb; color: #222; }
+.mk-broker .mk-existing .mk-compose { display: flex; flex-direction: column; gap: 12px; }
+.mk-broker .mk-existing .mk-editor { order: -1; }
+.mk-broker .mk-existing .mk-view-switch { display: flex; gap: 6px; grid-column: 1 / -1; }
+.mk-broker .mk-existing .mk-view-switch button { flex: 1; }
+.mk-broker .mk-existing .mk-view-switch button[aria-pressed="true"] { background: #252525; color: white; }
+.mk-broker .mk-existing[data-view="preview"] { grid-template-columns: minmax(0,1fr); max-width: 760px; margin-inline: auto; gap: 10px; }
+.mk-broker .mk-existing[data-view="preview"] .mk-compose { display: none; }
+.mk-broker .mk-existing[data-view="preview"] .mk-preview { position: static; }
+.mk-broker .mk-existing .mk-copy :is(input, textarea) { scroll-margin-block-start: 160px; }
+.mk-broker .mk-selection { flex-wrap: wrap; justify-content: start; }
+.mk-broker .mk-selection span { margin-right: auto; font-variant-numeric: tabular-nums; font-weight: 600; }
+.mk-broker .mk-selection-note { margin: 0 0 10px; font-size: 13px; line-height: 1.5; }
+.mk-broker .mk-pause { margin: 6px; }
+.mk-broker .mk-import { grid-column: 1 / -1; }
+.mk-broker .mk-import summary { font-size: 16px; cursor: pointer; font-weight: 600; }
+.mk-broker .mk-import summary span { display:inline-block; font-size: 13px; font-weight: 400; color: #545454; margin-left: 8px; }
+.mk-broker .mk-import label { min-width:0; }
+.mk-broker .mk-import :is(input,textarea) { min-width:0; }
+.mk-broker .mk-import p { line-height: 1.5; margin: 10px 0; }
+.mk-broker .mk-import .mk-check { align-items: flex-start; }
+.mk-broker .mk-import-preview { border: 1px solid #dedede; border-radius: 8px; max-height: 175px; padding: 0 12px; overflow: auto; margin: 10px 0 14px; }
+.mk-broker .mk-import-preview div { padding: 8px 0; overflow-wrap: anywhere; }
+.mk-broker .mk-import-preview div + div { border-top: 1px solid #eee; }
+.mk-broker .mk-import-preview span { display: block; font-size: 13px; color: #575757; }
+.mk-broker .mk-import .mk-import-status:empty { display: none; }
+.mk-broker .mk-import form { margin-top: 12px; }
+.mk-broker .mk-audience-list { max-height: 530px; overflow: auto; }
+.mk-broker .mk-delivery > .mk-clear { margin-bottom: 10px; }
+.mk-broker .mk-restore { border-color: #444; font-weight: 600; }
+@media (max-width: 550px) {
+  .mk-broker .mk-tabs { gap: 3px; padding-inline: 6px; }
+  .mk-broker .mk-tabs button { flex: 1 0 auto; padding: 6px 4px; font-size: clamp(11px,3.25vw,14px); }
+  .mk-broker .mk-tabs button span { display: none; }
+}
+@media (max-width: 520px) {
+  .mk-broker .mk-draft-actions { grid-area: 3 / 1 / 4 / -1; }
+  .mk-broker .mk-draft-actions button { flex: 1; }
+  .mk-broker .mk-selection span { flex-basis: 100%; }
+  .mk-broker .mk-selection button { flex: 1 1 auto; padding-inline: 8px; }
+  .mk-broker .mk-import summary span { display:block; margin: 5px 0 0; }
+  .mk-broker .mk-import label:not(.mk-check) { grid-template-columns: minmax(0, 1fr); }
+}

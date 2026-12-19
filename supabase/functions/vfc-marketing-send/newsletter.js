@@ -4,7 +4,7 @@
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);
-  function renderBody(value, spotlight = false) {
+  function renderBody(value, spotlight = false, justify = false) {
     const lines = String(value ?? '').split(/\r?\n/);
     const cells = line => {
       const text = (line || '').trim().replace(/^\||\|$/g, '');
@@ -41,7 +41,13 @@
             }).join('') + '</tr>').join('') + '</tbody>';
         markup.push('<table width="100%" style="width:100%;table-layout:fixed;border-collapse:collapse;margin:8px 0;font-size:14px">' + content + '</table>');
       } else if (lines[i].trim() && !/^\s*\|[\s|:\-]*$/.test(lines[i])) {
-        markup.push('<div style="line-height:1.6">' + escape(lines[i]) + '</div>');
+        // A manual line break always ends the paragraph. Keep short lines and lists natural.
+        const line = lines[i].trim();
+        const prose = line.length >= 55 && line.split(/\s+/).length >= 9 && !/^(?:[-•*]|\d+[.)])\s/.test(line);
+        const style = !justify ? '' : prose
+          ? ';text-align:justify;text-align-last:left;hyphens:auto;word-spacing:normal;overflow-wrap:anywhere'
+          : ';text-align:left;word-spacing:normal;overflow-wrap:anywhere';
+        markup.push('<div style="line-height:1.6' + style + '">' + escape(lines[i]) + '</div>');
       } else if (i > 0 && i < lines.length - 1) {
         markup.push('<br>');
       }
@@ -104,7 +110,7 @@ const issueStyles = `<style>
   }
 </style>`;
 
-function renderDesignedNewsletter(draft, layout, header, picture, footer, button) {
+function renderDesignedNewsletter(draft, layout, header, picture, footer, button, justify) {
   const spotlight = layout === 'spotlight';
   const headline = `<p style="margin:0 0 9px;font-size:12px;line-height:1.35;color:${spotlight ? '#e5e5e5' : '#595959'}">${escape(draft.edition || 'Business financing update')}</p>
     <h1 class="vfc-headline" style="font:normal 38px/1.12 Georgia,serif;margin:0;overflow-wrap:anywhere">${escape(draft.title)}</h1>`;
@@ -112,10 +118,10 @@ function renderDesignedNewsletter(draft, layout, header, picture, footer, button
     <tr><td class="vfc-inset" style="padding:22px 32px;border-top:1px solid #e1e1dd;color:#292929;line-height:1.65">
       ${title ? `<h2 style="font:normal 24px/1.2 Georgia,serif;margin:0 0 9px">${escape(title)}</h2>` : ''}
       ${picture(image, '')}
-      ${renderBody(body, spotlight)}
+      ${renderBody(body, spotlight, justify)}
     </td></tr>` : '';
   const intro = `<tr><td class="vfc-inset" style="padding:22px 32px;background:${spotlight ? '#f4f4f1' : '#ffffff'};font-size:16px;line-height:1.65">
-    ${renderBody(draft.intro)}
+    ${renderBody(draft.intro, false, justify)}
   </td></tr>`;
   const hero = picture(draft.heroImage, draft.heroAlt || '', true);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -227,13 +233,13 @@ export function renderNewsletter(draft, broker, unsubscribe = "") {
     const layout = newsletterLayout(draft.layout);
     if (layout !== 'classic') {
       const header = `<p style="margin:0;font-size:13px;letter-spacing:.065em;line-height:1.4;text-transform:uppercase;font-weight:bold">${escape(sender)}</p>`;
-      return renderDesignedNewsletter(draft, layout, header, picture, footer, button);
+      return renderDesignedNewsletter(draft, layout, header, picture, footer, button, !!broker);
     }
     const section = (title, body, image) => title || body || image ? `
       <tr><td class="vfc-inset" style="padding:18px 24px;border-top:1px solid #ddd">
         ${picture(image, title || 'Business financing resource')}
         ${title ? `<h2 style="font:normal 24px Georgia,serif;margin:0 0 7px">${escape(title)}</h2>` : ''}
-        ${renderBody(body)}
+        ${renderBody(body, false, !!broker)}
       </td></tr>` : '';
     return `<!doctype html><html lang="en"><meta charset="utf-8">
       <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -247,7 +253,7 @@ export function renderNewsletter(draft, broker, unsubscribe = "") {
             <p style="margin:26px 0 8px;font-size:12px;color:#ddd">${edition}</p>
             <h1 class="vfc-headline" style="margin:0;font:normal 34px Georgia,serif">${escape(draft.title)}</h1>
           </td></tr>
-          <tr><td class="vfc-inset" style="padding:22px 24px;line-height:1.65;background:#f3f5f7">${picture(draft.heroImage, draft.heroAlt || '', false, true)}${renderBody(draft.intro)}</td></tr>
+          <tr><td class="vfc-inset" style="padding:22px 24px;line-height:1.65;background:#f3f5f7">${picture(draft.heroImage, draft.heroAlt || '', false, true)}${renderBody(draft.intro, false, !!broker)}</td></tr>
           ${section(draft.firstTitle, draft.firstBody, draft.firstImage)}
           ${section(draft.secondTitle, draft.secondBody, draft.secondImage)}
           <tr class="vfc-contact-row"><td class="vfc-inset" style="padding:8px 24px 24px">
