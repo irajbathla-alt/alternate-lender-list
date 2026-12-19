@@ -1,4 +1,4 @@
-import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=8";
+import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=9";
 
 (() => {
   'use strict';
@@ -15,8 +15,10 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     ['secondTitle', 'Second section heading', 100],
     ['secondBody', 'Second section text', 1600, 3],
     ['heroImage', 'Hero image URL', 500],
+    ['heroAlt', 'Hero image description', 180],
     ['firstImage', 'First section image URL', 500],
     ['secondImage', 'Second section image URL', 500],
+    ['layout', 'Layout', 16],
     ['ctaTarget', 'Main website link', 20],
     ['ctaLabel', 'Button text', 60],
     ['ctaUrl', 'Custom button link', 500],
@@ -34,8 +36,23 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   })[char]);
 
+  function designNotes(content) {
+    const notes = [];
+    const subject = content.subject?.trim() || '';
+    const snippet = content.preheader?.trim() || '';
+    if (subject.length > 60) notes.push(['subject', 'Put the main point early in the subject so it fits on smaller screens.']);
+    if (!snippet) notes.push(['preheader', 'Add inbox preview text.']);
+    else if (snippet.toLowerCase() === subject.toLowerCase()) notes.push(['preheader', 'Use preview text that adds a detail to the subject.']);
+    if (content.title?.length > 85) notes.push(['title', 'Check how the headline wraps in the phone preview.']);
+    if (content.heroImage && !newsletterImageUrl(content.heroImage)) notes.push(['heroImage', 'Use a public HTTPS link so readers can see your hero image.']);
+    if (content.ctaTarget === 'custom' && !newsletterImageUrl(content.ctaUrl)) notes.push(['ctaUrl', 'Add an HTTPS destination for the custom button.']);
+    if (content.ctaLabel?.length > 34) notes.push(['ctaLabel', 'Shorten the button label so it is easier to scan.']);
+    return notes;
+  }
+
   function defaults(broker) {
     return {
+      layout: 'editorial',
       subject: broker ? 'Business financing update from ' + broker.name : 'Business financing update from Vancouver Finance Company',
       preheader: 'Financing options for Canadian businesses.',
       edition: 'Business financing update',
@@ -56,8 +73,9 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
     let saved;
     try { saved = JSON.parse(localStorage.getItem(storageKey) || 'null'); } catch {}
     const draft = {...defaults(broker), ...saved};
+    if (saved) draft.layout = newsletterLayout(saved.layout);
     const dialog = document.createElement('dialog');
-    dialog.className = 'vfc-marketing';
+    dialog.className = 'vfc-marketing mk-studio';
     dialog.setAttribute('aria-labelledby', 'vfc-marketing-title');
     dialog.innerHTML = `
       <div class="mk-top"><header><div><h2 id="vfc-marketing-title">Marketing</h2><p>Newsletter · ${escape(broker?.name || company)}</p></div>
@@ -98,8 +116,20 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
           </form>
           <form class="mk-editor">
           <div class="mk-draft-title"><h3>Newsletter content</h3><span class="mk-draft-state">New draft</span></div>
+          <details class="mk-edit-fields mk-design" open><summary>Layout and artwork</summary>
+            <fieldset class="mk-layout"><legend>Layout</legend>
+              ${Object.entries(newsletterLayouts).map(([value, label]) => `<label><input type="radio" name="layout" value="${value}"><span class="mk-layout-sample" data-layout="${value}" aria-hidden="true"></span><span>${label}</span></label>`).join('')}
+            </fieldset>
+            <details class="mk-hero-tools"><summary>Hero image</summary>
+              <label>Scene for AI artwork<textarea name="artScene" rows="2" maxlength="600" placeholder="Example: A Canadian shop owner at work in a sunlit storefront."></textarea></label>
+              <button type="button" class="mk-generate-art" disabled>Generate hero image</button>
+              <p class="mk-art-status" role="status"></p>
+              <label>Hero image URL<input name="heroImage" type="url" maxlength="500" placeholder="https://"></label>
+              <label>Image description<input name="heroAlt" maxlength="180" placeholder="Optional for a decorative photo"></label>
+            </details>
+          </details>
           <details class="mk-edit-fields"><summary>Edit text and images</summary>
-          ${fields.filter(([name]) => !name.startsWith('cta')).map(([name,label,max,rows]) => `<label>${label}${rows
+          ${fields.filter(([name]) => !name.startsWith('cta') && !['layout','heroImage','heroAlt'].includes(name)).map(([name,label,max,rows]) => `<label>${label}${rows
             ? `<textarea name="${name}" rows="${rows}" maxlength="${max}" ${name === 'intro' ? 'required' : ''}></textarea>`
             : `<input name="${name}" type="${name.endsWith('Image') ? 'url' : 'text'}" maxlength="${max}" ${name === 'subject' || name === 'title' ? 'required' : ''}>`}</label>`).join('')}
           </details>
@@ -114,10 +144,18 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
           <label>Button text<input name="ctaLabel" maxlength="60" placeholder="Use the default button text"></label>
           <label class="mk-custom-link" hidden>Custom button link<input name="ctaUrl" type="url" maxlength="500" placeholder="https://"></label>
           </details>
-          <div class="mk-actions"><button type="submit">Save draft</button><button type="button" class="mk-prepare-send">Prepare to send</button><button type="button" class="mk-download">Download HTML</button></div>
+          <div class="mk-actions"><button type="submit">Save draft</button><button type="button" class="mk-prepare-send">Prepare to send</button></div>
           <p role="status" class="mk-status">${saved ? 'Previous browser draft loaded. Save it to add it to Drafts.' : 'New draft'}</p>
         </form>
-        </div><section class="mk-preview"><h3>Email preview</h3><p class="mk-preview-subject"></p><p class="mk-inbox-snippet"></p><iframe title="Newsletter preview" sandbox></iframe></section>
+        </div><section class="mk-preview" data-proof="wide">
+          <div class="mk-proof-head"><h3>Email preview</h3><div class="mk-proof-switch" aria-label="Preview width">
+            <button type="button" data-proof-width="wide" aria-pressed="true">Wide</button><button type="button" data-proof-width="phone" aria-pressed="false">Phone</button>
+          </div></div>
+          <div class="mk-inbox-card"><p class="mk-preview-subject"></p><p class="mk-inbox-snippet"></p></div>
+          <details class="mk-design-check"><summary>Design check <span class="mk-check-count"></span></summary><ul></ul></details>
+          <div class="mk-proof-frame"><iframe title="Newsletter preview" sandbox></iframe></div>
+          <button type="button" class="mk-download">Download HTML</button><p class="mk-export-status" role="status"></p>
+        </section>
       </div>
       <section class="mk-panel" data-panel="send" hidden><form class="mk-delivery">
         <h3>Send newsletter</h3>
@@ -143,14 +181,14 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       <section class="mk-panel" data-panel="history" hidden><h3>Send history</h3><div class="mk-history"></div></section>
       <p class="mk-workspace-status" role="status"></p>`;
     const form = dialog.querySelector('.mk-editor');
-    const status = form.querySelector('[role=status]');
+    const status = form.querySelector('.mk-status');
     const preview = dialog.querySelector('iframe');
+    const previewPanel = dialog.querySelector('.mk-preview');
     const draftState = dialog.querySelector('.mk-draft-state');
     const previewSubject = dialog.querySelector('.mk-preview-subject');
     form.addEventListener('invalid', event => {
       showComposerView('edit');
-      const group = event.target.closest('details');
-      if (group) group.open = true;
+      openFieldGroups(event.target);
     }, true);
     for (const [name] of fields) form.elements.namedItem(name).value = draft[name] ?? '';
     const ctaTarget = form.elements.namedItem('ctaTarget');
@@ -174,11 +212,43 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       element.textContent = content.preheader?.trim() || 'No inbox preview text added.';
     }
 
+    function openFieldGroups(field) {
+      for (let group = field.closest('details'); group; group = group.parentElement.closest('details')) group.open = true;
+    }
+
+    function updateDesignCheck(content) {
+      const notes = designNotes(content);
+      const list = previewPanel.querySelector('.mk-design-check ul');
+      previewPanel.querySelector('.mk-check-count').textContent = notes.length ? '(' + notes.length + ')' : '';
+      list.replaceChildren();
+      if (!notes.length) {
+        const row = document.createElement('li');
+        row.textContent = 'No layout or inbox checks to review.';
+        list.append(row);
+      }
+      for (const [name, message] of notes) {
+        const row = document.createElement('li');
+        const link = document.createElement('button');
+        link.type = 'button';
+        link.textContent = message;
+        link.onclick = () => {
+          const field = form.elements.namedItem(name);
+          showComposerView('edit');
+          openFieldGroups(field);
+          field.focus();
+        };
+        row.append(link);
+        list.append(row);
+      }
+    }
+
     function updatePreview() {
       const content = read();
       updateStoryControls(content);
       previewSubject.textContent = content.subject || 'Email subject';
       inboxSnippet(dialog.querySelector('.mk-preview .mk-inbox-snippet'), content);
+      updateDesignCheck(content);
+      heroButton.textContent = content.heroImage ? 'Replace hero image' : 'Generate hero image';
       preview.srcdoc = renderNewsletter(content, broker);
     }
     function markEdited() {
@@ -186,7 +256,8 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       dirty = true;
       draftState.textContent = 'Unsaved changes';
     }
-    form.addEventListener('input', () => {
+    form.addEventListener('input', event => {
+      if (event.target === artScene) return;
       markEdited();
       status.textContent = '';
       clearTimeout(previewTimer);
@@ -215,14 +286,28 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       starter.value = '';
     });
     const aiStatus = dialog.querySelector('.mk-ai-status');
+    const artScene = form.elements.namedItem('artScene');
+    const heroInput = form.elements.namedItem('heroImage');
+    const heroAlt = form.elements.namedItem('heroAlt');
+    const heroButton = form.querySelector('.mk-generate-art');
+    const artStatus = form.querySelector('.mk-art-status');
+    let aiReady = false;
+    let writing = false;
+    let creatingArt = false;
+    function syncAiButtons() {
+      generate.disabled = heroButton.disabled = !aiReady || writing || creatingArt;
+    }
     let revision = 0;
     const checkAi = async () => {
       try {
         const {ready} = await ai({action:'status'});
-        generate.disabled = !ready;
+        aiReady = Boolean(ready);
+        syncAiButtons();
         aiStatus.textContent = ready ? '' : 'OpenAI is not configured for this portal.';
+        artStatus.textContent = ready ? '' : 'AI artwork is unavailable. You can add an image link.';
       } catch {
         aiStatus.textContent = 'AI drafting is currently unavailable.';
+        artStatus.textContent = 'AI artwork is unavailable. You can add an image link.';
       }
     };
     aiForm.addEventListener('submit', async event => {
@@ -257,7 +342,8 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
         return;
       }
       const includeArtwork = !approvalStory && aiForm.elements.namedItem('artwork').checked;
-      generate.disabled = true;
+      writing = true;
+      syncAiButtons();
       aiStatus.textContent = reference ? 'Reading the reference and writing your newsletter…' : 'Writing your newsletter…';
       try {
         const encoded = reference ? await new Promise((resolve,reject) => {
@@ -280,7 +366,13 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
           form.elements.namedItem('intro').value = generated.intro;
         } else {
           for (const [name] of fields) {
-            if (!name.startsWith('cta')) form.elements.namedItem(name).value = generated[name] || '';
+            if (!name.startsWith('cta') && !['layout','heroAlt'].includes(name) && !name.endsWith('Image')) {
+              form.elements.namedItem(name).value = generated[name] || '';
+            }
+          }
+          if (generated.heroImage) {
+            heroInput.value = generated.heroImage;
+            heroAlt.value = '';
           }
         }
         markEdited();
@@ -290,9 +382,37 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       } catch (error) {
         aiStatus.textContent = error.message || 'Could not generate a draft.';
       } finally {
-        generate.disabled = false;
+        writing = false;
+        syncAiButtons();
       }
     });
+    heroButton.onclick = async () => {
+      if (heroButton.disabled) return;
+      const requestedSession = editSession;
+      const requestedImage = heroInput.value;
+      creatingArt = true;
+      syncAiButtons();
+      artStatus.textContent = 'Creating the hero image…';
+      try {
+        const result = await ai({action:'artwork',scene:artScene.value.trim()});
+        if (!dialog.open || requestedSession !== editSession) return;
+        if (heroInput.value !== requestedImage) {
+          artStatus.textContent = 'The image link changed. Generate again to replace it.';
+          return;
+        }
+        if (!newsletterImageUrl(result?.heroImage)) throw Error('The image was not returned. Try again.');
+        heroInput.value = result.heroImage;
+        heroAlt.value = '';
+        markEdited();
+        updatePreview();
+        artStatus.textContent = 'Hero image added to your draft.';
+      } catch (error) {
+        if (dialog.open && requestedSession === editSession) artStatus.textContent = error.message || 'Could not generate artwork.';
+      } finally {
+        creatingArt = false;
+        syncAiButtons();
+      }
+    };
     const workspaceStatus = dialog.querySelector('.mk-workspace-status');
     const draftList = dialog.querySelector('.mk-draft-list');
     const audienceList = dialog.querySelector('.mk-audience-list');
@@ -330,6 +450,14 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
         composer.scrollIntoView({block:'nearest'});
       };
     }
+    for (const button of previewPanel.querySelectorAll('[data-proof-width]')) {
+      button.onclick = () => {
+        previewPanel.dataset.proof = button.dataset.proofWidth;
+        for (const sibling of previewPanel.querySelectorAll('[data-proof-width]')) {
+          sibling.setAttribute('aria-pressed', String(sibling === button));
+        }
+      };
+    }
 
     function tab(name) {
       dialog.scrollTop = 0;
@@ -347,6 +475,9 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       const content = item?.content || defaults(broker);
       if (isApprovalStory(content) || isApprovalStory(read())) briefInput.value = '';
       for (const [name] of fields) form.elements.namedItem(name).value = content[name] || '';
+      form.elements.namedItem('layout').value = newsletterLayout(content.layout);
+      artScene.value = '';
+      artStatus.textContent = '';
       status.textContent = '';
       if (!ctaTarget.value) ctaTarget.value = 'contact';
       updateButtonFields();
@@ -407,7 +538,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
         const outcome = conditional ? 'Conditional funding approval' : 'Business financing approved';
         const title = amountText + ' in business financing ' + (conditional ? 'conditionally approved' : 'approved');
         const content = {
-          subject:title, title, edition:outcome, heroImage:approvalHeroImage,
+          subject:title, title, edition:outcome, layout:'spotlight', heroImage:approvalHeroImage,
           preheader:conditional ? 'A recent approval, subject to lender conditions.' : 'A recent business financing approval.',
           intro:'A business client received ' + (conditional ? 'conditional approval' : 'approval') + ' for ' + amountText + ' in financing.',
           firstTitle:'Approval at a glance',
@@ -417,6 +548,8 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
         };
         currentId = null;
         editSession++;
+        artScene.value = '';
+        artStatus.textContent = '';
         for (const [name] of fields) form.elements.namedItem(name).value = content[name] ?? '';
         updateButtonFields();
         markEdited();
@@ -461,12 +594,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
         const {content} = item;
         inbox.querySelector('.mk-preview-subject').textContent = content.subject;
         inboxSnippet(inbox.querySelector('.mk-inbox-snippet'), content);
-        const subject = content.subject?.trim() || '';
-        const snippet = content.preheader?.trim() || '';
-        const notes = [];
-        if (!snippet) notes.push('Add preview text to control what readers see next to the subject.');
-        else if (snippet.toLowerCase() === subject.toLowerCase()) notes.push('Use preview text that adds a detail to the subject.');
-        if (subject.length > 60) notes.push('Put the main point first so it is visible on smaller screens.');
+        const notes = designNotes(content).map(([,message]) => message);
         const review = inbox.querySelector('.mk-inbox-review');
         review.textContent = notes.join(' ');
         review.hidden = !notes.length;
@@ -533,6 +661,10 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
 
     async function saveDraft() {
       if (saving || !form.reportValidity()) return null;
+      if (writing || creatingArt) {
+        status.textContent = 'Wait for generation to finish, then save the draft.';
+        return null;
+      }
       const button = form.querySelector('button[type=submit]');
       const at = revision;
       const editing = currentId;
@@ -641,7 +773,7 @@ import { renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsl
       link.download = 'newsletter.html';
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      status.textContent = 'Newsletter HTML downloaded.';
+      previewPanel.querySelector('.mk-export-status').textContent = 'Newsletter HTML downloaded.';
     });
     dialog.querySelector('.mk-close').addEventListener('click', () => {
       if (!dirty || confirm('Close without saving your newsletter draft?')) dialog.close();
