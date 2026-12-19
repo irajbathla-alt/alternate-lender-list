@@ -1,0 +1,151 @@
+/* VFC Intelligence */
+dialog#intelligenceDialog {
+  --ix-ink:#262626; --ix-dim:#626360; --ix-line:#e0e0dc; --ix-paper:#f6f6f4;
+  width:min(840px,96vw); max-height:min(92dvh,1000px); padding:0;
+  border:1px solid #ddd; border-radius:15px; color:var(--ix-ink);
+  font:14px/1.45 "DM Sans",Arial,sans-serif; overflow-wrap:anywhere;
+  scroll-padding-top:130px; overscroll-behavior:contain; scrollbar-gutter:stable;
+  box-shadow:0 16px 60px #0002;
+}
+#intelligenceDialog .ix-head {position:sticky;top:0;background:white;z-index:4}
+#intelligenceDialog .intel-modal-head {
+  position:static;background:#262626;color:white;padding:15px 22px;gap:12px;border:none;
+}
+#intelligenceDialog .intel-modal-head h2 {
+  font:normal clamp(21px,3.3vw,28px)/1.2 Georgia,serif;letter-spacing:-.02em;
+  text-transform:none;color:white;margin:0 auto 0 0;
+}
+#intelligenceDialog .intel-close {color:#fff;background:none;border-color:#ffffff55;font-size:23px}
+#intelligenceDialog #intelWatchTop {
+  background:transparent;border:0;color:#f0f0f0;font:500 12px/1.25 "DM Sans",Arial,sans-serif;
+  padding:8px 1px;white-space:nowrap;display:flex;align-items:center;gap:6px;
+}
+#intelligenceDialog #intelWatchTop::before {content:"";background:#bbb;width:7px;height:7px;border-radius:50%}
+#intelligenceDialog #intelWatchTop[data-on=true]::before {background:#a0d2b0}
+#intelligenceDialog .intel-workspace-nav {
+  display:flex;justify-content:flex-start;gap:24px;align-items:stretch;min-width:0;
+  padding:0 24px;margin:0;background:white;border-radius:0;border:0;border-bottom:1px solid var(--ix-line);
+}
+#intelligenceDialog .intel-workspace-nav button {
+  background:white;font-size:14px;font-weight:500;position:relative;
+  padding:13px 3px 11px;color:#656565;border-radius:0;border-bottom:3px solid transparent;
+}
+#intelligenceDialog .intel-workspace-nav button[aria-pressed=true] {color:#171717;font-weight:700;border-color:#242424;background:white}
+#intelligenceDialog #intelQueueTop {display:inline-block;min-width:19px;background:#eeeae3;color:#654410;border-radius:5px;padding:3px 5px;font-size:11px}
+#intelligenceDialog #vfcIntelligence {padding:20px 24px 24px!important;background:white}
+#intelligenceDialog .ix-search {
+  border:1px solid #ccc;border-radius:10px;display:flex;align-items:center;gap:9px;
+  padding:2px 12px;color:#646464;background:#fafaf9;
+}
+#intelligenceDialog .ix-search svg {flex:none}
+#intelligenceDialog .ix-search:focus-within {outline:2px solid #353535;outline-offset:1px}
+#intelligenceDialog #intelligenceQuery {
+  flex:1;outline:none;box-shadow:none;border:0;color:#242424;font:400 16px/1.4 "DM Sans",Arial,sans-serif;
+  padding:10px 0;width:100%;min-width:0;background:transparent;
+}
+#intelligenceQuery::-webkit-search-cancel-button{display:none}
+#intelligenceDialog .btn {text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;line-height:1.35;border-radius:8px;min-height:40px;white-space:normal}
+#intelligenceDialog .ix-link,#intelligenceDialog #ixClear {
+  padding:5px 1px;background:transparent;border:none;min-height:34px;
+  color:#383838;font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px;
+}
+#intelligenceDialog .ix-bar {display:flex;align-items:center;gap:10px;justify-content:space-between}
+#intelligenceDialog .ix-bar>:first-child {min-width:0;flex:1}
+#intelligenceDialog .ix-bar>button {flex-shrink:0}
+#intelligenceDialog h3 {font:600 18px/1.35 "DM Sans",Arial,sans-serif;letter-spacing:-.025em;text-transform:none;margin:0}
+#intelligenceDialog #workflowPanel {margin-top:17px}
+#intelligenceDialog #ixFilters,#intelligenceDialog #opsCounts {display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px}
+#intelligenceDialog .ix-filter,#intelligenceDialog .ops-count {
+  display:inline-flex;align-items:center;gap:6px;border-radius:30px;padding:7px 11px;
+  border:1px solid #ddd;background:white;color:#444;
+  font:500 13px/1.35 "DM Sans",Arial,sans-serif;min-height:36px;width:auto;min-width:0;
+}
+#intelligenceDialog .ops-count small,#intelligenceDialog .ops-count strong {font:inherit;color:inherit}
+#intelligenceDialog .ix-filter span,#intelligenceDialog .ops-count strong {opacity:.8;font-size:12px}
+#intelligenceDialog .ix-filter[aria-pressed=true],#intelligenceDialog .ops-count[aria-pressed=true] {background:var(--ix-ink);color:white;border-color:var(--ix-ink)}
+#intelligenceDialog :is(.ix-link,.ix-filter,.ops-count,.ix-choice,.ix-work,.intel-workspace-nav button):hover:not([aria-pressed=true]) {background:#f6f6f3}
+#intelligenceDialog :focus-visible {outline:2px solid #59768a;outline-offset:2px}
+#intelligenceDialog .ix-work,#intelligenceDialog .ix-choice {
+  display:grid;width:100%;background:white;border:0;border-radius:0;text-align:left;
+  grid-template-columns:115px minmax(0,1fr) minmax(90px,auto) 12px;gap:14px;
+  align-items:center;padding:15px 5px;border-top:1px solid var(--ix-line);color:#272727;
+}
+#intelligenceDialog .ix-choice {grid-template-columns:minmax(0,1fr) auto}
+#intelligenceDialog .ix-choice>span {font-size:13px;color:#444;font-weight:600}
+#intelligenceDialog .ix-copy,#intelligenceDialog .ix-date {min-width:0;overflow-wrap:anywhere}
+#intelligenceDialog .ix-copy strong {display:block;line-height:1.32;font-weight:650;font-size:15px}
+#intelligenceDialog .ix-copy p,#intelligenceDialog .ix-record p,#intelligenceDialog .ix-empty p,#intelligenceDialog #ixRange {
+  margin:4px 0 0;font:400 13px/1.45 "DM Sans",Arial,sans-serif;color:var(--ix-dim);
+}
+#intelligenceDialog .ix-date,#intelligenceDialog .ix-meta {display:flex;flex-direction:column;align-items:flex-start;gap:5px;font-size:12px;color:var(--ix-dim);font-variant-numeric:tabular-nums}
+#intelligenceDialog .ix-date {align-items:flex-end;text-align:right;max-width:170px}
+#intelligenceDialog .ix-date strong {font-weight:600;color:#383838}
+#intelligenceDialog .ix-arrow {font:24px/1 Georgia;color:#696969}
+#intelligenceDialog .ix-tag {font-size:12px;line-height:1.3;font-weight:600;display:inline-block;border-radius:5px;color:#434343;background:#eee;padding:4px 8px;text-transform:capitalize}
+#intelligenceDialog .ix-tag:is([data-kind=offers],[data-kind=funded]) {background:#e8efe9;color:#335d44}
+#intelligenceDialog .ix-tag:is([data-kind=review],[data-kind=documents_requested]) {background:#f6efde;color:#78560e}
+#intelligenceDialog .ix-tag[data-kind=documents] {background:#ecf0f6;color:#394c68}
+#intelligenceDialog .ix-tag[data-kind=declined] {background:#f6eaea;color:#884543}
+#intelligenceDialog .ix-info,#intelligenceDialog .intel-helper {font-size:13px;color:var(--ix-dim);line-height:1.5;margin:9px 0}
+#intelligenceDialog .intel-helper:empty,#intelligenceDialog #ixSnapshot:empty {display:none}
+#intelligenceDialog .ix-record {border-top:1px solid var(--ix-line);padding:12px 0}
+#intelligenceDialog #ixFile,#intelligenceDialog #ixSnapshot {margin-top:18px}
+#intelligenceDialog #ixFile>.ix-bar .ix-copy strong {font-size:18px}
+#intelligenceDialog .ix-task {display:flex;align-items:center;gap:10px;justify-content:space-between;margin-top:12px;padding-top:10px;border-top:1px solid var(--ix-line)}
+#intelligenceDialog .ix-task .ix-link {flex:none}
+#intelligenceDialog .ix-task strong {font-size:13px}
+#intelligenceDialog #ixAnalyze {background:var(--ix-paper);border:1px solid var(--ix-line);border-radius:10px;margin-top:15px;padding:14px}
+#intelligenceDialog #ixAnalyzeBar {display:flex;align-items:center;gap:12px;justify-content:space-between}
+#intelligenceDialog #ixRun {flex:none}
+#intelligenceDialog #ixAnalyze details {border:0;padding:0;margin:8px 0 0}
+#intelligenceDialog #ixAnalyze details summary {justify-content:flex-start;gap:10px;text-decoration:underline;text-underline-offset:3px}
+#intelligenceDialog .ix-empty,#intelligenceDialog .intel-empty-connection {
+  margin:13px 0;padding:13px;background:var(--ix-paper);border-radius:9px;line-height:1.4;
+}
+#intelligenceDialog .intel-empty-connection {display:flex;align-items:center;justify-content:space-between;gap:12px}
+#intelligenceDialog #ixMessageFilter {margin:10px 0}
+#intelligenceDialog #lenderInboxPanel {margin:0}
+#intelligenceDialog #inboxPreview {scroll-margin-block-start:12px}
+#intelligenceDialog .inbox-sender {font-size:14px}
+#intelligenceDialog .inbox-source,#intelligenceDialog #reconcileRows a {color:#364f68;display:inline-block;margin:8px 0}
+#intelligenceDialog .ix-record input,#intelligenceDialog .ix-record select,#intelligenceDialog #ixMessageFilter,#intelligenceDialog #inboxPreview :is(select,input,textarea) {display:block;width:100%;margin:9px 0;font-size:14px;box-sizing:border-box}
+#intelligenceDialog .intel-settings-section {margin-top:10px}
+#intelligenceDialog .intel-connection-settings {margin:0}
+#intelligenceDialog #intelWatchSenders {width:100%;min-height:115px;resize:vertical}
+#intelligenceDialog .intel-report,#dealIntelResults .intel-report {gap:10px}
+#intelligenceDialog .intel-report-section,#dealIntelResults .intel-report-section {min-width:0;overflow-wrap:anywhere}
+:is(#intelligenceDialog,#dealIntelResults) .ix-warning {padding:10px 12px;background:#faf5e8;color:#6b4b0d;font-size:13px;line-height:1.45;margin:10px 0;border-radius:6px}
+:is(#intelligenceDialog,#dealIntelResults) .ix-sources {display:block;border:1px solid #ddd;border-radius:8px;padding:10px 12px;margin:8px 0;font-size:13px}
+:is(#intelligenceDialog,#dealIntelResults) .ix-sources summary {cursor:pointer;font-weight:600}
+:is(#intelligenceDialog,#dealIntelResults) .ix-sources a {display:block;color:#374e69;margin:10px 0;overflow-wrap:anywhere;text-decoration:underline}
+#intelligenceDialog #intelligenceResults:not(:empty) {font-size:13px}
+#dealIntelAnalyze {letter-spacing:0;text-transform:none;min-height:38px}
+@media(max-width:640px){
+  dialog#intelligenceDialog {width:100%;max-width:100%;max-height:100dvh;border:none;border-radius:0;scrollbar-gutter:auto;scroll-padding-top:105px}
+  #intelligenceDialog .intel-modal-head {padding:11px 13px;gap:9px}
+  #intelligenceDialog .intel-close {width:32px;height:32px}
+  #intelligenceDialog #intelWatchTop {font-size:11px}
+  #intelligenceDialog .intel-workspace-nav {gap:4px;justify-content:space-between;padding:0 13px}
+  #intelligenceDialog .intel-workspace-nav button {font-size:13px;padding:12px 0 10px}
+  #intelligenceDialog #vfcIntelligence {padding:14px!important}
+  #intelligenceDialog .ix-work {grid-template-columns:minmax(0,1fr) 12px;gap:6px 10px;padding:13px 1px}
+  #intelligenceDialog .ix-work .ix-meta {grid-column:1;flex-direction:row;align-items:center;gap:8px}
+  #intelligenceDialog .ix-work .ix-copy {grid-column:1}
+  #intelligenceDialog .ix-work .ix-date {grid-column:1;flex-direction:row;align-items:center;text-align:left;gap:8px;max-width:none}
+  #intelligenceDialog .ix-work .ix-arrow {grid-column:2;grid-row:1 / span 3}
+  #intelligenceDialog .ix-tag {font-size:11px;padding:3px 6px}
+  #intelligenceDialog #ixFilters,#intelligenceDialog #opsCounts {margin:8px 0 12px;gap:5px}
+  #intelligenceDialog .ix-filter,#intelligenceDialog .ops-count {font-size:12px;padding:6px 9px;min-height:34px}
+  #intelligenceDialog .ix-copy strong,#intelligenceDialog #ixFile>.ix-bar .ix-copy strong {font-size:14px}
+  #intelligenceDialog #ixAnalyze {padding:11px}
+  #intelligenceDialog #ixAnalyzeBar {align-items:flex-start;gap:8px}
+  #intelligenceDialog #ixAnalyzeBar strong {font-size:13px}
+  #intelligenceDialog #ixRange,#intelligenceDialog .ix-meta,#intelligenceDialog .ix-date {font-size:11px}
+  #intelligenceDialog .ix-copy p,#intelligenceDialog .ix-record p,#intelligenceDialog .ix-info,#intelligenceDialog .intel-helper {font-size:12px}
+  #intelligenceDialog .ix-bar {gap:8px}
+  #intelligenceDialog .btn {padding:9px 11px;font-size:12px}
+  #intelligenceDialog #intelligenceQuery,#intelligenceDialog .intel-form-field :is(input,select),#intelligenceDialog #ixMessageFilter,#intelligenceDialog .ix-record :is(input,select) {font-size:16px}
+  #intelligenceDialog #reconcileRows .ix-bar {flex-wrap:wrap}
+  #intelligenceDialog #reconcileRows .ix-bar strong {flex-basis:100%}
+  #intelligenceDialog .intel-inbox-filters {grid-template-columns:minmax(0,1fr)}
+}

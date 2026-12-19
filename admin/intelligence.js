@@ -1,0 +1,517 @@
+// Uses the Admin portal's authenticated client and submitted file list.
+// Opening a file summary only reads saved records. Email analysis is a separate explicit action.
+const intelDesk = (() => {
+  'use strict';
+  const modal = $('intelligenceDialog'), search = $('intelligenceQuery'), results = $('intelligenceResults');
+  const snapshot = $('ixSnapshot'), queue = $('workflowRows'), matches = $('ixMatches');
+  const el = inboxNode;
+  const norm = value => String(value || '').normalize('NFKC').toLowerCase().replace(/&/g,' and ').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+  const key = value => norm(value).replace(/\s+(?:incorporated|inc|limited|ltd|corp|corporation|llc)$/,'');
+  const reference = n => 'VFC-' + String(n).padStart(4,'0');
+  const fileLabel = a => reference(a.application_number) + ' · ' + a.business_name + (a.qa_test ? ' · TEST' : '');
+  const time = v => v && Number.isFinite(Date.parse(v)) ? Date.parse(v) : 0;
+  const fmtDate = value => {
+    if (!time(value)) return '';
+    const options = {month:'short',day:'numeric',year:'numeric'};
+    if (/^\d{4}-\d\d-\d\d$/.test(value)) options.timeZone='UTC';
+    return new Date(value).toLocaleDateString('en-CA',options);
+  };
+  const when = v => time(v) ? new Date(v).toLocaleString('en-CA',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : '';
+  function button(text, fn, style = 'ix-link') {
+    const b = el('button',text,style); b.type = 'button'; b.onclick = fn; return b;
+  }
+  function row(title, detail, cls='ix-copy') {
+    const n = el('div', null, cls); n.append(el('strong',title));
+    if (detail) n.append(el('p',detail));
+    return n;
+  }
+  const views = {search:'intelViewSearch',operations:'intelViewOperations',inbox:'intelViewInbox',settings:'intelViewSettings'};
+  const filters = {all:'All files',review:'Alerts',documents:'Documents',followup:'Follow-ups',offers:'Offers',funding:'Funding'};
+  let active='search', focused=null, connected=false, workflow=null, filter='all', shown=12;
+  let workSeq=0, alertSeq=0, fileSeq=0, aiSeq=0, aiBusy=false, reviewCount=0;
+  const current = owner => owner && uid===owner && modal.open;
+
+  function view(next, focusId) {
+    if (!Object.hasOwn(views,next)) return;
+    const previous = active;
+    active=next;
+    for (const [name,id] of Object.entries(views)) $(id).hidden = name !== next;
+    for (const b of modal.querySelectorAll('[data-intel-view]')) b.setAttribute('aria-pressed',String(b.dataset.intelView===next));
+    modal.scrollTop=0;
+    if (previous==='inbox' && next!=='inbox') resetLenderInbox();
+    if (next==='inbox' && !inboxLoaded && !inboxBusy) void loadLenderInbox();
+    if (next==='operations') void loadUnmatched(focusId);
+    if (next==='search' && !workflow) void loadWork();
+  }
+  function open() {
+    if (modal.open) return;
+    modal.showModal();
+    view('search');
+    void intelligenceConnectionAction('status');
+    void loadIntelWatch();
+  }
+  function watch(data) {
+    const b=$('intelWatchTop');
+    b.textContent=data.enabled?'Alerts on':'Alerts paused';
+    b.dataset.on=String(!!data.enabled);
+    b.title=[data.last_result,data.last_scan_at?'Last scan '+when(data.last_scan_at):''].filter(Boolean).join(' · ');
+  }
+  function connection(ok) {
+    connected=ok;
+    $('intelConnectHint').hidden=ok;
+    if (!ok) {
+      invalidate();
+      resetLenderInbox();
+      if(active==='inbox')$('inboxStatus').textContent='Connect your Admin inbox under Settings.';
+    }
+    syncAnalyze();
+  }
+  function countAlerts(count) {
+    reviewCount=Number(count)||0;
+    $('intelQueueTop').textContent=String(reviewCount);
+    $('intelQueueTop').hidden=!reviewCount;
+    $('reconcileCount').textContent='('+reviewCount+')';
+  }
+  function refreshDesk() {
+    if (!modal.open) return;
+    void loadWork();
+    if(active==='operations')void loadUnmatched();
+  }
+  function invalidate() {
+    aiSeq++; aiBusy=false; results.replaceChildren();
+    $('ixRun').textContent='Analyze emails';
+  }
+  function resetFile() {
+    focused=null; fileSeq++; invalidate();
+    $('ixFile').hidden=true; $('ixFile').replaceChildren();
+    snapshot.replaceChildren(); matches.replaceChildren();
+    $('intelligenceAliases').value='';
+  }
+  function clear() {
+    search.value=''; resetFile(); $('ixClear').hidden=true;
+    $('ixAnalyze').hidden=true; $('workflowPanel').hidden=false;
+    renderWork(); modal.scrollTop=0; search.focus({preventScroll:true});
+  }
+
+  // Search by a precise VFC reference, legal name or all of the words in a query.
+  // Normalized suggestions never authorize an AI search or change a file association.
+  function findFiles(query, list=apps) {
+    const text=norm(query), terms=text.split(' ').filter(Boolean);
+    const ref=text.match(/^(?:vfc\s*)?0*(\d+)$/);
+    const rows=[];
+    for(const a of list){
+      const name=norm(a.business_name);
+      const exactRef=ref && String(a.application_number)===ref[1];
+      const exactName=!!key(query) && key(a.business_name)===key(query);
+      const words=[name,norm(reference(a.application_number))].join(' ');
+      const score=exactRef?0:name===text?1:exactName?2:name.startsWith(text)?3:terms.every(t=>words.includes(t))?4:10;
+      if(score<10)rows.push({a,score,exact:!!(exactRef||exactName)});
+    }
+    return rows.sort((a,b)=>a.score-b.score||time(b.a.submitted_at)-time(a.a.submitted_at));
+  }
+  function queryState() {
+    const value=search.value.trim(), found=focused||!norm(value)?[]:findFiles(value);
+    const exact=found.filter(x=>x.exact);
+    const referenceOnly=/^(?:vfc[\s#-]*)?\d+$/i.test(value)||/^vfc(?:$|\s*[-#]|\s+\d)/i.test(value);
+    const manual=!focused && !referenceOnly && !found.length && value.length<=100 && norm(value).replace(/\s/g,'').length>=3 && /\p{L}/u.test(value) && !value.includes('@');
+    return {value,found,exact,manual,referenceOnly};
+  }
+  function syncAnalyze() {
+    const {manual}=queryState();
+    const target=focused?.business_name?.trim();
+    $('ixAnalyze').hidden=!connected || !(focused ? target?.length>=3 && target.length<=100 : manual);
+    $('ixRun').disabled=aiBusy||intelligenceBusy;
+    $('ixTarget').textContent=focused?'Lender emails · '+reference(focused.application_number):'Search without a file';
+    const days=$('intelligenceDays').selectedOptions[0]?.textContent;
+    $('ixRange').textContent=[days,$('intelligenceSender').value.trim()||'All senders',$('intelligenceAliases').value.trim()?'Aliases included':null].filter(Boolean).join(' · ');
+  }
+  function suggest() {
+    resetFile();
+    const {value,found,exact,manual,referenceOnly}=queryState();
+    $('ixClear').hidden=!value;
+    $('workflowPanel').hidden=!!value;
+    syncAnalyze();
+    if(!value){renderWork();return;}
+    let hint=found.length?'Choose a submitted file to see saved decisions.':'No matching submitted file.';
+    if(exact.length>1)hint='Multiple files match. Choose the correct VFC number before analyzing emails.';
+    else if(!found.length&&referenceOnly)hint='No matching VFC number. Check the reference or search by business name.';
+    else if(!found.length&&manual)hint+=' Check the full business name before searching email.';
+    matches.append(el('p',hint,'ix-info'));
+    let limit=0;
+    function more() {
+      for(const {a} of found.slice(limit,limit+8)){
+        const b=button('',()=>select(a.id),'ix-choice');
+        b.append(row(a.business_name,[reference(a.application_number),fmtDate(a.submitted_at),label(a.status),a.qa_test?'TEST':''].filter(Boolean).join(' · ')),el('span','Review ›'));
+        matches.append(b);
+      }
+      limit+=8;
+      if(found.length>limit)matches.append(button('Show more matches',e=>{e.currentTarget.remove();more();}));
+    }
+    more();
+  }
+  async function select(id) {
+    const owner=uid, seqNo=++fileSeq;
+    if(!apps.some(a=>a.id===id)){
+      try{await refreshApplications();}catch{}
+      if(!current(owner)||seqNo!==fileSeq)return;
+    }
+    const app=apps.find(a=>a.id===id);
+    if(!app){$('workflowStatus').textContent='This file is unavailable. Refresh the file list.';return;}
+    resetFile(); focused=app;
+    view('search');
+    search.value=app.business_name;
+    $('ixClear').hidden=false;
+    $('workflowPanel').hidden=true;
+    const header=$('ixFile'); header.hidden=false;
+    const line=el('div',null,'ix-bar');
+    line.append(row(app.business_name,[reference(app.application_number),label(app.status),fmtDate(app.submitted_at),app.qa_test?'TEST':''].filter(Boolean).join(' · ')),
+      button('Open file',()=>goToFile(app.id,'lenderDecisionDisclosure'),'btn secondary'));
+    header.append(line);
+    if (apps.filter(a=>key(a.business_name)===key(app.business_name)).length>1){
+      header.append(el('p','Multiple files share this name. Email analysis is restricted to this file’s reference.','ix-warning'));
+    }
+    showFileTasks();
+    syncAnalyze();
+    await loadSaved(app);
+  }
+  async function refreshApplications(){await refresh(false);}
+  async function goToFile(id,panelId,entry) {
+    const owner=uid;
+    if(!apps.some(a=>a.id===id))await refreshApplications();
+    if(!current(owner)||!apps.some(a=>a.id===id))return;
+    modal.close();
+    try{
+      await openDeal(id);
+      if(uid!==owner||selected!==id)return;
+      if(entry && typeof $('dealIntelResults')?.reviewEntry==='function'){
+        $('dealIntelResults').reviewEntry(entry);
+        return;
+      }
+      const panel=$(panelId);
+      if(panel){panel.open=true;panel.scrollIntoView({block:'start'});}
+    }catch(error){if(uid===owner)$('notice').textContent=error.message;}
+  }
+  async function findOriginal(b,t) {
+    const owner=uid, id=t.application.id;
+    const live=()=>current(owner)&&b.isConnected&&focused?.id===id;
+    if(!live())return;
+    b.disabled=true;b.textContent='Finding email…';
+    try{
+      const data=await intelligenceAction({action:'alert_source',application_id:id,notification_id:t.notification_id});
+      if(!live())return;
+      if(data.connected===false)throw Error('Connect Gmail in Settings.');
+      const original=inboxSource(data.source_url);
+      if(!original||data.application_id!==id||data.notification_id!==t.notification_id)throw Error('Exact email unavailable. Check the lender inbox.');
+      original.textContent='Open in Gmail ↗';
+      b.replaceWith(el('p',[data.sender_domain,when(data.received_at)].filter(Boolean).join(' · ')),original);
+    }catch(error){
+      if(!live())return;
+      b.disabled=false;b.textContent='Retry';
+      b.parentNode.querySelector('.ix-lookup-error')?.remove();
+      b.before(el('p',error.message,'ix-lookup-error'));
+    }
+  }
+  function showFileTasks() {
+    $('ixFile').querySelector('.ix-file-tasks')?.remove();
+    if(!focused)return;
+    const tasks=workflow?.tasks.filter(t=>t.application.id===focused.id && t.kind!=='offers')||[];
+    if(!tasks.length)return;
+    const box=el('div',null,'ix-file-tasks');
+    for(const t of orderTasks(tasks)){
+      const item=el('div',null,'ix-task');
+      const copy=row(taskName(t),taskDetail(t));
+      item.append(copy);
+      if(t.notification_id){
+        copy.append(button('Find original email',e=>findOriginal(e.currentTarget,t)));
+        item.append(button('Mark reviewed',async e=>{
+          const b=e.currentTarget,owner=uid;
+          b.disabled=true;
+          try{
+            check(await db.rpc('mark_notification_read',{p_notification:t.notification_id}));
+            if(!current(owner))return;
+            workflow.tasks=workflow.tasks.filter(task=>task.notification_id!==t.notification_id);
+            showFileTasks();renderWork();void notifications();
+          }catch{b.disabled=false;b.textContent='Retry review';}
+        }));
+      }else if(t.kind==='documents')item.append(button('Documents',()=>goToFile(t.application.id,'adminDocumentDisclosure')));
+      box.append(item);
+    }
+    $('ixFile').append(box);
+  }
+  async function loadSaved(app) {
+    const request=++fileSeq, owner=uid;
+    const live=()=>current(owner)&&request===fileSeq&&focused?.id===app.id;
+    snapshot.textContent='Loading saved decisions…';
+    try{
+      const data=await intelligenceAction({action:'lender_events',application_id:app.id});
+      if(!live())return;
+      if(data.application_id!==app.id)throw Error('The saved records did not match this file.');
+      const rows=[...latestLenderRecords(data.events||[]).values()].map(list=>list[0]);
+      const head=el('div',null,'ix-bar');
+      head.append(el('h3','Saved lender decisions'),button('Refresh',()=>loadSaved(app)));
+      snapshot.replaceChildren(head);
+      if(!rows.length){snapshot.append(el('p','No saved lender decisions for this file.','ix-info'));return;}
+      snapshot.append(el('p','Latest saved update per lender'+(data.events.length>=200?' · Latest 200 records only':''),'ix-info'));
+      for (const event of rows) {
+        const card=el('article',null,'ix-record'), line=el('div',null,'ix-bar');
+        const status=el('span',label(event.status),'ix-tag');
+        status.dataset.kind=offerStatus(event)?'offers':event.status;
+        line.append(el('strong',event.lender),status);
+        const terms=[fmtDate(event.decision_date)];
+        if(offerStatus(event)&&event.amount!=null)terms.push(offerAmount(event));
+        if(event.term)terms.push(event.term);
+        if(event.payment!=null)terms.push(offerMoney(event.payment)+(event.frequency?' '+event.frequency:' per payment'));
+        if(event.net_funding!=null)terms.push('Net '+offerMoney(event.net_funding));
+        card.append(line,el('p',terms.filter(Boolean).join(' · ')));
+        if(event.reason)card.append(el('p',event.reason,'ix-reason'));
+        snapshot.append(card);
+      }
+    }catch(error){if(live())snapshot.replaceChildren(el('p',error.message,'ix-warning'),button('Retry saved decisions',()=>loadSaved(app)));}
+  }
+  function taskName(t) {
+    if(t.kind==='review')return t.title||'Lender alert';
+    if(t.kind==='documents')return t.checklist?'Collect '+t.title:'Documents requested by '+t.title;
+    if(t.kind==='funding')return 'Check funding with '+t.title;
+    if(t.kind==='followup')return 'Follow up with '+t.title;
+    return t.title+' · '+t.detail.replace(/^Saved offer [—–-] /i,'');
+  }
+  function dueLabel(t) {
+    if(!time(t.due_at))return '';
+    const day=v=>new Date(v).toLocaleDateString('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',...(/^\d{4}-\d\d-\d\d$/.test(v)?{timeZone:'UTC'}:{})});
+    return day(t.due_at)===day(Date.now())?'Due today':(time(t.due_at)<Date.now()?'Overdue · ':'Due ')+fmtDate(t.due_at);
+  }
+  function taskDetail(t) {
+    if(t.kind==='review')return when(t.date);
+    if(t.due_at)return dueLabel(t);
+    if(t.kind==='followup')return [t.detail.replace(/^Latest saved status: /i,''),fmtDate(t.date)].filter(Boolean).join(' · ');
+    return fmtDate(t.date);
+  }
+  function priority(t) {
+    if(t.kind==='review')return 0;
+    if(t.due_at&&(time(t.due_at)<Date.now()||dueLabel(t)==='Due today'))return 1;
+    return {documents:2,funding:3,followup:4,offers:5}[t.kind]??6;
+  }
+  function compare(a,b){
+    const direction=['review','offers'].includes(a.kind)?-1:1;
+    return priority(a)-priority(b)||direction*(time(a.date)-time(b.date));
+  }
+  const orderTasks=tasks=>[...tasks].sort(compare);
+  function renderWork(){
+    const filtersRoot=$('ixFilters');
+    if(!workflow)return;
+    filtersRoot.replaceChildren();queue.replaceChildren();
+    const group=new Map(), counts=new Map();
+    for(const t of orderTasks(workflow.tasks)){
+      for(const k of ['all',t.kind]){
+        if(!counts.has(k))counts.set(k,new Set());
+        counts.get(k).add(t.application.id);
+      }
+      if(filter!=='all'&&filter!==t.kind)continue;
+      if(!group.has(t.application.id))group.set(t.application.id,[]);
+      group.get(t.application.id).push(t);
+    }
+    for(const [id,name] of Object.entries(filters)){
+      const n=counts.get(id)?.size||0;
+      if(!n&&id!=='all'&&id!==filter)continue;
+      const b=button(name+' ',()=>{filter=id;shown=12;renderWork();},'ix-filter');
+      b.append(el('span',String(n)));b.setAttribute('aria-pressed',String(id===filter));
+      filtersRoot.append(b);
+    }
+    $('workflowStatus').textContent=workflow.limited?'Recent records only. Search by file number to check other files.':'';
+    for(const tasks of [...group.values()].slice(0,shown)){
+      const t=tasks[0], a=t.application;
+      const b=button('',()=>select(a.id),'ix-work');
+      const meta=el('div',null,'ix-meta');
+      const tag=el('span',t.kind==='review'?'Lender alert':t.kind==='offers'?'Saved offer':filters[t.kind],'ix-tag');
+      tag.dataset.kind=t.kind;
+      meta.append(tag,el('span',reference(a.number)+(a.test?' · TEST':'')));
+      const copy=row(a.business,taskName(t));
+      const end=el('div',null,'ix-date');
+      end.append(el('span',taskDetail(t)));
+      if(tasks.length>1)end.append(el('strong','+'+(tasks.length-1)+' more'));
+      b.append(meta,copy,end,el('span','›','ix-arrow'));
+      queue.append(b);
+    }
+    if(group.size>shown)queue.append(button('Show more files ('+(group.size-shown)+')',()=>{shown+=12;renderWork();}));
+    if(!group.size)queue.append(row(filter==='all'?'No files waiting for review':'No files in this view',reviewCount?'Check Unmatched for lender alerts without a file.':'You can still look up a submitted file above.','ix-empty'));
+  }
+  async function loadWork(){
+    const req=++workSeq, owner=uid, live=()=>current(owner)&&req===workSeq;
+    const b=$('workflowRefresh'), status=$('workflowStatus');
+    b.disabled=true;status.textContent='Checking alerts and saved records…';
+    try{
+      const data=await intelligenceAction({action:'workflow_actions'});
+      if(!live())return;
+      if(!Array.isArray(data.tasks))throw Error('Review queue unavailable.');
+      workflow=data;
+      if(active!=='operations')countAlerts(data.counts?.reconcile);
+      renderWork();showFileTasks();
+    }catch(error){if(live())status.textContent=error.message+(workflow?' Showing the last loaded records.':' Try Refresh.');}
+    finally{if(live())b.disabled=false;}
+  }
+
+  function report(root,data,business,draft) {
+    if(data.more || data.application_scope_limited){
+      const reasons=data.application_scope_limited?'Messages with missing or conflicting file references may have been excluded.':'Narrow the date range or select a lender to check the remaining correspondence.';
+      root.append(el('p','Partial results. '+reasons,'ix-warning'));
+    }
+    if(typeof data.summary!=='string'||!data.summary.trim()){
+      root.append(el('p','No analysis was returned. Check your connection and try again.','ix-warning'));
+      return;
+    }
+    if(data.analyzed_count===0){
+      root.append(row('No reliable decision match',data.summary.replace(/^REVIEW NOTES\s*/i,'').replace(/^\d+\.\s*/gm,''),'ix-empty'));
+      return;
+    }
+    const links=el('details',null,'ix-sources');
+    const sources=data.sources||[];
+    links.append(el('summary','Check original emails ('+sources.length+')'));
+    for(const s of sources) {
+      const a=inboxSource(s.source_url);
+      if(!a||!Number.isInteger(s.number))continue;
+      a.textContent=['#'+s.number,s.domain||'Gmail',when(s.date),s.context?'Identity only':s.snippet?'Snippet only':''].filter(Boolean).join(' · ')+' ↗';
+      links.append(a);
+    }
+    if(links.childElementCount>1)root.append(links);
+    renderIntelligenceReport(root,data.summary,data.business||business,draft,sources);
+  }
+  async function analyze(e){
+    e.preventDefault();
+    if(!uid||aiBusy||intelligenceBusy)return;
+    const {manual,value,exact,found}=queryState();
+    if(!focused&&!manual){
+      if(exact.length===1)await select(exact[0].a.id);
+      else if(!exact.length && found.length===1)await select(found[0].a.id);
+      else matches.querySelector('button')?.focus();
+      return;
+    }
+    if(!connected || $('ixAnalyze').hidden)return;
+    const owner=uid, app=focused, business=app?app.business_name.trim():value;
+    const aliases=$('intelligenceAliases').value.split(',').map(s=>s.trim()).filter(Boolean);
+    if(aliases.length>8 || aliases.some(s=>s.length<3||s.length>100)){
+      results.textContent='Enter up to eight aliases, each 3–100 characters long.';return;
+    }
+    const target=app?fileLabel(app):business+' (no linked file)';
+    if(!confirm('Analyze matching lender emails for '+target+' with OpenAI? Confirm VFC is authorized to process this correspondence. No status changes or messages will be sent.'))return;
+    const request=++aiSeq, live=()=>current(owner)&&aiSeq===request;
+    aiBusy=true;syncAnalyze();$('ixRun').textContent='Analyzing…';
+    results.textContent='Matching lender emails and checking decisions…';
+    try{
+      const data=await intelligenceAction({action:'summarize',confirm_authorized:true,query:business,
+        ...(app?{application_id:app.id}:{}),aliases,sender:$('intelligenceSender').value.trim(),days:Number($('intelligenceDays').value)});
+      if(!live())return;
+      if(data.connected===false){connection(false);return;}
+      if((data.business && data.business!==business)||(data.application_id||null)!==(app?.id||null)){
+        throw Error('The analysis did not match this file. Check the borrower and try again.');
+      }
+      results.replaceChildren(el('p',intelCoverage(data),'ix-info'));
+      report(results,data,business,app?entry=>goToFile(app.id,'lenderDecisionDisclosure',entry):null);
+      if(active==='search')results.scrollIntoView({block:'nearest'});
+    }catch(error){if(live())results.textContent=error.message;}
+    finally{if(live()){aiBusy=false;$('ixRun').textContent='Analyze emails';syncAnalyze();}}
+  }
+
+  // Never preselect or link an application. Rank exact name/reference evidence for manual verification.
+  function picker(parent, names, refs) {
+    const identifiers=[...new Set(refs.map(String))], keys=[...new Set(names.map(key).filter(Boolean))];
+    const appList=apps.filter(a=>a.submitted_at);
+    const candidates=appList.filter(a=>(identifiers.length||keys.length) &&
+      identifiers.every(ref=>ref===String(a.application_number))&&keys.every(name=>name===key(a.business_name)));
+    const hint=candidates.length===1?'Possible match · '+fileLabel(candidates[0]):
+      candidates.length?'Several files have this name. Verify the VFC number.':
+      keys.length && identifiers.length?'Name and reference do not match a single file. Verify both in Gmail.':'No exact match. Check the original before linking.';
+    parent.append(el('p',hint,candidates.length===1?'ix-info':'ix-warning'));
+    const filterInput=el('input');filterInput.type='search';filterInput.autocomplete='off';
+    filterInput.placeholder='Find a business or VFC number';filterInput.setAttribute('aria-label','Filter client files');
+    const choice=el('select');choice.required=true;choice.setAttribute('aria-label','Choose a client file');
+    const ranked=[...candidates,...appList.filter(a=>!candidates.includes(a))];
+    function update(){
+      const value=filterInput.value.trim();
+      const list=value?findFiles(value,ranked).map(x=>x.a):ranked;
+      choice.replaceChildren(new Option(list.length?'Choose a client file':'No matching files',''));
+      for(const a of list)choice.add(new Option(fileLabel(a),a.id));
+    }
+    filterInput.oninput=update;
+    update();parent.append(filterInput,choice);return choice;
+  }
+  async function loadUnmatched(focusId){
+    const owner=uid,req=++alertSeq, root=$('reconcileRows');
+    const live=()=>current(owner)&&req===alertSeq;
+    const status=$('reconcileStatus');status.textContent='Retrieving alerts…';root.replaceChildren();
+    $('reconcileRefresh').disabled=true;
+    try{
+      const data=await intelligenceAction({action:'reconcile_list'});
+      if(!live())return;
+      const items=[...(data.items||[])];countAlerts(data.count??items.length);
+      if(focusId&&!items.some(x=>x.id===focusId))items.unshift({id:focusId});
+      status.textContent=reviewCount>items.length?'Showing the newest '+items.length+' pending alerts.':'';
+      if(!items.length)root.append(row('No unmatched alerts','New messages that need a file match will appear here.','ix-empty'));
+      for(const item of items){
+        const box=el('article',null,'ix-record'), bar=el('div',null,'ix-bar'), body=el('div');
+        const title=el('strong',when(item.created_at)||'Selected alert');
+        async function resolve(dismiss,app){
+          if(!live())return;
+          const question=dismiss?'Dismiss this alert without linking a client?':'I independently verified this email belongs to '+fileLabel(app)+'. Link it for review only?';
+          if(!confirm(question))return;
+          const controls=[...box.querySelectorAll('button,input,select')];
+          controls.forEach(b=>b.disabled=true);
+          const warning=el('p','Updating the alert…','ix-info');box.append(warning);
+          try{
+            await intelligenceAction({action:'reconcile_resolve',queue_id:item.id,confirm_authorized:true,...(dismiss?{dismiss:true}:{application_id:app.id})});
+            if(!live())return;
+            void notifications();void loadWork();await loadUnmatched();
+          }catch(error){if(live()){controls.forEach(b=>b.disabled=false);warning.textContent=error.message;}}
+        }
+        const review=button('Review email',async()=>{
+          if(!body.hidden && body.childElementCount){body.hidden=true;review.textContent='Review email';return;}
+          body.hidden=false;
+          if(body.childElementCount){review.textContent='Collapse';return;}
+          review.disabled=true;body.textContent='Checking identity evidence…';
+          try{
+            const v=await intelligenceAction({action:'reconcile_preview',queue_id:item.id});
+            if(!live())return;
+            const names=v.borrower_keys||[],refs=v.references||[];
+            title.textContent=v.kind;body.replaceChildren();review.textContent='Collapse';
+            body.append(el('p',[v.sender_domain,when(v.received_at),...names,...refs.map(reference)].filter(Boolean).join(' · ')));
+            const original=inboxSource(v.source_url);if(original)body.append(original);
+            if(names.length>1||refs.length>1){
+              body.append(el('p','Conflicting borrower names or references. Review the original email before dismissing.','ix-warning'));return;
+            }
+            const choice=picker(body,names,refs);
+            body.append(button('Verify and link',()=>{
+              if(!choice.reportValidity())return;
+              const a=apps.find(x=>x.id===choice.value);if(a)void resolve(false,a);
+            },'btn'));
+          }catch(error){if(live())body.textContent=error.message;}
+          finally{review.disabled=false;}
+        },'btn secondary');
+        bar.append(title,review,button('Dismiss',()=>resolve(true),'ix-link'));
+        box.append(bar,body);root.append(box);
+        if(item.id===focusId){review.click();box.scrollIntoView({block:'nearest'});}
+      }
+    }catch(error){if(live())status.textContent=error.message;}
+    finally{if(live())$('reconcileRefresh').disabled=false;}
+  }
+
+  modal.querySelectorAll('[data-intel-view]').forEach(b=>b.onclick=()=>view(b.dataset.intelView));
+  $('intelWatchTop').onclick=()=>{view('settings');$('intelWatchPanel').open=true;};
+  $('intelConnectShortcut').onclick=()=>{view('settings');modal.querySelector('.intel-connection-settings').open=true;};
+  search.oninput=suggest;
+  $('ixClear').onclick=clear;
+  $('workflowRefresh').onclick=()=>loadWork();
+  $('reconcileRefresh').onclick=()=>loadUnmatched();
+  $('intelligenceSearchForm').onsubmit=analyze;
+  for (const id of ['intelligenceAliases','intelligenceSender','intelligenceDays']){
+    $(id).oninput=()=>{invalidate();syncAnalyze();};
+  }
+  modal.addEventListener('close',()=>{
+    active='search'; workSeq++;alertSeq++; workflow=null;filter='all';shown=12;connected=false;
+    resetFile();countAlerts(0);search.value='';$('ixClear').hidden=true;
+    $('ixAnalyze').hidden=true;$('workflowPanel').hidden=false;$('intelligenceSearchForm').reset();
+    queue.replaceChildren();$('ixFilters').replaceChildren();$('workflowStatus').textContent='';
+    $('reconcileRows').replaceChildren();$('reconcileStatus').textContent='';
+    $('intelDiagnosticResults').replaceChildren();$('intelWatchTop').removeAttribute('data-on');$('intelWatchTop').title='';
+    modal.querySelectorAll('details[open]').forEach(el=>el.open=false);
+  });
+  return {open,view,select,connection,watch,report,picker,norm,syncAnalyze,refresh:refreshDesk,inboxOpen:()=>active==='inbox'};
+})();
