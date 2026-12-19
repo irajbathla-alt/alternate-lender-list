@@ -165,9 +165,13 @@ Deno.serve(async (req) => {
     const pnwId = input?.signed_pnw_id;
     if (!uuid.test(appId) || (pnwId != null && (typeof pnwId !== "string" || !uuid.test(pnwId))) || (signedId != null && (typeof signedId !== "string" || !uuid.test(signedId))) || recipient.length > 180 || !email.test(recipient) || subject.length < 6 ||
         subject.length > 180 || /[\r\n]/.test(subject) || message.length < 20 || message.length > 8000 ||
-        !Array.isArray(ids) || ids.length + (pnwId ? 1 : 0) > 10 || ids.some(id => typeof id !== "string" || !uuid.test(id)) ||
+        !Array.isArray(ids) || ids.some(id => typeof id !== "string" || !uuid.test(id)) ||
         new Set(ids).size !== ids.length || input?.authorization_confirmed !== true) {
       return respond(400, { error: "Verify the lender email, message, document selection, and client authorization." });
+    }
+
+    if (ids.length + Number(Boolean(pnwId)) > 25) {
+      return respond(400, { error: "Select up to 25 additional documents. The selected e-signed application is counted separately." });
     }
 
     if (!useGmail && !password) return respond(503, { error: "VFC mail is unavailable." });
