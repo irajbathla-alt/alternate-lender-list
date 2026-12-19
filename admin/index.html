@@ -390,11 +390,6 @@ async function identity(){
  restoringAdmin=true;document.body.classList.add('admin-restoring');$('adminLoading').hidden=false;$('login').hidden=true;$('adminSetup').hidden=true;$('app').hidden=true;$('logout').hidden=true;$('bell').hidden=true;setNotificationPanel(false);if($('applicationsDialog').open)$('applicationsDialog').close();if($('intelligenceDialog').open)$('intelligenceDialog').close();if($('brokerDirectoryDialog').open)$('brokerDirectoryDialog').close();$('intelligenceResults').replaceChildren();$('intelligenceQuery').value='';$('intelligenceAliases').value='';$('intelligenceSender').value='';$('intelligenceSearchForm').hidden=true;closeFile();uid=null;apps=[];selected=null;seq++;
  let restored=false;
  try{
- const handoff=sessionStorage.getItem('vfc-admin-handoff');
- if(handoff){
-  sessionStorage.removeItem('vfc-admin-handoff');
-  check(await db.auth.setSession(JSON.parse(handoff)));
- }
  const r=await db.auth.getUser();
  if(r.error&&r.error.name!=='AuthSessionMissingError'&&r.error.status!==401&&r.error.status!==403)throw r.error;
  if(!r.data?.user){$('login').hidden=false;if(adminSetupRequested)$('notice').textContent='Enter your email and choose Set or reset password to get a new setup link.';return;}
