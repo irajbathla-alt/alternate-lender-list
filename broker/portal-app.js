@@ -191,7 +191,7 @@ function renderDashboardNotifications(){
 }
 async function refreshDashboardNotifications(){
  if(!authorized()||notificationBusy)return;notificationBusy=true;const uid=user.id;
- try{const r=await db.from('notifications').select('id,application_id,event_type,title,body,read_at,created_at').eq('recipient_id',uid).neq('event_type','test_fixture_created').order('created_at',{ascending:false}).limit(100);if(r.error)throw r.error;if(!authorized()||user.id!==uid)return;dashboardUpdates=r.data||[];renderDashboardNotifications();if(workspaceView==='deals'||workspaceView==='dashboard')render();}
+ try{const r=await db.from('notifications').select('id,application_id,event_type,title,body,read_at,created_at,applications!notifications_application_id_fkey!inner(id)').eq('recipient_id',uid).eq('applications.broker_id',uid).is('applications.archived_at',null).not('event_type','in','(test_fixture_created,application_submitted,broker_signup_requested,intelligence_candidate,intelligence_dismissed,intelligence_unmatched)').order('created_at',{ascending:false}).limit(100);if(r.error)throw r.error;if(!authorized()||user.id!==uid)return;dashboardUpdates=r.data||[];renderDashboardNotifications();if(workspaceView==='deals'||workspaceView==='dashboard')render();}
  catch(e){if(authorized()&&user.id===uid){$('generalUpdates').hidden=false;$('dashboardNotifications').textContent='Unable to load updates. Use the refresh icon to try again.';delete $('dashboardNotifications').dataset.content;}throw e;}finally{notificationBusy=false;}
 }
 
