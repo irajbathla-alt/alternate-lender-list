@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.10";
 import nodemailer from "npm:nodemailer@10.6.3";
-import { brokerDetails, brokerIssue, renderNewsletter, newsletterImageUrl, newsletterLayout } from "./newsletter.js";
+import { brokerDetails, brokerIssue, brokerReplyAddress, renderNewsletter, newsletterImageUrl, newsletterLayout } from "./newsletter.js";
 
 const website = "https://vancouverfinancecompany.com";
 const companyEmail = "info@vancouverfinancecompany.com";
@@ -128,17 +128,22 @@ Deno.serve(async (req) => {
     if (raw.length > 16000 && !(profile.role === "broker" && body?.action === "import-audience")) {
       return json({error:"Request too large."},413);
     }
+    const action = body?.action;
+    // Resolve only the authenticated broker. Earlier accounts predate approval requests.
+    const registration = profile.role === "broker" && ["workspace","send","save-draft"].includes(action)
+      ? await db.rpc("vfc_marketing_broker_signup",{p_broker_id:actor}) : null;
+    // A missing onboarding record must not prevent access to existing drafts.
+    if (registration?.error) console.warn("Using broker profile for Marketing",registration.error.code);
     const broker = profile.role === "broker" ? {
-      name:String(profile.full_name || identity.user.user_metadata?.full_name || identity.user.email || "").trim().replace(/[\r\n]/g," ").slice(0,160),
+      name:String(registration?.data?.name || profile.full_name || identity.user.user_metadata?.full_name || identity.user.user_metadata?.name || identity.user.email || "").trim().replace(/[\r\n]/g," ").slice(0,120),
       email:String(identity.user.email || "").trim(),
-      phone:String(identity.user.user_metadata?.business_phone || identity.user.user_metadata?.phone || "").trim(),
+      phone:String(registration?.data?.phone || identity.user.phone || identity.user.user_metadata?.business_phone || identity.user.user_metadata?.phone || "").trim(),
     } : null;
     if (broker && (!broker.name || !validEmail(broker.email))) return json({error:"A broker name and account email are required."},400);
 
     const scope = broker ? "broker:" + actor : "company";
     const drafts = () => db.from("vfc_newsletter_drafts");
     const audience = () => db.from("vfc_newsletter_audience");
-    const action = body?.action;
     const limit = broker ? 200 : 10;
     async function getSuppressions(emails: string[]) {
       // Bound the encoded PostgREST filter, including long addresses and plus tags.
@@ -183,7 +188,8 @@ Deno.serve(async (req) => {
       const emails = (contacts.data || []).map(contact => contact.email);
       const suppressed = await getSuppressions(emails);
       const sender = broker ? (await brokerMailbox(db,actor).catch(()=>null))?.email || null : undefined;
-      return json({drafts:saved.data,audience:contacts.data?.filter(row=>!suppressed.has(row.email)),history:history.data,brokerSender:sender});
+      return json({drafts:saved.data,audience:contacts.data?.filter(row=>!suppressed.has(row.email)),history:history.data,
+        brokerSender:sender,brokerSignup:broker || undefined});
     }
     if (action === "import-audience") {
       if (!broker) return json({error:"Open Broker Marketing to import contacts."},403);
@@ -242,6 +248,10 @@ Deno.serve(async (req) => {
       ]));
       if (broker) {
         const details = brokerDetails(broker,body.draft||{});
+        if (["brokerName","brokerPhone","brokerEmail"].some(key => typeof body.draft?.[key] === "string" &&
+          body.draft[key].trim() !== details[key])) {
+          return json({error:"Check your display name, public email and phone number in Broker details."},400);
+        }
         content = brokerIssue({...content,...details},broker);
         for (const [field,limit] of Object.entries(fieldLimits)) content[field] = content[field].slice(0,limit);
       }
@@ -315,9 +325,6 @@ Deno.serve(async (req) => {
       if (!mailbox || !body.brokerSender || body.brokerSender!==mailbox.email) {
         return json({error:"Check your Gmail connection in Settings and reopen Marketing to verify your sender."},409);
       }
-      if (draft.brokerEmail && ![mailbox.email,broker.email].some(email=>email.toLowerCase()===draft.brokerEmail.toLowerCase())) {
-        return json({error:"For email delivery, use your connected Gmail or verified broker account email in Broker details."},409);
-      }
       access = await brokerAccess(actor,mailbox).catch(()=>null);
       if (!access) return json({error:"Reconnect your Gmail in Settings to send this newsletter."},409);
       from = {name:draft.brokerName,address:mailbox.email};
@@ -348,7 +355,7 @@ Deno.serve(async (req) => {
           const preferences = website + (broker ? "/broker/unsubscribe.html#" : "/newsletter-unsubscribe.html#") + claim.data.unsubscribe_token;
           try {
             const sent = await mailer.sendMail({
-              from,replyTo:broker ? draft.brokerEmail || from.address : companyEmail,
+              from,replyTo:broker ? brokerReplyAddress(draft,{...broker,sender:from.address}) : companyEmail,
               to:email,subject:draft.subject,html:renderNewsletter(draft,broker ? {...broker,sender:from.address} : null,preferences),
               headers:{"List-Unsubscribe":"<"+unsubscribe+">","List-Unsubscribe-Post":"List-Unsubscribe=One-Click"},
             });

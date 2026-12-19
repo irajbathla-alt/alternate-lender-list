@@ -38,11 +38,11 @@ $('openMcaCalculator')?.addEventListener('click',event=>{
 $('openBrokerMarketing')?.addEventListener('click',()=>{
  if(!authorized())return;
  if(!window.VFCMarketing){notice('Marketing is unavailable. Refresh the portal and try again.',true);return;}
- const name=String(profile.full_name||user.user_metadata?.full_name||user.email||'').trim();
+ const name=String(profile.full_name||user.user_metadata?.full_name||user.user_metadata?.name||user.email||'').trim();
  const email=String(user.email||'').trim();
  if(!name||!email){notice('Your broker profile needs a name and email to open Marketing.',true);return;}
  const approvalFiles=apps.filter(a=>!a.qa_test&&a.submitted_at&&['approved','conditional_approval'].includes(a.status));
- const phone=String(user.user_metadata?.business_phone||user.user_metadata?.phone||'').trim();
+ const phone=String(user.phone||user.user_metadata?.business_phone||user.user_metadata?.phone||'').trim();
  window.VFCMarketing.open({id:user.id,broker:{name,email,phone},
  approvalDeals:approvalFiles.map(a=>({id:a.id,label:[a.application_number,a.business_name].filter(Boolean).join(' · ')})),
  loadApprovals:async id=>{

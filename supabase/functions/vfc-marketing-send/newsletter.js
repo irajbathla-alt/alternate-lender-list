@@ -155,13 +155,17 @@ const isOwnLink = value => {
   const url = newsletterImageUrl(value);
   return url && !/(?:^|\.)vancouverfinancecompany\.com\.?$/i.test(new URL(url).hostname) && !url.startsWith(buttonOptions.apply.url.split('?')[0]);
 };
-function cleanContact(raw, max) {
-  return String(raw ?? '').replace(/[\r\n\t]+/g,' ').replace(platformMailbox,'').replace(platformLink,'')
-    .replace(platformName,'').replace(/^[\s|·–—-]+|[\s|·–—-]+$/g,'').slice(0,max).trim();
+const platformReference = new RegExp('(' + platformMailbox.source + ')|(' + platformLink.source + ')|' + platformName.source, 'gi');
+function cleanContact(raw, max, registered = '') {
+  const text = String(raw ?? '').replace(/[\r\n\t]+/g,' ').trim().slice(0,max);
+  const canonical = value => String(value || '').replace(/\s+/g,' ').trim().replace(/\.$/,'').toLowerCase();
+  // An approved broker can have the same name or email as the portal operator.
+  if (registered && canonical(text) === canonical(registered)) return text;
+  return text.replace(platformReference,'').replace(/^[\s|·–—-]+|[\s|·–—-]+$/g,'').trim();
 }
 
 export function brokerDetails(broker, draft = {}) {
-  const value = (key, fallback, max) => cleanContact(typeof draft[key] === 'string' ? draft[key] : fallback, max);
+  const value = (key, fallback, max) => cleanContact(typeof draft[key] === 'string' ? draft[key] : fallback, max, fallback);
   const email = value('brokerEmail', broker.email, 254);
   const name = value('brokerName', broker.name, 120);
   const phone = value('brokerPhone', broker.phone, 40);
@@ -174,6 +178,12 @@ export function brokerDetails(broker, draft = {}) {
   };
 }
 
+// Only the broker's account and authenticated mailbox can receive header replies.
+export function brokerReplyAddress(details, broker) {
+  const address = details.brokerEmail?.toLowerCase();
+  return [broker.email, broker.sender].find(item => item && item.toLowerCase() === address) || broker.sender || '';
+}
+
 // Normalize a working copy so old drafts can be previewed without rewriting the originals.
 export function brokerIssue(content, broker) {
   if (!broker) return content;
@@ -182,9 +192,7 @@ export function brokerIssue(content, broker) {
   const person = details.brokerName || 'Your advisor';
   for (const k of ['subject','preheader','edition','title','intro','firstTitle','firstBody','secondTitle','secondBody','heroAlt','ctaLabel']) {
     if (typeof issue[k] !== 'string') continue;
-    issue[k] = issue[k].replace(platformMailbox,()=>details.brokerEmail)
-      .replace(platformLink,()=>details.brokerEmail)
-      .replace(platformName,()=>person);
+    issue[k] = issue[k].replace(platformReference,(_,mailbox,link)=>mailbox || link ? details.brokerEmail : person);
   }
   if (issue.ctaTarget !== 'contact' && !(issue.ctaTarget==='custom' && isOwnLink(issue.ctaUrl))) {
     issue.ctaTarget='contact';

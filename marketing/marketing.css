@@ -346,3 +346,26 @@ dialog.mk-studio.mk-broker {
   .mk-broker .mk-import summary span { display:block; margin: 5px 0 0; }
   .mk-broker .mk-import label:not(.mk-check) { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Broker contact editing and the newsletter inside the popup. */
+.mk-broker .mk-top .mk-edit-identity {
+  display:flex; align-items:center; gap:9px; text-align:left; max-width:100%;
+  min-height:26px; padding:0; border:0; background:transparent; color:#eee; font-size:13px;
+}
+.mk-broker .mk-edit-identity span { min-width:0; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
+.mk-broker .mk-edit-identity u { flex:none; text-underline-offset:3px; }
+.mk-broker .mk-broker-contact .mk-reset-details, .mk-broker .mk-actions .mk-preview-draft {
+  background:#fff; color:#252525; border-color:#bdbdbd;
+}
+.mk-broker .mk-broker-contact .mk-reference-note { margin:10px 0 0; overflow-wrap:anywhere; }
+.mk-broker .mk-preview-draft { grid-column:1 / -1; }
+.mk-broker .mk-inline-preview {
+  container-type:inline-size; display:block; box-sizing:border-box; width:100%; min-width:0;
+  margin-inline:auto; background:#ececea; color:#242424; font:15px Arial,sans-serif;
+  border:1px solid #dedede; border-radius:8px; overflow:auto; overflow-wrap:anywhere;
+}
+.mk-broker .mk-preview[data-proof="phone"] .mk-inline-preview { max-width:360px; }
+.mk-broker .mk-send-preview .mk-inline-preview { max-width:600px; margin-top:10px; }
+@media (min-width:761px) {
+  .mk-broker .mk-workspace:not([data-view="preview"]) .mk-inline-preview { max-height:clamp(320px, calc(100dvh - 340px),680px); }
+}

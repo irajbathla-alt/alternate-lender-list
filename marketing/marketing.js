@@ -1,4 +1,4 @@
-import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=11";
+import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=12";
 
 (() => {
   'use strict';
@@ -86,7 +86,9 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
     const storageKey = 'vfc-newsletter-v1:' + (broker ? 'broker:' : 'admin:') + id;
     let saved;
     try { saved = JSON.parse(localStorage.getItem(storageKey) || 'null'); } catch {}
-    let contactDefaults = broker ? brokerDetails(broker) : {};
+    let signup = broker ? brokerDetails(broker) : {};
+    let contactDefaults = {...signup};
+    const touchedContacts = new Set();
     const contactFields = Object.keys(contactDefaults);
     const draft = brokerIssue({...defaults(broker), ...contactDefaults, ...saved}, broker);
     if (saved) draft.layout = newsletterLayout(saved.layout);
@@ -94,7 +96,9 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
     dialog.className = 'vfc-marketing mk-studio' + (broker ? ' mk-broker' : '');
     dialog.setAttribute('aria-labelledby', 'vfc-marketing-title');
     dialog.innerHTML = `
-      <div class="mk-top"><header><div><h2 id="vfc-marketing-title">Marketing</h2><p>Newsletter · ${escape(broker ? draft.brokerName || 'Broker' : company)}</p></div>
+      <div class="mk-top"><header><div><h2 id="vfc-marketing-title">Marketing</h2>${broker
+        ? '<button type="button" class="mk-edit-identity" aria-label="Edit broker details"><span></span><u>Edit details</u></button>'
+        : '<p>Newsletter · '+escape(company)+'</p>'}</div>
         <button type="button" class="mk-close" aria-label="Close marketing">×</button></header>
       <nav class="mk-tabs" aria-label="Marketing sections">
           <button type="button" data-tab="composer">Composer</button><button type="button" data-tab="send">Send<span> Newsletter</span></button><button type="button" data-tab="drafts">Drafts</button><button type="button" data-tab="audience">Audience</button><button type="button" data-tab="history"><span>Send </span>History</button>
@@ -138,7 +142,9 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
             <label>Public contact email<input name="brokerEmail" type="email" maxlength="254" autocomplete="off" placeholder="Your business email"></label>
             <label>Phone (optional)<input name="brokerPhone" type="tel" maxlength="40" autocomplete="off" placeholder="Business phone"></label>
             <label>Mailing address<input name="brokerAddress" maxlength="240" autocomplete="off" placeholder="Business address or PO box"></label>
-            <p class="mk-reference-note">Leave the email blank to show no address in the footer. Replies will go to your connected Gmail. For delivery, include a business mailing address where readers can reach you.</p>
+            <button class="mk-reset-details" type="button">Use sign-up details</button>
+            <p class="mk-reference-note">Edits apply to this newsletter. New drafts start with your sign-up name, email and phone. A business mailing address is required to send.</p>
+            <p class="mk-reply-note mk-reference-note"></p>
           </details>` : ''}
           <details class="mk-edit-fields mk-design" open><summary>Layout and artwork</summary>
             <fieldset class="mk-layout"><legend>Layout</legend>
@@ -170,7 +176,7 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
           <label>Button text<input name="ctaLabel" maxlength="60" placeholder="Use the default button text"></label>
           <label class="mk-custom-link" hidden>Custom button link<input name="ctaUrl" type="url" maxlength="500" placeholder="https://"></label>
           </details>
-          <div class="mk-actions"><button type="submit">Save draft</button><button type="button" class="mk-prepare-send">Prepare to send</button></div>
+          <div class="mk-actions">${broker ? '<button type="button" class="mk-preview-draft">Preview draft</button>' : ''}<button type="submit">Save draft</button><button type="button" class="mk-prepare-send">Prepare to send</button></div>
           <p role="status" class="mk-status">${saved ? 'Previous browser draft loaded. Save it to add it to Drafts.' : 'New draft'}</p>
         </form>
         </div><section class="mk-preview" data-proof="wide">
@@ -179,7 +185,7 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
           </div></div>
           <div class="mk-inbox-card"><p class="mk-preview-subject"></p><p class="mk-inbox-snippet"></p></div>
           <details class="mk-design-check"><summary>Design check <span class="mk-check-count"></span></summary><ul></ul></details>
-          <div class="mk-proof-frame"><iframe title="Newsletter preview" sandbox></iframe></div>
+          <div class="mk-proof-frame">${broker ? '<div class="mk-inline-preview" role="region" aria-label="Newsletter preview" tabindex="0"></div>' : '<iframe title="Newsletter preview" sandbox></iframe>'}</div>
           <div class="mk-export"><button type="button" class="mk-print">Print / Save PDF</button><button type="button" class="mk-download">Download HTML</button></div>
           <p class="mk-export-status" role="status"></p>
         </section>
@@ -188,7 +194,7 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
         <h3>Send newsletter</h3>
         <label>Saved newsletter<select name="draft" required></select></label>
         <p class="mk-sender"></p><div class="mk-send-inbox mk-inbox-card" hidden><p class="mk-preview-subject"></p><p class="mk-inbox-snippet"></p><p class="mk-inbox-review" role="status" hidden></p></div>
-        <details class="mk-send-preview" hidden><summary>Preview saved newsletter</summary><iframe title="Saved newsletter preview" sandbox></iframe></details>
+        <details class="mk-send-preview" hidden><summary>Preview saved newsletter</summary>${broker ? '<div class="mk-inline-preview" role="region" aria-label="Saved newsletter preview" tabindex="0"></div>' : '<iframe title="Saved newsletter preview" sandbox></iframe>'}</details>
         <label>Find a subscriber<input type="search" name="query" placeholder="Name or email"></label>
         <div class="mk-selection"><span role="status">0 selected</span>${broker ? '<button type="button" class="mk-select-all" disabled>Select all</button>' : ''}<button type="button" class="mk-clear" disabled>Clear selection</button></div>
         ${broker ? '<p class="mk-selection-note" role="status" hidden></p>' : ''}
@@ -211,8 +217,9 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
       <p class="mk-workspace-status" role="status"></p>`;
     const form = dialog.querySelector('.mk-editor');
     const status = form.querySelector('.mk-status');
-    const preview = dialog.querySelector('iframe');
     const previewPanel = dialog.querySelector('.mk-preview');
+    const preview = previewPanel.querySelector('.mk-inline-preview,iframe');
+    const identityButton = dialog.querySelector('.mk-edit-identity');
     const draftState = dialog.querySelector('.mk-draft-state');
     const previewSubject = dialog.querySelector('.mk-preview-subject');
     form.addEventListener('invalid', event => {
@@ -223,6 +230,29 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
     const ctaTarget = form.elements.namedItem('ctaTarget');
     const ctaUrl = form.elements.namedItem('ctaUrl');
     const brokerPanel = form.querySelector('.mk-broker-contact');
+    function editDetails() {
+      showComposerView('edit');
+      tab('composer');
+      brokerPanel.open = true;
+      const missing = ['brokerName','brokerAddress'].find(key=>!form.elements.namedItem(key).value.trim());
+      form.elements.namedItem(missing || 'brokerName').focus({preventScroll:true});
+      brokerPanel.scrollIntoView({block:'start'});
+    }
+    if (broker) {
+      identityButton.onclick = editDetails;
+      brokerPanel.querySelector('.mk-reset-details').onclick = () => {
+        let changed = false;
+        for (const key of ['brokerName','brokerEmail','brokerPhone']) {
+          const field = form.elements.namedItem(key);
+          if (field.value !== signup[key]) changed = true;
+          field.value = signup[key];
+          touchedContacts.delete(key);
+        }
+        if (changed) markEdited();
+        updatePreview();
+        status.textContent = changed ? 'Sign-up details restored. Save the draft to keep them.' : 'Already using your sign-up details.';
+      };
+    }
     function setContact(details) {
       if (!broker) return;
       for (const key of contactFields) form.elements.namedItem(key).value = details[key] || '';
@@ -280,11 +310,76 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
       }
     }
 
+    // A saved issue and an unsaved edit use the same email renderer. The broker sees
+    // the issue in the popup immediately, without navigating or waiting for a frame.
+    const lastPreview = new WeakMap();
+    function drawPreview(target, content) {
+      if (!broker) {
+        target.srcdoc = content ? renderNewsletter(content, null) : '';
+        return;
+      }
+      const root = target.shadowRoot || target.attachShadow?.({mode:'open'}) || target;
+      if (!content) { root.replaceChildren(); lastPreview.delete(target); return; }
+      try {
+        if (root === target) throw Error('Use the text preview');
+        const html = renderNewsletter(content,broker);
+        if (lastPreview.get(target) === html && !root.querySelector('[data-image-error]')) return;
+        const template = document.createElement('template');
+        template.innerHTML = html;
+        const issue = template.content.querySelector('table.vfc-issue');
+        if (!issue) throw Error('Missing newsletter content');
+        const css = document.createElement('style');
+        css.textContent = (template.content.querySelector('style')?.textContent || '').replaceAll('@media(', '@container (');
+        // Import only the renderer's email table. No active links or external documents.
+        for (const element of issue.querySelectorAll('*')) {
+          if (!/^(?:TABLE|THEAD|TBODY|TR|TH|TD|DIV|SPAN|P|H1|H2|A|IMG|BR|STRONG)$/.test(element.tagName)) {
+            element.remove();
+            continue;
+          }
+          for (const attribute of [...element.attributes]) {
+            if (!/^(?:class|style|width|height|align|cellpadding|cellspacing|role|scope|src|alt|href)$/.test(attribute.name)) {
+              element.removeAttribute(attribute.name);
+            }
+          }
+          if (element.tagName === 'A') {
+            element.removeAttribute('href');
+            if (!element.classList.contains('vfc-button')) element.style.textDecoration = 'underline';
+          }
+          if (element.tagName === 'IMG') {
+            element.referrerPolicy = 'no-referrer';
+            element.decoding = 'async';
+            element.addEventListener('error', () => {
+              const note = document.createElement('div');
+              note.dataset.imageError = 'true';
+              note.style.cssText = 'padding:12px;text-align:center;font-size:13px;color:#555;background:#f4f4f2';
+              note.textContent = 'Image unavailable. Check the image link before sending.';
+              element.replaceWith(note);
+            },{once:true});
+          }
+        }
+        root.replaceChildren(css,issue);
+        lastPreview.set(target,html);
+      } catch {
+        lastPreview.delete(target);
+        const plain = document.createElement('div');
+        plain.style.cssText = 'padding:18px;white-space:pre-wrap;overflow-wrap:anywhere';
+        plain.textContent = ['Text preview',content.brokerName,content.title,content.intro,content.firstTitle,
+          content.firstBody,content.secondTitle,content.secondBody,content.brokerPhone,content.brokerEmail,content.brokerAddress]
+          .filter(Boolean).join('\n\n');
+        root.replaceChildren(plain);
+      }
+    }
+
     function updatePreview() {
       const content = read();
       updateStoryControls(content);
       if (broker) {
-        dialog.querySelector('.mk-top header p').textContent = content.brokerName ? 'Newsletter · ' + content.brokerName : 'Broker newsletter';
+        identityButton.querySelector('span').textContent = content.brokerName || 'Broker details';
+        const replies = brokerReplyAddress(content,broker);
+        brokerPanel.querySelector('.mk-reply-note').textContent = 'Your connected Gmail sends the newsletter.' +
+          (replies ? ' Replies go to '+replies+'.' : '') +
+          (content.brokerEmail && content.brokerEmail.toLowerCase() !== replies.toLowerCase()
+            ? ' Your public email appears in the newsletter.' : '');
         const email = form.elements.namedItem('brokerEmail');
         const phone = form.elements.namedItem('brokerPhone');
         const name = form.elements.namedItem('brokerName');
@@ -297,7 +392,7 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
       inboxSnippet(dialog.querySelector('.mk-preview .mk-inbox-snippet'), content);
       updateDesignCheck(content);
       heroButton.textContent = content.heroImage ? 'Replace hero image' : 'Generate hero image';
-      preview.srcdoc = renderNewsletter(content, broker);
+      drawPreview(preview, content);
     }
     function markEdited() {
       revision++;
@@ -307,6 +402,7 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
     }
     form.addEventListener('input', event => {
       if (event.target === artScene) return;
+      if (broker && contactFields.includes(event.target.name)) touchedContacts.add(event.target.name);
       markEdited();
       status.textContent = '';
       clearTimeout(previewTimer);
@@ -513,15 +609,12 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
         if (!selected) return;
         loadDraft(selected);
         if (currentId!==selected.id || dirty) return;
-        brokerPanel.open = true;
-        const field = ['brokerName','brokerAddress'].find(k=>!selected.content[k]);
-        form.elements.namedItem(field || 'brokerEmail').focus();
+        editDetails();
       };
     }
 
     function brokerReady(content) {
-      return !!(content?.brokerName && content.brokerAddress && (!content.brokerEmail ||
-        [broker.email,workspace.brokerSender].some(address=>address?.toLowerCase()===content.brokerEmail.toLowerCase())));
+      return !!(content?.brokerName && content.brokerAddress);
     }
 
     const composer = dialog.querySelector('.mk-workspace');
@@ -541,10 +634,18 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
         button.setAttribute('aria-pressed', String(button.dataset.view === view));
       }
     }
+    function previewDraft() {
+      clearTimeout(previewTimer);
+      showComposerView('preview');
+      updatePreview();
+      preview.scrollTop = 0;
+      dialog.scrollTop = 0;
+    }
+    if (broker) form.querySelector('.mk-preview-draft').onclick = previewDraft;
     for (const button of composer.querySelectorAll('[data-view]')) {
       button.onclick = () => {
+        if (button.dataset.view === 'preview') return previewDraft();
         showComposerView(button.dataset.view);
-        if (button.dataset.view === 'preview') updatePreview();
         if (broker && currentId && button.dataset.view === 'edit') copyFields.open = true;
         dialog.scrollTop = 0;
       };
@@ -560,6 +661,7 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
 
     function tab(name) {
       dialog.scrollTop = 0;
+      if (identityButton) identityButton.hidden = name !== 'composer';
       for (const button of dialog.querySelectorAll('[data-tab]')) button.setAttribute('aria-pressed', String(button.dataset.tab === name));
       for (const panel of dialog.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== name;
       if (broker && name === 'send') updateSelection();
@@ -570,10 +672,11 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
       if (dirty && !confirm('Open another draft without saving your edits?')) return;
       clearTimeout(previewTimer);
       setEditorRecord(item);
+      touchedContacts.clear();
       editSession++;
       revision++;
       dirty = false;
-      const content = brokerIssue(item?.content || {...defaults(broker), ...contactDefaults},broker);
+      const content = item ? item.content : {...defaults(broker), ...contactDefaults};
       setContact(content);
       resetInputs();
       for (const [name] of fields) form.elements.namedItem(name).value = content[name] || '';
@@ -596,6 +699,7 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
       showComposerView(view);
       tab('composer');
       updatePreview();
+      preview.scrollTop = 0;
     }
     dialog.querySelector('.mk-new').onclick = () => loadDraft(null);
     if (loadApprovals) {
@@ -705,13 +809,13 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
         const lines = [];
         if (sender) {
           lines.push('From ' + [details.brokerName,sender].filter(Boolean).join(' · '));
-          if (details.brokerEmail && details.brokerEmail!==sender) lines.push('Replies to ' + details.brokerEmail);
+          const replies = brokerReplyAddress(details,broker);
+          if (replies && replies !== sender) lines.push('Replies to ' + replies);
+          if (details.brokerEmail && details.brokerEmail.toLowerCase() !== replies.toLowerCase()) lines.push('Public contact ' + details.brokerEmail);
         } else {
           lines.push('Connect your own Gmail in Broker Settings to send newsletters. You can still save drafts and export PDFs.');
         }
-        if (item && !brokerReady(details)) lines.push(!details.brokerName || !details.brokerAddress
-          ? 'Add your name and business mailing address before sending.'
-          : 'Use your broker account email or linked Gmail for replies, or leave the public email blank.');
+        if (item && !brokerReady(details)) lines.push('Add your name and business mailing address before sending.');
         senderLine.textContent = lines.join(' ');
         updateSelection();
       }
@@ -726,10 +830,11 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
         review.textContent = notes.join(' ');
         review.hidden = !notes.length;
       }
-      if (version === shownVersion) return;
+      if (version === shownVersion && !broker) return;
       shownVersion = version;
-      sendPreview.querySelector('iframe').srcdoc = item ? renderNewsletter(item.content, broker) : '';
+      if (!broker || sendPreview.open) drawPreview(sendPreview.querySelector('.mk-inline-preview,iframe'), item?.content);
     }
+    if (broker) sendPreview.ontoggle = () => { if (sendPreview.open) updateSendPreview(); };
 
     function showClients() {
       const query = queryInput.value.trim().toLowerCase();
@@ -816,15 +921,22 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
     async function refreshWorkspace() {
       workspace = await delivery({action:'workspace'});
       if (broker) {
-        broker = {...broker,sender:workspace.brokerSender || ''};
-        const recent = workspace.drafts.find(item=>item.content.brokerName);
-        if (!editSession && !dirty && !saved && (recent || workspace.brokerSender)) {
-          contactDefaults = brokerDetails(broker,recent?.content);
-          if (!recent && workspace.brokerSender) contactDefaults.brokerEmail=brokerDetails({email:workspace.brokerSender}).brokerEmail;
-          setContact(contactDefaults);
+        broker = {...broker,...workspace.brokerSignup,sender:workspace.brokerSender || ''};
+        signup = brokerDetails(broker);
+        const recent = workspace.drafts.find(item=>item.content?.brokerAddress);
+        contactDefaults = {...signup,brokerAddress:recent?.content.brokerAddress || ''};
+        if (!currentId) {
+          for (const key of contactFields) {
+            if (!touchedContacts.has(key) && (editSession || typeof saved?.[key] !== 'string')) {
+              form.elements.namedItem(key).value = contactDefaults[key] || '';
+            }
+          }
           updatePreview();
         }
-        workspace.drafts = workspace.drafts.map(item=>({...item,content:brokerIssue(item.content,broker)}));
+        // Old issues predate the layout and contact fields. Fill only missing values, in memory.
+        workspace.drafts = workspace.drafts.map(item=>({...item,content:brokerIssue({
+          ...signup,...item.content,layout:newsletterLayout(item.content?.layout)
+        },broker)}));
       }
       if (dialog.open) renderWorkspace();
     }
@@ -846,7 +958,7 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
         updatePreview();
         const {draft:record} = await delivery({action:'save-draft',id:editing,draft:read(),
           ...(broker && editing ? {draftVersion:currentVersion} : {})});
-        if (broker) contactDefaults = brokerDetails(broker,record.content);
+        if (broker) contactDefaults = {...signup,brokerAddress:record.content.brokerAddress || ''};
         if (session === editSession) setEditorRecord(record);
         if (at === revision) {
           dirty = false;
@@ -1079,7 +1191,7 @@ import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsl
     const exportStatus = previewPanel.querySelector('.mk-export-status');
     printButton.onclick = () => {
       if (!form.reportValidity()) return;
-      // Keep the on-screen preview sandboxed. Print a fresh, script-free copy at paper width.
+      // Print a fresh, script-free copy at paper width.
       dialog.querySelector('.mk-print-copy')?.remove();
       const copy = document.createElement('iframe');
       copy.className = 'mk-print-copy';
