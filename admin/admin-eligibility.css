@@ -17,3 +17,10 @@
 #vfcEligibilityDialog .elg-head :is(h2,.eyebrow){color:#fff}
 #vfcEligibilityDialog .elg-head p{color:#e5e5e5;margin-bottom:0}
 @media(max-width:580px){#vfcEligibilityDialog{--elg-padding:13px}}
+
+#vfcEligibilityDialog{background:#fff}
+#vfcEligibilityDialog .elg-head{padding:12px var(--elg-padding);margin-bottom:12px}
+#vfcEligibilityDialog .elg-head h2{font-size:clamp(22px,3.2vw,29px);margin:3px 0 4px}
+#vfcEligibilityDialog .elg-head p{margin:0}
+#vfcEligibilityDialog .elg-matches{background:#fff}
+@media(max-width:580px){#vfcEligibilityDialog .elg-head{padding-block:10px}}
