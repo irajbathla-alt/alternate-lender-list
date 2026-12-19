@@ -22,7 +22,7 @@ const googleCallback=entryUrl.searchParams.has('code')&&Boolean(googleStorage.ge
 const db=window.supabase.createClient(URL,KEY,{auth:{storageKey:'vfc-broker-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:!googleCallback}});
 let user=null,profile=null,apps=[],selected=null,detailData=null,working=false,listSort='newest',statusFilter='all',productFilter='all';
 function notice(text,bad=false,auth=false){const el=$(auth?'loginNotice':'notice');if(!el)return;el.textContent=text;el.className=bad?'portal-alert error':'portal-alert';el.hidden=!text;}
-function authorized(){return Boolean(user&&profile?.role==='broker'&&profile?.active&&!profile?.archived_at)}
+function authorized(){return Boolean(!recoveryOwner&&user&&profile?.role==='broker'&&profile?.active&&!profile?.archived_at)}
 $('openMcaCalculator')?.addEventListener('click',event=>{
  const button=event.currentTarget;
  delete button.dataset.brokerName;
@@ -142,10 +142,31 @@ gmailButton.onclick=()=>busyRun(null,async()=>{
  }catch(error){gmailStatus.textContent=errText(error);}
  finally{gmailButton.disabled=false;}
 });
+let recoveryOwner=null,brokerSigningOut=false;
+function clearBrokerSession(){
+ if(user)clearWorkspace(user.id);
+ fileRequest++;user=null;profile=null;recoveryOwner=null;
+ document.documentElement.style.display='none';document.body.inert=true;
+ location.replace(location.pathname);
+}
+db.auth.onAuthStateChange?.((event,session)=>{
+ const id=session?.user?.id,active=recoveryOwner||user?.id;
+ if(active&&!brokerSigningOut&&(event==='SIGNED_OUT'||(event==='SIGNED_IN'&&id&&id!==active))){
+  clearBrokerSession();return;
+ }
+ if(event!=='PASSWORD_RECOVERY'||!id)return;
+ // The auth client has accepted the recovery link. Keep the workspace closed until it is resolved.
+ recoveryOwner=id;user=null;profile=null;
+ $('loginPanel').dataset.mode='recovery';
+ $('brokerRecovery').hidden=false;
+ gate();notice('',false,true);
+});
 function gate(){if(!authorized())clearLenderDirectory();if(!authorized()&&settingsDialog.open)settingsDialog.close(); $('loginPanel').hidden=authorized();$('appView').hidden=!authorized();$('logout').hidden=!authorized();$('brokerBell').hidden=!authorized();if(!authorized())$('brokerBellPanel').hidden=true; }
 async function loadIdentity(){
- const {data,error}=await db.auth.getUser();user=error?null:data.user;profile=null;
- if(user){const r=await db.from('profiles').select('id,role,active,full_name,archived_at').eq('id',user.id).maybeSingle();if(r.error)throw r.error;profile=r.data;}
+ const {data,error}=await db.auth.getUser();
+ if(recoveryOwner)return;
+ user=error?null:data.user;profile=null;
+ if(user){const r=await db.from('profiles').select('id,role,active,full_name,archived_at').eq('id',user.id).maybeSingle();if(r.error)throw r.error;if(recoveryOwner)return;profile=r.data;}
  gate();
  if(user&&!authorized())notice('Your Supabase account is not an active Broker account. Please contact VFC Admin.',true,true);
  if(authorized()){
@@ -165,6 +186,7 @@ async function loadIdentity(){
   requestAnimationFrame(()=>requestAnimationFrame(()=>{window.scrollTo({top:y,behavior:'auto'});}));
  }
 }
+let brokerRevision=0,chatRevision=0;
 let chatCounts=new Map(),chatPolling=false,dashboardUpdates=[],notificationBusy=false,unreadOnly=false,metricFilter='all';
 const metricGroups={all:null,review:['under_review'],approved:['approved','conditional_approval'],action:['additional_documents_required','pending_client_info'],funded:['funded']};
 function needsAction(a){return metricGroups.action.includes(a.status)||Number(chatCounts.get(a.id)?.unread||0)>0||dashboardUpdates.some(n=>n.application_id===a.id&&!n.read_at&&n.event_type==='message_received');}
@@ -185,15 +207,18 @@ function renderDashboardNotifications(){
  const root=$('dashboardNotifications');if(!root)return;const own=new Map(apps.map(a=>[a.id,a]));const rows=dashboardUpdates.filter(n=>!n.application_id||own.has(n.application_id)),unread=rows.filter(n=>!n.read_at).length;
  const general=rows,visibleRows=unreadOnly?general.filter(n=>!n.read_at):general;
  const count=$('notificationCount');count.textContent=String(unread);count.hidden=!unread;
- const bellRows=[...rows.filter(n=>!n.read_at),...rows.filter(n=>n.read_at)];$('brokerBellCount').textContent=unread||'';$('brokerBellPanel').innerHTML=bellRows.slice(0,10).map(n=>{const a=own.get(n.application_id);return '<button type="button" data-bell-id="'+esc(n.id)+'"><b>'+esc(a?'VFC-'+String(a.application_number).padStart(4,'0')+' · '+(a.clients?.full_name||a.business_name):'Deal message')+'</b><small>'+esc(a?.business_name||'')+' · '+(n.event_type==='message_received'?(n.read_at?'Message':'New message'):n.title+(n.read_at?'':' · New'))+'</small></button>'}).join('')||'<p>No updates</p>';const rail=$('railUnread');if(rail){rail.textContent=String(unread);rail.hidden=!unread;}
+ const bellRows=[...rows.filter(n=>!n.read_at),...rows.filter(n=>n.read_at)];$('brokerBellCount').textContent=unread||'';const bellContent=bellRows.slice(0,10).map(n=>{const a=own.get(n.application_id);return '<button type="button" data-bell-id="'+esc(n.id)+'"><b>'+esc(a?'VFC-'+String(a.application_number).padStart(4,'0')+' · '+(a.clients?.full_name||a.business_name):'Deal message')+'</b><small>'+esc(a?.business_name||'')+' · '+(n.event_type==='message_received'?(n.read_at?'Message':'New message'):n.title+(n.read_at?'':' · New'))+'</small></button>'}).join('')||'<p>No updates</p>';
+ const panel=$('brokerBellPanel');if(panel.dataset.content!==bellContent){panel.innerHTML=bellContent;panel.dataset.content=bellContent;}
+ const rail=$('railUnread');if(rail){rail.textContent=String(unread);rail.hidden=!unread;}
  $('generalUpdates').hidden=!general.length;
  const html=visibleRows.map(n=>notificationRow(n,own.get(n.application_id))).join('');
  const content=html||'<p class="subtle">No unread updates.</p>';if(root.dataset.content!==content){root.innerHTML=content;root.dataset.content=content;}
 }
-async function refreshDashboardNotifications(){
+async function refreshDashboardNotifications(poll=false){
  if(!authorized()||notificationBusy)return;notificationBusy=true;const uid=user.id;
- try{const r=await db.from('notifications').select('id,application_id,event_type,title,body,read_at,created_at,applications!notifications_application_id_fkey!inner(id)').eq('recipient_id',uid).eq('applications.broker_id',uid).is('applications.archived_at',null).not('event_type','in','(test_fixture_created,application_submitted,broker_signup_requested,intelligence_candidate,intelligence_dismissed,intelligence_unmatched)').order('created_at',{ascending:false}).limit(100);if(r.error)throw r.error;if(!authorized()||user.id!==uid)return;dashboardUpdates=r.data||[];renderDashboardNotifications();if(workspaceView==='deals'||workspaceView==='dashboard')render();}
- catch(e){if(authorized()&&user.id===uid){$('generalUpdates').hidden=false;$('dashboardNotifications').textContent='Unable to load updates. Use the refresh icon to try again.';delete $('dashboardNotifications').dataset.content;}throw e;}finally{notificationBusy=false;}
+ try{const r=await db.from('notifications').select('id,application_id,event_type,title,body,read_at,created_at,applications!notifications_application_id_fkey!inner(id)').eq('recipient_id',uid).eq('applications.broker_id',uid).is('applications.archived_at',null).not('event_type','in','(test_fixture_created,application_submitted,broker_signup_requested,intelligence_candidate,intelligence_dismissed,intelligence_unmatched)').order('created_at',{ascending:false}).limit(100);if(r.error)throw r.error;if(!authorized()||user.id!==uid)return;if(poll&&$('dashboardNotifications').dataset.content&&JSON.stringify(dashboardUpdates)===JSON.stringify(r.data||[]))return;
+ dashboardUpdates=r.data||[];renderDashboardNotifications();if(workspaceView==='deals'||workspaceView==='dashboard')render();}
+ catch(e){if(!poll&&authorized()&&user.id===uid){$('generalUpdates').hidden=false;$('dashboardNotifications').textContent='Unable to load updates. Use the refresh icon to try again.';delete $('dashboardNotifications').dataset.content;}throw e;}finally{notificationBusy=false;}
 }
 
 function updateDealMessageIndicator(){
@@ -201,7 +226,9 @@ function updateDealMessageIndicator(){
  if(count){count.textContent=n?String(n):'';count.hidden=!n;}if(dot)dot.hidden=!n;
  if(menu)menu.setAttribute('aria-label',n?'Open deal navigation · '+n+' unread messages':'Open deal navigation');
 }
-async function refreshChatCounts(){if(!authorized())return;const uid=user.id;const r=await db.rpc('vfc_deal_chat_list');if(r.error)throw r.error;if(!authorized()||user.id!==uid)return;chatCounts=new Map((r.data||[]).map(x=>[x.application_id,x]));if(workspaceView==='dashboard'||workspaceView==='deals')render();updateDealMessageIndicator();}
+async function refreshChatCounts(poll=false){if(!authorized())return;const uid=user.id,revision=++chatRevision;const r=await db.rpc('vfc_deal_chat_list');if(r.error)throw r.error;if(!authorized()||user.id!==uid||revision!==chatRevision)return;
+ if(poll&&JSON.stringify([...chatCounts.values()])===JSON.stringify(r.data||[]))return;
+ chatCounts=new Map((r.data||[]).map(x=>[x.application_id,x]));if(workspaceView==='dashboard'||workspaceView==='deals')render();updateDealMessageIndicator();}
 async function refreshDealChat(id){if(!authorized()||selected!==id||activeFileTab!=='activity'||document.hidden)return;const r=await db.rpc('vfc_deal_chat_messages',{p_application:id});if(r.error)throw r.error;if(!authorized()||selected!==id||activeFileTab!=='activity'||document.hidden||!$('dealChatList'))return;const rows=(r.data||[]).slice().reverse();const list=$('dealChatList'),nearBottom=list.scrollHeight-list.scrollTop-list.clientHeight<70;const sig=rows.map(m=>m.id).join(',');if(list.dataset.signature!==sig){list.innerHTML=rows.map(m=>'<div class="broker-chat '+(m.actor_role==='broker'?'chat-own':'chat-other')+'"><b>'+esc(m.sender_id===user.id?'You · Broker':m.actor_role==='admin'?'VFC Admin':'Broker')+'</b><p>'+esc(m.body)+'</p><small>'+esc(new Date(m.created_at).toLocaleString('en-CA'))+'</small></div>').join('')||'<p class="subtle">No messages yet. Send a message to start the conversation.</p>';list.dataset.signature=sig;if(nearBottom)list.scrollTop=list.scrollHeight;}const ids=rows.filter(m=>m.sender_id!==user.id).map(m=>m.id);if(ids.length&&list.dataset.readSignature!==sig){const mark=await db.rpc('vfc_deal_chat_read',{p_application:id,p_messages:ids});if(mark.error)throw mark.error;list.dataset.readSignature=sig;}await refreshChatCounts();}
 function groupDealDocs(){
  const list=$('docList'),grid=$('docFolderGrid'),content=$('docFolderView'),dialog=$('docFolderDialog');if(!list||!grid||!content||!dialog)return;
@@ -237,10 +264,19 @@ function groupDealDocs(){
  dialog.addEventListener('click',e=>{if(e.target!==dialog)return;const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();});
  grid.replaceChildren();for(const [key,b] of buckets){const button=document.createElement('button');button.type='button';button.className='doc-folder-card';button.dataset.folder=key;button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-expanded','false');button.setAttribute('aria-controls','docFolderDialog');button.innerHTML='<span class="doc-folder-card-top">'+folderIcon+'<b>'+b.rows.length+'</b></span><span class="doc-folder-card-name">'+esc(b.name)+'</span>';button.onclick=()=>showFolder(key);grid.append(button);}
 }
+async function fetchBrokerApps(owner){
+ const r=await db.from('applications').select('id,application_number,business_name,financing_product,requested_amount,status,submitted_at,created_at,qa_test,deal_summary,clients(id,full_name,email,phone)').eq('broker_id',owner).is('archived_at',null).order('created_at',{ascending:false}).limit(250);
+ if(r.error)throw r.error;
+ return r.data||[];
+}
 async function refresh(scroll=true){
  if(!authorized())return;
- const r=await db.from('applications').select('id,application_number,business_name,financing_product,requested_amount,status,submitted_at,created_at,qa_test,deal_summary,clients(id,full_name,email,phone)').eq('broker_id',user.id).order('created_at',{ascending:false}).limit(250);
- if(r.error)throw r.error;apps=r.data||[];await refreshChatCounts().catch(()=>{});render();await refreshDashboardNotifications().catch(()=>{});
+ const owner=user.id,revision=++brokerRevision,rows=await fetchBrokerApps(owner);
+ if(!authorized()||user.id!==owner||revision!==brokerRevision)return;
+ apps=rows;
+ await Promise.allSettled([refreshChatCounts(),refreshDashboardNotifications()]);
+ if(!authorized()||user.id!==owner||revision!==brokerRevision)return;
+ render();
  if(selected){const exists=apps.find(a=>a.id===selected);if(exists)await openFile(selected,scroll);else{$('detail').innerHTML='';selected=null;showWorkspace('deals',false);}}
 }
 function signingStatus(x){if(!x)return 'Not sent';if(x.status==='signed')return 'Signed';if(x.status==='pending'&&new Date(x.expires_at).getTime()<Date.now())return 'Link expired';if(x.status==='pending')return 'Awaiting signature';return label(x.status);}
@@ -536,7 +572,7 @@ async function openFile(id,scroll=true){
  const fileNav=(side=false)=>tab('information','Client &amp; Business',null,side)+tab('documents','Documents',detailData.docs.length+signedApplications.length+(signedPnw?1:0),side)+tab('signing','Application &amp; Signing',null,side)+tab('activity','Messages &amp; Activity',null,side);
  $('detail').innerHTML='<section class="card broker-form" id="openedFile"><button type="button" id="dealDrawerBackdrop" class="deal-drawer-backdrop" aria-label="Close deal navigation" tabindex="-1" hidden></button><aside class="deal-sidebar" id="dealDrawer" aria-label="Current deal navigation" hidden><div class="deal-drawer-top"><button type="button" class="deal-side-back" id="dealSideBack">&#8592; Back to Deals</button><button type="button" id="dealDrawerClose" class="deal-drawer-close" aria-label="Close deal navigation">&#215;</button></div><div class="deal-side-identity"><span>VFC-'+String(a.application_number).padStart(4,'0')+'</span><strong>'+esc(a.business_name)+'</strong><small>'+esc(label(a.status))+' · '+fmt(a.requested_amount)+'</small></div><nav class="deal-side-links" aria-label="Deal sections">'+fileNav(true)+'</nav></aside><div class="deal-header-compact"><div class="deal-header-line"><button type="button" class="file-back" id="closeFile" aria-label="Back to Deals">&#8592; Deals</button><span class="eyebrow deal-header-id">VFC-'+String(a.application_number).padStart(4,'0')+'</span></div><div class="deal-header-main"><h2 title="'+esc(a.business_name)+'">'+esc(a.business_name)+'</h2></div></div>'+
  '<div class="file-section-nav"><div class="file-section-nav-title"><button type="button" id="dealMenuToggle" class="deal-menu-toggle" aria-label="Open deal navigation" aria-controls="dealDrawer" aria-expanded="false"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span id="dealMenuUnread" class="deal-menu-unread-dot" aria-hidden="true" hidden></span></button><h3 id="fileSectionTitle">Client &amp; Business</h3></div></div>'+
- panel('information')+'<form id="editClientForm" class="file-inline-form"><div class="file-info-toolbar"><span class="sign-state '+(signed?'is-signed':pending?'is-pending':'')+'">'+esc(signingStatus(signed||pending||detailData.signing.find(x=>x.current_version)))+'</span>'+(brokerFinancing.product==='Equipment'?'<div class="client-form-tabs" role="group" aria-label="Client forms"><button type="button" class="sign-state" id="businessFormTab" aria-pressed="true">Business</button><button type="button" class="sign-state" id="personalFormTab" aria-pressed="false" aria-controls="personalPnwPanel">Personal</button></div>':'')+(canEdit?'<div class="inline-edit-actions"><button type="button" class="btn secondary" id="editClientInfo" aria-label="Edit client information" title="Edit client information" style="align-items:center;justify-content:center;width:34px;height:34px;padding:0;color:#292929;background:#fff;border:1px solid #ccc"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 5 5L9 20l-6 1 1-6L16 3Z"/><path d="m13 6 5 5"/></svg></button><button type="button" class="btn secondary" id="cancelClientEdit" hidden>Cancel</button><button type="submit" class="btn" id="saveClientEdit" hidden>Save</button></div>':'')+'</div><div class="file-info-grid"><section class="file-section"><h3>Business Information</h3>'+editableInfoRow('Legal Business Name','business',a.business_name,{required:true})+editableInfoRow('Nature of Business','nature',d.nature_of_business)+editableInfoRow('Annual Revenue','revenue',d.annual_revenue,{type:'number',min:0,step:'.01',display:d.annual_revenue==null?null:fmt(d.annual_revenue)})+editableInfoRow('Employees','employees',d.employee_count,{type:'number',min:0,step:'1'})+editableInfoRow('Business Address','businessAddress',d.business_address)+editableInfoRow('Registration Year','registrationYear',d.registration_year,{type:'number',min:1800,max:2030,step:'1'})+editableInfoRow('Business Bank','bank',d.business_bank)+'</section><section class="file-section"><h3>Client Information</h3>'+editableInfoRow('Full Name','name',a.clients?.full_name,{required:true})+editableInfoRow('Email Address','email',a.clients?.email,{type:'email',required:true})+editableInfoRow('Phone Number','phone',a.clients?.phone,{type:'tel'})+editableInfoRow('Date of Birth','dob',d.owner_date_of_birth,{type:'date'})+editableInfoRow('Residential Address','ownerAddress',d.owner_address)+'</section></div><p class="inline-edit-hint subtle" hidden>Saving creates a new revision. Previous signed PDFs remain unchanged; send the revision for a fresh signature.</p></form>'+
+ panel('information')+'<form id="editClientForm" class="file-inline-form"><div class="file-info-toolbar"><span class="sign-state '+(signed?'is-signed':pending?'is-pending':'')+'">'+esc(signingStatus(signed||pending||detailData.signing.find(x=>x.current_version)))+'</span>'+(brokerFinancing.product==='Equipment'?'<div class="client-form-tabs" role="group" aria-label="Client forms"><button type="button" class="sign-state" id="businessFormTab" aria-pressed="true">Business</button><button type="button" class="sign-state" id="personalFormTab" aria-pressed="false" aria-controls="personalPnwPanel">Personal</button></div>':'')+(canEdit?'<div class="inline-edit-actions"><button type="button" class="btn secondary" id="editClientInfo" aria-label="Edit client information" title="Edit client information" style="align-items:center;justify-content:center;width:34px;height:34px;padding:0;color:#292929;background:#fff;border:1px solid #ccc"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 5 5L9 20l-6 1 1-6L16 3Z"/><path d="m13 6 5 5"/></svg></button><button type="button" class="btn secondary" id="cancelClientEdit" hidden>Cancel</button><button type="submit" class="btn" id="saveClientEdit" hidden>Save</button></div>':'')+'</div><div class="file-info-grid"><section class="file-section"><h3>Business Information</h3>'+editableInfoRow('Legal Business Name','business',a.business_name,{required:true})+editableInfoRow('Nature of Business','nature',d.nature_of_business)+editableInfoRow('Annual Revenue','revenue',d.annual_revenue,{type:'number',min:0,step:'.01',display:d.annual_revenue==null?null:fmt(d.annual_revenue)})+editableInfoRow('Employees','employees',d.employee_count,{type:'number',min:0,step:'1'})+editableInfoRow('Business Address','businessAddress',d.business_address)+editableInfoRow('Registration Year','registrationYear',d.registration_year,{type:'number',min:1800,max:new Date().getUTCFullYear(),step:'1'})+editableInfoRow('Business Bank','bank',d.business_bank)+'</section><section class="file-section"><h3>Client Information</h3>'+editableInfoRow('Full Name','name',a.clients?.full_name,{required:true})+editableInfoRow('Email Address','email',a.clients?.email,{type:'email',required:true})+editableInfoRow('Phone Number','phone',a.clients?.phone,{type:'tel'})+editableInfoRow('Date of Birth','dob',d.owner_date_of_birth,{type:'date'})+editableInfoRow('Residential Address','ownerAddress',d.owner_address)+'</section></div><p class="inline-edit-hint subtle" hidden>Saving creates a new revision. Previous signed PDFs remain unchanged; send the revision for a fresh signature.</p></form>'+
  '<form id="brokerFinancingForm" class="file-inline-form"><section class="file-section file-financing"><div class="file-section-heading"><div><h3>Financing Information</h3><p class="subtle">Broker use only</p></div><div class="inline-edit-actions"><button type="button" class="btn secondary" id="editBrokerFinancing" aria-label="Edit broker notes" title="Edit broker notes" style="align-items:center;justify-content:center;width:34px;height:34px;padding:0;color:#292929;background:#fff;border:1px solid #ccc"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 5 5L9 20l-6 1 1-6L16 3Z"/><path d="m13 6 5 5"/></svg></button><button type="button" class="btn secondary" id="cancelBrokerFinancing" hidden>Cancel</button><button type="submit" class="btn" id="saveBrokerFinancing" hidden>Save Broker Notes</button></div></div>'+
  (financingNotes.error?'<p class="subtle" role="status">Broker notes could not be loaded. Refresh the file to try again.</p>':editableInfoRow('Product','brokerProduct',brokerFinancing.product,{choices:['Business Financing','Equipment'],choiceLabels:{Equipment:'Business/Equipment'},display:brokerFinancing.product==='Equipment'?'Business/Equipment':brokerFinancing.product})+editableInfoRow('Requested Amount','brokerAmount',brokerFinancing.requested_amount,{type:'number',min:0.01,step:'.01',display:brokerFinancing.requested_amount==null?'Not provided':fmt(brokerFinancing.requested_amount)})+editableInfoRow('Broker Notes','brokerNotes',brokerFinancing.notes,{type:'textarea'}))+'</section></form>'+(brokerFinancing.product==='Equipment'?'<section class="file-section" id="personalPnwPanel" aria-labelledby="personalFormTab" hidden></section>':'')+'</div>'+
  panel('documents')+
@@ -584,6 +620,7 @@ async function openFile(id,scroll=true){
  $('refreshSignature').onclick=e=>busyRun(e.currentTarget,async()=>{await openFile(id,false);notice('Signing status refreshed.')});
  if($('editClientInfo')){
  const form=$('editClientForm');
+ configureClientFields(form);
  const setEditing=(enabled)=>{
  form.classList.toggle('is-editing',enabled);
  form.querySelectorAll('.inline-read').forEach(el=>el.hidden=enabled);
@@ -729,7 +766,10 @@ async function openFile(id,scroll=true){
 
  $('refreshDecision').onclick=e=>busyRun(e.currentTarget,async()=>{await refreshChatCounts();await refreshDecision(id);});
  $('refreshChat').onclick=()=>refreshDealChat(id).catch(e=>notice(errText(e),true));
- $('messageForm').onsubmit=e=>{e.preventDefault();const form=e.currentTarget,body=String(new FormData(form).get('body')).trim();if(!body)return;busyRun(e.submitter||form.querySelector('button'),async()=>{const identity=await db.auth.getUser();if(identity.error||identity.data.user?.id!==user.id)throw Error('Broker session changed. Please sign in again.');const r=await db.rpc('vfc_deal_chat_send',{p_application:id,p_body:body});if(r.error)throw r.error;form.reset();await refreshDealChat(id);})};
+ $('messageForm').onsubmit=e=>{e.preventDefault();const form=e.currentTarget,body=String(new FormData(form).get('body')).trim();if(!body)return;busyRun(e.submitter||form.querySelector('button'),async()=>{const identity=await db.auth.getUser();if(identity.error||identity.data.user?.id!==user.id)throw Error('Broker session changed. Please sign in again.');const r=await db.rpc('vfc_deal_chat_send',{p_application:id,p_body:body});if(r.error)throw r.error;
+ if(form.elements.body.value.trim()===body)form.reset();
+ try{await refreshDealChat(id)}catch{notice('Message saved. Refresh the conversation to see it.',true);}
+ })};
  $('uploadedDocsDisclosure').open=libraryOpen;$('uploadDisclosure').open=uploadOpen;$('docFoldersDisclosure').open=foldersOpen;
  groupDealDocs();updateDealMessageIndicator();
  $('uploadForm').onsubmit=e=>{e.preventDefault();const form=e.currentTarget,button=e.submitter||form.querySelector('button');busyRun(button,async()=>{
@@ -931,6 +971,7 @@ function renderBrokerSignup(result){
 }
 async function loadBrokerEntry(){
  await loadIdentity();
+ if(recoveryOwner)return;
  if(!user||authorized()||profile?.role==='admin'){renderBrokerSignup(null);return;}
  if(profile?.archived_at){renderBrokerSignup(null);return;}
  const result=await onboarding('mine').catch(()=>null);
@@ -963,14 +1004,39 @@ $('brokerAccessRequest').onsubmit=e=>{
  });
 };
 $('brokerGoogleSwitch').onclick=e=>busyRun(e.currentTarget,async()=>{
- const {error}=await db.auth.signOut({scope:'local'});
+ const {error}=await brokerSignOut({scope:'local'});
  if(error)throw error;
  await loadBrokerEntry();
  notice('',false,true);
 });
-$('loginForm').onsubmit=async e=>{e.preventDefault();const button=e.submitter;await busyRun(button,async()=>{const {email,password}=Object.fromEntries(new FormData(e.currentTarget));const {error}=await db.auth.signInWithPassword({email:String(email).trim(),password:String(password)});if(error)throw error;notice('',false,true);await loadBrokerEntry()})};
-$('resetPassword').onclick=e=>busyRun(e.currentTarget,async()=>{const email=$('loginEmail').value.trim();if(!email)throw Error('Enter your account email first.');const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/broker/'});if(error)throw error;notice('If the email belongs to an account, password reset instructions have been sent.',false,true)});
-$('logout').onclick=e=>busyRun(e.currentTarget,async()=>{if(isEditingInfo()&&!confirm('Discard unsaved changes and log out?'))return;const uid=user.id;const {error}=await db.auth.signOut();if(error)throw error;clearWorkspace(uid);user=null;profile=null;selected=null;fileRequest++;apps=[];dashboardUpdates=[];chatCounts.clear();metricFilter='all';unreadOnly=false;$('unreadOnly').checked=false;$('search').value='';statusFilter='all';productFilter='all';listSort='newest';$('statusFilter').value='all';$('productFilter').value='all';$('sortFilter').value='newest';renderDashboardNotifications();$('detail').innerHTML='';showWorkspace('dashboard',false);gate();notice('You have signed out.',false,true)});
+async function brokerSignOut(options){
+ brokerSigningOut=true;
+ try{return await db.auth.signOut(options)}finally{brokerSigningOut=false}
+}
+$('brokerRecovery').onsubmit=e=>{
+ e.preventDefault();
+ const form=e.currentTarget;
+ busyRun(e.submitter,async()=>{
+  const password=form.elements.password.value;
+  if(password.length<8||password!==form.elements.confirmation.value)throw Error('Enter two matching passwords of at least 8 characters.');
+  const owner=recoveryOwner;
+  const current=await db.auth.getUser();
+  if(!owner||owner!==recoveryOwner||current.error||current.data?.user?.id!==owner)throw Error('This link has expired. Cancel and request a new reset link.');
+  const {error}=await db.auth.updateUser({password});
+  if(error)throw error;
+  form.reset();form.hidden=true;recoveryOwner=null;setBrokerEmailSignup(false);
+  await loadBrokerEntry();
+  if(authorized())notice('Your password has been updated.');
+ });
+};
+$('cancelRecovery').onclick=e=>busyRun(e.currentTarget,async()=>{
+ const {error}=await brokerSignOut({scope:'local'});
+ if(error)throw error;
+ clearBrokerSession();
+});
+$('loginForm').onsubmit=async e=>{e.preventDefault();const button=e.submitter;await busyRun(button,async()=>{const {email,password}=Object.fromEntries(new FormData(e.currentTarget));const {error}=await db.auth.signInWithPassword({email:String(email).trim(),password:String(password)});if(error)throw error;$('loginForm').elements.password.value='';notice('',false,true);await loadBrokerEntry()})};
+$('resetPassword').onclick=e=>busyRun(e.currentTarget,async()=>{const email=$('loginEmail').value.trim();if(!email||!$('loginEmail').checkValidity())throw Error('Enter a valid account email first.');const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/broker/'});if(error)throw error;notice('If the email belongs to an account, password reset instructions have been sent.',false,true)});
+$('logout').onclick=e=>busyRun(e.currentTarget,async()=>{if(isEditingInfo()&&!confirm('Discard unsaved changes and log out?'))return;const {error}=await brokerSignOut();if(error)throw error;clearBrokerSession()});
 
 function openMetric(key){if(working)return;metricFilter=key;statusFilter='all';productFilter='all';listSort='newest';$('search').value='';$('statusFilter').value='all';$('productFilter').value='all';$('sortFilter').value='newest';navigateWorkspace('deals');}
 
@@ -1017,14 +1083,83 @@ $('sortFilter').onchange=e=>{listSort=e.target.value;render()};
 $('clearFilters').onclick=()=>{$('search').value='';$('statusFilter').value='all';$('productFilter').value='all';$('sortFilter').value='newest';metricFilter='all';statusFilter='all';productFilter='all';listSort='newest';render()};
 $('refreshList').onclick=e=>{if(isEditingInfo()){notice('Save or cancel your changes before refreshing.',true);return;}return busyRun(e.currentTarget,async()=>{await refresh(false);notice('Application list updated.')});};
 $('cards').onclick=e=>{const bell=e.target.closest('[data-deal-bell]');if(bell){if(working||isEditingInfo())return;const id=bell.dataset.dealBell;busyRun(null,async()=>{bell.disabled=true;try{const n=dealUnreadUpdate(id);if(n)await openNotification(n);else{await openFile(id);if(selected===id)selectFileTab('activity');}}catch(err){selected=null;fileRequest++;$('detail').innerHTML='';showWorkspace('deals',false);throw err;}finally{bell.disabled=false;}});return;}const b=e.target.closest('[data-id]');if(b&&isEditingInfo()){notice('Save or cancel your changes before opening another file.',true);return;}if(b&&!working)busyRun(b,async()=>{try{await openFile(b.dataset.id)}catch(err){selected=null;fileRequest++;$('detail').innerHTML='';showWorkspace('deals',false);throw err;}})};
+function configureClientFields(form){
+ const field=name=>form.elements.namedItem(name);
+ field('business').maxLength=180;field('name').maxLength=150;
+ field('employees').max=100000;field('revenue').max=10000000000;
+ field('registrationYear').max=new Date().getUTCFullYear();
+ if(field('requestedAmount'))field('requestedAmount').max=100000000;
+ // Run before the submit handler. Native required checks alone accept whitespace.
+ form.addEventListener('submit',event=>{
+  const checks=[
+   ['business',v=>v.length>=2,'Enter the legal business name using at least two characters.'],
+   ['name',v=>v.length>=2,'Enter the client’s full name.'],
+   ['email',v=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v),'Enter a complete client email address.']
+  ];
+  for(const [key,valid,message] of checks){
+   const input=field(key);
+   if(input.disabled)continue;
+   input.value=input.value.trim();
+   if(!valid(input.value)){
+    event.preventDefault();event.stopImmediatePropagation();
+    input.setCustomValidity(message);input.reportValidity();input.setCustomValidity('');
+    return;
+   }
+  }
+ },true);
+}
+configureClientFields($('application'));
 $('application').onsubmit=e=>{e.preventDefault();const form=e.currentTarget;busyRun(e.submitter,async()=>{const f=new FormData(form);if(!f.get('email'))throw Error('Client email is required for secure intake.');const payload=Object.fromEntries(f.entries());payload.amount=payload.requestedAmount;delete payload.requestedAmount;const {data,error}=await db.rpc('broker_create_full_application',{p_payload:payload});if(error)throw error;notice('Application saved securely to your broker account.');form.reset();await refresh();await openFile(data)})};
-async function syncPortal(){if(document.hidden||!authorized()||working||chatPolling)return;chatPolling=true;const owner=user.id;try{const r=await db.from('applications').select('id,status,submitted_at').eq('broker_id',owner).order('created_at',{ascending:false}).limit(250);if(r.error)throw r.error;if(!authorized()||user.id!==owner){chatPolling=false;return;}for(const row of r.data||[]){const a=apps.find(x=>x.id===row.id);if(a)Object.assign(a,row);}if(workspaceView==='dashboard'||workspaceView==='deals')render();const opened=apps.find(a=>a.id===selected);if(opened&&$('openedFile')&&!isEditingInfo()&&!working){const editable=['draft','submitted','under_review','additional_documents_required','conditional_approval','approved'].includes(opened.status);const safeToRefresh=!document.querySelector('dialog[open]')&&!$('messageForm')?.elements.body?.value.trim()&&!$('uploadForm')?.elements.file?.files?.length&&!document.querySelector('#docList .doc-pick:checked')&&!$('copySigningLink')&&!isEditingInfo();
+let lastBrokerPoll=0,lastBrokerActivity=Date.now();
+function brokerActivity(){lastBrokerActivity=Date.now()}
+for(const event of ['pointerdown','keydown','input'])document.addEventListener(event,brokerActivity,{passive:true});
+async function syncPortal(force=false){
+ const chatting=selected&&activeFileTab==='activity';
+ const interval=chatting?5000:Date.now()-lastBrokerActivity<60000?15000:45000;
+ if(document.hidden||!navigator.onLine||!authorized()||working||restoringWorkspace||chatPolling||Date.now()-lastBrokerPoll<(force?1500:interval))return;
+ lastBrokerPoll=Date.now();chatPolling=true;
+ const owner=user.id,revision=brokerRevision;
+ const current=()=>authorized()&&user.id===owner&&revision===brokerRevision&&!working;
+ try{
+ const r=await db.from('applications').select('id,status,submitted_at').eq('broker_id',owner).is('archived_at',null).order('created_at',{ascending:false}).limit(250);
+ if(r.error)throw r.error;
+ if(!current())return;
+ const rows=r.data||[],byId=new Map(apps.map(a=>[a.id,a]));
+ let changed=false;
+ if(rows.length!==apps.length||rows.some(row=>!byId.has(row.id))){
+  const latest=await fetchBrokerApps(owner);
+  if(!current())return;
+  apps=latest;changed=true;
+ }else for(const row of rows){
+  const a=byId.get(row.id);
+  if(a.status!==row.status||a.submitted_at!==row.submitted_at){Object.assign(a,row);changed=true;}
+ }
+ if(selected&&!apps.some(a=>a.id===selected)&&!isEditingInfo()&&!document.querySelector('dialog[open]')&&!$('messageForm')?.elements.body?.value.trim()&&!$('uploadForm')?.elements.file?.files?.length){
+  selected=null;fileRequest++;$('detail').replaceChildren();showWorkspace('deals',false);
+  notice('The previously opened file is no longer available.',true);
+ }
+ if(changed){renderDashboardNotifications();if(workspaceView==='dashboard'||workspaceView==='deals')render();}
+ const opened=apps.find(a=>a.id===selected);if(opened&&$('openedFile')&&!isEditingInfo()&&!working){const editable=['draft','submitted','under_review','additional_documents_required','conditional_approval','approved'].includes(opened.status);const safeToRefresh=!document.querySelector('dialog[open]')&&!$('messageForm')?.elements.body?.value.trim()&&!$('uploadForm')?.elements.file?.files?.length&&!document.querySelector('#docList .doc-pick:checked')&&!$('copySigningLink')&&!isEditingInfo();
  if(safeToRefresh&&editable!==!!$('editClientInfo'))await openFile(opened.id,false);
  else if(safeToRefresh&&activeFileTab==='signing'){
  const request=fileRequest,id=opened.id;const result=await db.rpc('vfc_broker_signing_history',{p_application:id});if(!result.error&&authorized()&&user.id===owner&&selected===id&&fileRequest===request&&!working&&!isEditingInfo()&&!document.querySelector('dialog[open]')&&!$('copySigningLink')&&JSON.stringify(result.data||[])!==JSON.stringify(detailData?.signing||[]))await openFile(id,false);
- }}}catch(e){console.warn('Status sync failed',e.message);}try{await Promise.allSettled([refreshDashboardNotifications(),selected&&activeFileTab==='activity'?refreshDealChat(selected):refreshChatCounts(),selected&&activeFileTab==='activity'?refreshDecision(selected):Promise.resolve()]);}finally{chatPolling=false;}}
-setInterval(syncPortal,5000);window.addEventListener('focus',syncPortal);document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncPortal()});
-(async()=>{try{let googleError=null;try{await finishGoogleSignup();}catch(error){googleError=error;}await loadBrokerEntry();if(googleError&&!authorized())notice(errText(googleError),true,true);if(user&&['#gmail=connected','#gmail=failed'].includes(location.hash)){
+ }
+ }
+ }catch(e){console.warn('Status sync failed',e.message);}
+ finally{
+  try{
+   if(current())await Promise.allSettled([refreshDashboardNotifications(true),selected&&activeFileTab==='activity'?refreshDealChat(selected):refreshChatCounts(true),selected&&activeFileTab==='activity'?refreshDecision(selected):Promise.resolve()]);
+  }finally{chatPolling=false;}
+ }
+}
+function resumeBroker(){brokerActivity();void syncPortal(true)}
+setInterval(syncPortal,5000);window.addEventListener('focus',resumeBroker);window.addEventListener('online',resumeBroker);document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeBroker()});
+(async()=>{try{let googleError=null;try{await finishGoogleSignup();}catch(error){googleError=error;}await loadBrokerEntry();if(googleError&&!authorized())notice(errText(googleError),true,true);
+ if(!authorized()&&!recoveryOwner&&new URLSearchParams(entryUrl.hash.slice(1)).get('error_code')==='otp_expired'){
+  history.replaceState(null,'',location.pathname+location.search);
+  $('brokerEmailLogin').open=true;
+  notice('This link has expired or was already used. Request a new link to continue.',true,true);
+ }if(user&&['#gmail=connected','#gmail=failed'].includes(location.hash)){
  const connected=location.hash==='#gmail=connected';
  history.replaceState(null,'',location.pathname+location.search);
  if(authorized())notice(connected?'Gmail connected. Signing invitations will use your connected Google account.':'Gmail could not be connected. Try again from Settings.',!connected);

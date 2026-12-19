@@ -33,10 +33,15 @@
     const exactMode = {};
     let industryDeckIndex = 0;
     const source = id => document.getElementById(id);
-    const moneyNumber = value => Number(String(value || '').replace(/[^0-9.]/g,'')) || 0;
     const moneyDisplay = value => {
-      const n = moneyNumber(value);
-      return n ? new Intl.NumberFormat('en-CA').format(n) : '';
+      if (!value) return '';
+      const [whole, fraction] = value.split('.');
+      return Number(whole).toLocaleString('en-CA') + (fraction === undefined ? '' : '.' + fraction);
+    };
+    const parseMoney = value => {
+      const text = value.trim().replace(/^\$\s*/, '');
+      if (!/^(?:\d{1,9}|\d{1,3}(?:,\d{3}){1,2})(?:\.\d{0,2})?$/.test(text)) return '';
+      return text.replace(/,/g, '').replace(/\.$/, '');
     };
     const visible = () => questions.filter(q => !(q.skip && q.skip()));
     const actualPosition = q => visible().findIndex(x => x === q);
@@ -49,8 +54,7 @@
       const el = source(q.id);
       if (!el) return false;
       if (q.type === 'amountChoice') {
-        const n = moneyNumber(el.value);
-        return q.id === 'requestedAmount' ? n >= 1000 : n >= 0 && String(el.value) !== '';
+        return parseMoney(el.value) !== '';
       }
       return String(el.value || '').trim() !== '';
     };
@@ -84,6 +88,15 @@
         flow.classList.add('guided-complete');
         if (title) title.textContent = 'Pre-Qualification';
         sourceForm.dispatchEvent(new Event('submit', { bubbles:true, cancelable:true }));
+        const edit = source('editAnswers');
+        if (edit) edit.onclick = () => {
+          result.classList.add('hidden');
+          flow.style.display = '';
+          flow.classList.remove('guided-complete');
+          index = questions.findIndex(q => q.id === 'revenue');
+          render(-1);
+          flow.scrollIntoView({block:'start'});
+        };
         result.classList.add('guided-result-enter');
         setTimeout(() => result.classList.remove('guided-result-enter'), 450);
         moving = false;
@@ -92,6 +105,7 @@
     const advance = () => {
       const q = questions[index];
       if (!valid(q) || moving) return;
+      if (q.id === 'revenue' && exactMode[q.id] && source('revenueBand')) source('revenueBand').value = 'Exact amount';
       const next = nextIndex(index, 1);
       if (next >= questions.length) return finish();
       transitionTo(next, 1);
@@ -114,7 +128,8 @@
         x.classList.toggle('selected', x === btn);
         x.disabled = true;
       });
-      setTimeout(advance, 190);
+      moving = true;
+      setTimeout(() => { moving = false; advance(); }, 190);
     };
 
     const render = direction => {
@@ -146,7 +161,7 @@
           return '<button type="button" class="guided-choice' + (selected ? ' selected' : '') + '" data-value="' + pair[0] + '">' + pair[1] + '</button>';
         }).join('') +
         '<button type="button" class="guided-choice exact-choice' + (exactMode[q.id] ? ' selected' : '') + '" data-exact="1">Enter exact amount</button></div>' +
-        (exactMode[q.id] ? '<div class="guided-exact-wrap"><div class="guided-money"><span>$</span><input id="guidedExact" inputmode="decimal" autocomplete="off" placeholder="Enter amount" value="' + moneyDisplay(source(q.id).value) + '"></div><button type="button" class="guided-exact-go" aria-label="Use exact amount">→</button></div>' : '');
+        (exactMode[q.id] ? '<div class="guided-exact-wrap"><div class="guided-money"><span>$</span><input id="guidedExact" aria-label="Average monthly deposits in dollars" aria-describedby="exactHint" inputmode="decimal" autocomplete="off" placeholder="Enter amount" value="' + moneyDisplay(source(q.id).value) + '"></div><button type="button" class="guided-exact-go" aria-label="Use exact amount">→</button></div><small id="exactHint" role="status"></small>' : '');
       }
 
       flow.innerHTML =
@@ -269,7 +284,8 @@
             if (hasDragged || moving) return;
             source(q.id).value = topCard.dataset.value;
             topCard.classList.add('chosen');
-            setTimeout(advance, 180);
+            moving = true;
+            setTimeout(() => { moving = false; advance(); }, 180);
           });
 
           topCard.addEventListener('pointerdown', e => {
@@ -340,12 +356,18 @@
         const exactInput = flow.querySelector('#guidedExact');
         const exactGo = flow.querySelector('.guided-exact-go');
         if (exactInput) {
+          // Format on blur so editing cents or an interior digit never moves the caret.
+          exactInput.onfocus = () => { if (valid(q)) exactInput.select(); };
           exactInput.oninput = () => {
-            source(q.id).value = String(moneyNumber(exactInput.value));
+            source(q.id).value = parseMoney(exactInput.value);
+            const ok = valid(q);
+            source('exactHint').textContent = !ok && exactInput.value ? 'Use up to nine digits and two decimal places.' : '';
+            exactInput.setAttribute('aria-invalid', String(!ok));
             if (q.id === 'revenue' && source('revenueBand')) source('revenueBand').value = 'Exact amount';
-            exactInput.value = moneyDisplay(exactInput.value);
-            if (exactGo) exactGo.disabled = !valid(q);
-            try { exactInput.setSelectionRange(exactInput.value.length, exactInput.value.length); } catch(e) {}
+            if (exactGo) exactGo.disabled = !ok;
+          };
+          exactInput.onblur = () => {
+            if (valid(q)) exactInput.value = moneyDisplay(source(q.id).value);
           };
           exactInput.onkeydown = e => {
             if (e.key === 'Enter' && valid(q)) {

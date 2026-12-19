@@ -98,7 +98,7 @@ body{min-height:100dvh;display:flex;justify-content:center;align-items:stretch}
 <label>Active Business Financing Facilities</label><select id="activeFinancing" required><option value="">Select</option><option value="none">None</option><option value="one">One</option><option value="two-plus">Two or More</option></select>
 <label>Recent Sales / Deposit Trend</label><select id="trend" required><option value="">Select</option><option value="increasing">Increasing</option><option value="stable">Stable</option><option value="decreasing">Decreasing</option></select>
 <button type="submit">Check Eligibility</button><button type="button" class="back" id="backToIntro">Back</button></form><div id="result" class="hidden"></div></section>
-<section id="page2" class="section hidden"><div class="progress"><span>Intro</span><span>Eligibility</span><span class="active">Details</span></div><h2>Submit Your Details</h2><form id="leadForm"><input type="hidden" id="tier"><input type="hidden" id="score"><input type="hidden" id="lenderPathway"><label>Business Name</label><input id="business" required><label>Name</label><input id="name" required><label>Phone</label><input id="phone" required><label>Email</label><input id="email" type="email" required><button type="submit" id="submitBtn">Submit Pre-Qualification</button><p class="disclaimer">By submitting, you consent to be contacted by Vancouver Finance Company Inc. regarding your financing inquiry.</p><button type="button" class="back" id="backToEligibility">Back</button></form><div id="submitStatus" class="status"></div></section>
+<section id="page2" class="section hidden"><div class="progress"><span>Intro</span><span>Eligibility</span><span class="active">Details</span></div><h2>Submit Your Details</h2><form id="leadForm" novalidate><input type="hidden" id="tier"><input type="hidden" id="score"><input type="hidden" id="lenderPathway"><label for="business">Business Name</label><input id="business" autocomplete="organization" maxlength="150" required><label for="name">Name</label><input id="name" autocomplete="name" maxlength="120" required><label for="phone">Phone</label><input id="phone" type="tel" autocomplete="tel" maxlength="32" required><label for="email">Email</label><input id="email" autocomplete="email" maxlength="254" type="email" required><button type="submit" id="submitBtn">Submit Pre-Qualification</button><p class="disclaimer">By submitting, you consent to be contacted by Vancouver Finance Company Inc. regarding your financing inquiry.</p><button type="button" class="back" id="backToEligibility">Back</button></form><div id="submitStatus" role="status" class="status"></div></section>
 </div></div>
 <div class="confirm-overlay" id="confirmOverlay"><div class="confirm-card"><div class="confirm-icon">✓</div><h3>Thank You</h3><p>Your pre-qualification has been successfully submitted.</p><p>A Vancouver Finance Company advisor will review your information and reach out to you shortly.</p><button id="returnHome">Return to Home</button><button class="close-confirm" id="closeConfirm">Close</button></div></div>
 <script>
@@ -107,7 +107,9 @@ const eligibilityKey="sb_publishable_JAC4bzslO4RRdlgmGdD_Gg_ywwkuXGC";
 let eligibilityRequestId, eligibilityRequestBody;
 const $=id=>document.getElementById(id),frontPage=$("frontPage"),page1=$("page1"),page2=$("page2"),result=$("result"),confirmOverlay=$("confirmOverlay");
 function go(a,b){a.classList.remove("active");setTimeout(()=>{a.classList.add("hidden");b.classList.remove("hidden");requestAnimationFrame(()=>b.classList.add("active"));scrollTo({top:0,behavior:"smooth"})},280)}
-$("startBtn").onclick=()=>go(frontPage,page1);$("backToIntro").onclick=()=>go(page1,frontPage);$("backToEligibility").onclick=()=>go(page2,page1);$("closeConfirm").onclick=()=>{confirmOverlay.classList.remove("show");document.body.style.overflow=""};$("returnHome").onclick=()=>{if(opener&&!opener.closed){opener.focus();close()}else location.href="index.html"};
+$("startBtn").onclick=()=>go(frontPage,page1);$("backToIntro").onclick=()=>go(page1,frontPage);$("backToEligibility").onclick=()=>{if(!$("submitBtn").disabled){$("submitStatus").textContent="";go(page2,page1)}};
+$("closeConfirm").onclick=()=>location.reload();
+$("returnHome").onclick=()=>location.assign("../");
 $("eligibilityForm").onsubmit=e=>{e.preventDefault();
   const industry=$("industry").value,time=$("time").value,revenue=Number($("revenue").value||0),credit=$("credit").value,nsf=$("nsf").value,overdraft=$("overdraft").value,activeFinancing=$("activeFinancing").value,trend=$("trend").value;
   let score=0;
@@ -122,15 +124,59 @@ $("eligibilityForm").onsubmit=e=>{e.preventDefault();
   const prequalified=Math.max(0,Math.round(revenue));
   $("tier").value=tier;$("score").value=score;$("lenderPathway").value="";
   const amount=new Intl.NumberFormat("en-CA",{style:"currency",currency:"CAD",maximumFractionDigits:0}).format(prequalified);
-  result.innerHTML=`<div class="tier-box tier-${tier.toLowerCase()}"><div class="result-eyebrow">Preliminary Assessment</div><div class="result-title">Your Pre-Qualified Amount</div><div class="prequal-amount">${amount}</div><p class="result-copy">Based on the business information you provided, your preliminary pre-qualified amount is estimated at approximately one month of stated business revenue.</p><div class="advisor-note">Submit your details and a Vancouver Finance Company advisor will reach out to you shortly.</div><div class="disclaimer">Pre-qualification only. This is not an approval, commitment or guarantee. Final financing is subject to verification and credit review.</div><button id="continueBtn">Continue to Submit</button></div>`;
+  result.innerHTML=`<div class="tier-box tier-${tier.toLowerCase()}"><div class="result-eyebrow">Preliminary Assessment</div><div class="result-title">Your Pre-Qualified Amount</div><div class="prequal-amount">${amount}</div><p class="result-copy">Based on the business information you provided, your preliminary pre-qualified amount is estimated at approximately one month of stated business revenue.</p><div class="advisor-note">Submit your details and a Vancouver Finance Company advisor will reach out to you shortly.</div><div class="disclaimer">Pre-qualification only. This is not an approval, commitment or guarantee. Final financing is subject to verification and credit review.</div><button id="continueBtn">Continue to Submit</button><button type="button" class="back" id="editAnswers">Edit answers</button></div>`;
   result.classList.remove("hidden");$("continueBtn").onclick=()=>go(page1,page2)
 };
-$("leadForm").onsubmit=async e=>{e.preventDefault();let b=$("submitBtn"),st=$("submitStatus");b.disabled=true;b.textContent="Submitting...";st.textContent="";let data=new URLSearchParams({business:$("business").value,name:$("name").value,phone:$("phone").value,email:$("email").value,tier:$("tier").value,score:$("score").value,lender_pathway:$("lenderPathway").value,industry:$("industry").value,time_in_business:$("time").value,monthly_revenue:$("revenue").value,monthly_revenue_band:$("revenueBand").value,credit_score:$("credit").value,nsf_last_3_months:$("nsf").value,overdrawn_balances:$("overdraft").value,active_financing:$("activeFinancing").value,sales_trend:$("trend").value,prequalified_amount:$("revenue").value});try{const payload=Object.fromEntries(data), snapshot=JSON.stringify(payload);
+function contactProblem(){
+  const digits=$("phone").value.replace(/\D/g,"");
+  if($("business").value.length<2)return ["business","Please enter your business name using at least two characters."];
+  if($("name").value.length<2)return ["name","Please enter your full name."];
+  if(!/^[+()0-9 .-]{7,32}$/.test($("phone").value)||digits.length<7||digits.length>15)
+    return ["phone","Enter a phone number with 7 to 15 digits, without an extension."];
+  if(!$("email").checkValidity()||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($("email").value))return ["email","Enter a complete email address, including the domain."];
+}
+$("leadForm").onsubmit=async e=>{
+  e.preventDefault();
+  const b=$("submitBtn"),st=$("submitStatus"),back=$("backToEligibility");
+  if(b.disabled||confirmOverlay.classList.contains("show"))return;
+  const fields=["business","name","phone","email"].map($);
+  for(const f of fields){f.value=f.value.trim();f.removeAttribute("aria-invalid")}
+  const problem=contactProblem();
+  if(problem){
+    const f=$(problem[0]);st.textContent=problem[1];f.setAttribute("aria-invalid","true");f.focus();return;
+  }
+  if(!/^\d{1,9}(?:\.\d{1,2})?$/.test($("revenue").value)){
+    st.textContent="Go back and check your monthly revenue before submitting.";return;
+  }
+  b.disabled=back.disabled=true;fields.forEach(f=>f.readOnly=true);
+  b.textContent="Submitting…";st.textContent="";
+  const request=new AbortController(),timer=setTimeout(()=>request.abort(),20000);
+  const data=new URLSearchParams({business:$("business").value,name:$("name").value,phone:$("phone").value,email:$("email").value,tier:$("tier").value,score:$("score").value,lender_pathway:$("lenderPathway").value,industry:$("industry").value,time_in_business:$("time").value,monthly_revenue:$("revenue").value,monthly_revenue_band:$("revenueBand").value,credit_score:$("credit").value,nsf_last_3_months:$("nsf").value,overdrawn_balances:$("overdraft").value,active_financing:$("activeFinancing").value,sales_trend:$("trend").value,prequalified_amount:$("revenue").value});
+  try{
+    const payload=Object.fromEntries(data), snapshot=JSON.stringify(payload);
 if(!eligibilityRequestId||snapshot!==eligibilityRequestBody){eligibilityRequestId=crypto.randomUUID();eligibilityRequestBody=snapshot;}
-const reply=await fetch(eligibilityEndpoint,{method:"POST",headers:{apikey:eligibilityKey,"Content-Type":"application/json"},body:JSON.stringify({p_id:eligibilityRequestId,p_data:payload})});
-if(!reply.ok||await reply.json()!==true)throw Error("Eligibility inquiry was not accepted.");
-eligibilityRequestId=null;eligibilityRequestBody=null;$("leadForm").reset();confirmOverlay.classList.add("show");document.body.style.overflow="hidden"}catch(x){st.textContent="Your information could not be submitted. Please try again."}finally{b.disabled=false;b.textContent="Submit Pre-Qualification"}};
+const reply=await fetch(eligibilityEndpoint,{signal:request.signal,method:"POST",headers:{apikey:eligibilityKey,"Content-Type":"application/json"},body:JSON.stringify({p_id:eligibilityRequestId,p_data:payload})});
+    const result=await reply.json().catch(()=>null);
+    if(!reply.ok||result!==true){
+      if(reply.status===429||result?.message?.includes("Too many recent inquiries")){
+        st.textContent="Several inquiries were received recently. Please wait an hour before trying again.";return;
+      }
+      if(reply.status===400){
+        st.textContent="Please check your contact information and monthly revenue, then try again.";return;
+      }
+      throw Error("Submission could not be confirmed.");
+    }
+    eligibilityRequestId=null;eligibilityRequestBody=null;
+    $("leadForm").reset();confirmOverlay.classList.add("show");document.body.style.overflow="hidden";
+    $("returnHome").focus();
+  }catch{
+    st.textContent="We couldn’t confirm your submission. Check your connection and try again with the same details.";
+  }finally{
+    clearTimeout(timer);b.disabled=back.disabled=false;fields.forEach(f=>f.readOnly=false);
+    b.textContent="Submit Pre-Qualification";
+  }
+};
 </script>
-<script src="eligibility-guided.js?v=20261211-vfc3"></script>
+<script src="eligibility-guided.js?v=20261219-qa1"></script>
 </body>
 </html>

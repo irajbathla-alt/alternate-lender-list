@@ -23,9 +23,9 @@ Deno.serve(async (request) => {
   if (typeof deliveryId !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(deliveryId)) {
     return new Response(null, { status: 400 });
   }
-  if (!appPassword) return new Response(null, { status: 503 });
+  if (!appPassword) { console.warn("Broker alert SMTP secret missing"); return new Response(null, { status: 503 }); }
   const claim = await database.rpc("vfc_broker_alert_delivery", { p_delivery_id: deliveryId, p_transition: "claim" });
-  if (claim.error) return new Response(null, { status: 503 });
+  if (claim.error) { console.warn("Broker alert claim failed", claim.error.code); return new Response(null, { status: 503 }); }
   if (claim.data !== true) return new Response(null, { status: 204 });
 
   let outcome = "failed";

@@ -29,12 +29,12 @@ async function appendSeal(pdf:PDFDocument,rec:any,signedAt:string){
  for(const radius of [43,40,29])page.drawCircle({x:306,y:622,size:radius,borderColor:ink,borderWidth:radius===43?1.5:.8});
  const pts=[[306,642],[323,635],[323,621],[319,611],[306,602],[293,611],[289,621],[289,635],[306,642]];for(let i=1;i<pts.length;i++)page.drawLine({start:{x:pts[i-1][0],y:pts[i-1][1]},end:{x:pts[i][0],y:pts[i][1]},thickness:1.5,color:ink});
  page.drawLine({start:{x:297,y:622},end:{x:304,y:615},thickness:2.2,color:ink});page.drawLine({start:{x:304,y:615},end:{x:316,y:629},thickness:2.2,color:ink});
- center("Electronically Signed & Sealed",562,17,bold);center("VFC-Issued Self-Signed Certificate",545,10,font,muted);line(529);
+ center("Electronically Signed & Sealed",562,17,bold);center("VFC Electronic Document Seal",545,10,font,muted);line(529);
  w("Document Information",44,510,11,bold);
  const id="VFC-"+String(rec.application_snapshot.application_number).padStart(4,"0"),time=signedAt;
- const rows=[["Application ID",id],["Document","Personal Net Worth Statement"],["Transaction ID",String(rec.id)],["Certificate Issuer","Vancouver Finance Company Inc."],["Certificate Type","Self-Issued X.509 (Per Document)"]];rows.forEach(([k,v],i)=>row(k,v,490-i*15));line(414);
- w("Electronic Signature Audit Trail",44,396,11,bold);row("Client Signed / Submitted (UTC)",time,376);line(369);row("Certificate Generated","VFC Self-Issued Certificate",355);line(348);row("Cryptographic Seal","Embedded PDF Signature",334);line(294);
- w("Document Integrity",44,275,11,bold);page.drawRectangle({x:44,y:212,width:524,height:47,color:rgb(.96,.96,.96)});w("SHA-256 Document Fingerprint",54,242,10,font,muted);w("Final Sealed PDF SHA-256 Recorded In VFC Audit Log.",54,226,10);line(196);
+ const rows=[["Application ID",id],["Document","Personal Net Worth Statement"],["Transaction ID",String(rec.id)],["Certificate Issuer","Vancouver Finance Company Inc."],["Certificate Type","X.509"]];rows.forEach(([k,v],i)=>row(k,v,490-i*16));line(414);
+ w("Electronic Signature Audit Trail",44,396,11,bold);const utc=(v:any)=>v&&Number.isFinite(Date.parse(v))?new Date(v).toISOString():"Not recorded";const events=[["Signing request created (UTC)",utc(rec.created_at)],["Invitation send status",rec.send_state==="sent"?"Sent":"Not confirmed"],["Consent accepted / signed (UTC)",time],["Signature method",Array.isArray(rec.signature_strokes)?"Drawn signature":"Typed signature"],["Signer IP (request header)",String(rec.signature_ip||"Not recorded")],["Certificate generated (UTC)",new Date().toISOString()],["Cryptographic seal","Embedded PDF signature"]];events.forEach(([k,v],i)=>{row(k,v,376-i*18);line(369-i*18);});line(253);
+ w("Document Integrity",44,239,11,bold);page.drawRectangle({x:44,y:178,width:524,height:46,color:rgb(.96,.96,.96)});w("SHA-256 Document Fingerprint",54,207,10,font,muted);w("Final Sealed PDF SHA-256 Recorded In VFC Audit Log.",54,191,10);line(164);
  center("Vancouver Finance Company Inc.",138,10,bold);center("Small Business Financing",123,9,font,muted);
  pdflibAddPlaceholder({pdfDoc:pdf,pdfPage:page,reason:"VFC signed Personal Net Worth Statement integrity",contactInfo:"Vancouver Finance Company Inc.",name:"VFC Sign",location:"British Columbia, Canada",signatureLength:16384});
  const bytes=Buffer.from(await pdf.save({useObjectStreams:false}));const engine=(signpdf as any).sign?signpdf:(signpdf as any).default;
@@ -79,8 +79,8 @@ Deno.serve(async req=>{
     sb.from("applications").select("application_number").eq("id",rec.application_id).single()
    ]);
    if(!receipt||!app)throw Error("Signing record unavailable");
-   const pdf=await PDFDocument.load(buildPdf(rec.signed_values,{...receipt,consent:rec.consent_text}).output("arraybuffer"));
-   const bytes=await appendSeal(pdf,{id:rec.id,application_snapshot:app},new Date(rec.signed_at).toISOString());
+   const pdf=await PDFDocument.load(buildPdf(rec.signed_values,{...receipt,consent:rec.consent_text,signature_strokes:rec.signature_strokes}).output("arraybuffer"));
+   const bytes=await appendSeal(pdf,{...rec,application_snapshot:app},new Date(rec.signed_at).toISOString());
    const {error}=await bucket.upload(path,bytes,{contentType:"application/pdf",upsert:false});
    if(error){
     ({data:file}=await bucket.download(path));
