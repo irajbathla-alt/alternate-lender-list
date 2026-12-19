@@ -271,7 +271,8 @@ dialog.mk-studio {
   .mk-studio .mk-actions { grid-template-columns: minmax(0, 1fr); }
 }
 @media(max-width:760px) {
-  dialog.mk-studio { width: 100%; max-width: 100%; max-height: 100dvh; border: none; border-radius: 0; scroll-padding-block-start: 160px; }
+  dialog.mk-studio { scroll-padding-block-start: 160px; }
+  dialog.mk-studio:not(.mk-broker) { width: 100%; max-width: 100%; max-height: 100dvh; border: none; border-radius: 0; }
   .mk-studio .mk-top header { padding: 10px 14px; }
   .mk-studio .mk-top header h2 { font-size: 22px; }
   .mk-studio .mk-tabs { scrollbar-width: thin; }
@@ -288,8 +289,13 @@ dialog.mk-studio {
   .mk-studio .mk-preview .mk-inbox-card { padding: 9px 10px; }
   .mk-studio .mk-approval label, .mk-studio .mk-delivery label { min-width: 0; grid-template-columns: minmax(0,1fr); }
 }
-/* Keep the broker's own identity in focus while composing. */
-dialog.mk-studio.mk-broker::backdrop {background:#e7e7e5}
+/* Keep the dashboard visible around the popup, including on phones. */
+dialog.mk-studio.mk-broker {
+  width: min(1180px, 94vw, calc(100% - 24px));
+  max-height: 92dvh;
+  margin: auto;
+  box-shadow: 0 12px 40px #0003;
+}
 .mk-broker .mk-broker-contact[open] summary {margin-bottom:12px}
 .mk-broker .mk-broker-contact input {min-width:0}
 .mk-broker .mk-top header>div {min-width:0}
@@ -327,7 +333,7 @@ dialog.mk-studio.mk-broker::backdrop {background:#e7e7e5}
 .mk-broker .mk-audience-list { max-height: 530px; overflow: auto; }
 .mk-broker .mk-delivery > .mk-clear { margin-bottom: 10px; }
 .mk-broker .mk-restore { border-color: #444; font-weight: 600; }
-@media (max-width: 550px) {
+@media (max-width: 620px) {
   .mk-broker .mk-tabs { gap: 3px; padding-inline: 6px; }
   .mk-broker .mk-tabs button { flex: 1 0 auto; padding: 6px 4px; font-size: clamp(11px,3.25vw,14px); }
   .mk-broker .mk-tabs button span { display: none; }
