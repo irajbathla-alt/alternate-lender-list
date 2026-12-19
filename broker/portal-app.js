@@ -145,16 +145,6 @@ function gate(){if(!authorized())clearLenderDirectory();if(!authorized()&&settin
 async function loadIdentity(){
  const {data,error}=await db.auth.getUser();user=error?null:data.user;profile=null;
  if(user){const r=await db.from('profiles').select('id,role,active,full_name,archived_at').eq('id',user.id).maybeSingle();if(r.error)throw r.error;profile=r.data;}
- if(profile?.role==='admin'&&profile.active&&!profile.archived_at){
-  const {data}=await db.auth.getSession();
-  if(data.session){
-   const {access_token,refresh_token}=data.session;
-   const linkType=new URLSearchParams(entryUrl.hash.slice(1)).get('type');
-   sessionStorage.setItem('vfc-admin-handoff',JSON.stringify({access_token,refresh_token}));
-   location.replace('/admin/'+(['invite','recovery'].includes(linkType)||entryUrl.searchParams.has('admin-setup')?'?setup=1':''));
-   return;
-  }
- }
  gate();
  if(user&&!authorized())notice('Your Supabase account is not an active Broker account. Please contact VFC Admin.',true,true);
  if(authorized()){
