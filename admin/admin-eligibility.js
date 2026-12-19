@@ -24,12 +24,34 @@ function count(n){
  rail.setAttribute("aria-label","Eligibility inquiries, "+n+" new");
 }
 function value(a,k){return a[k]||"—"}
-function showRows(rows){
+function companyKey(value){
+ return String(value||"").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+}
+function phoneKey(value){
+ const raw=String(value||"").trim();
+ if(!/^[+()0-9 .-]+$/.test(raw))return "";
+ const digits=raw.replace(/\D/g,"");
+ if(digits.length===11&&digits.startsWith("1"))return digits.slice(1);
+ return digits.length>=7&&digits.length<=15?digits:"";
+}
+function matchSubmittedFiles(inquiry, files){
+ const name=companyKey(inquiry.business_name),phone=phoneKey(inquiry.phone);
+ return files.flatMap(file=>{
+  if(file.source!=="broker"||!file.broker_id||!file.submitted_at||file.qa_test||file.archived_at)return [];
+  const sameName=Boolean(name&&name===companyKey(file.business_name));
+  const samePhone=Boolean(phone&&phone===phoneKey(file.clients?.phone));
+  if(!sameName&&!samePhone)return [];
+  return [{file,sameName,samePhone}];
+ }).sort((a,b)=>Number(b.sameName&&b.samePhone)-Number(a.sameName&&a.samePhone));
+}
+function showRows(rows, matchAvailable){
  const list=$("elgRows");list.replaceChildren();
  if(!rows.length){list.append(make("p",filter==="new"?"No new eligibility inquiries.":"No submitted eligibility inquiries yet."));return}
  for(const row of rows){
   const a=row.assessment||{},card=make("details",undefined,"elg-row"),summary=make("summary",undefined,"elg-summary");
   const left=make("div"),mid=make("div"),right=make("div");
+  const matches=matchAvailable?matchSubmittedFiles(row,apps):[];
+  if(matches.length)right.append(make("span",matches.length===1?"Broker file match":matches.length+" possible matches","elg-match-badge"));
   left.append(make("div",row.business_name||"Business inquiry","elg-title"),make("span",row.client_name+" · "+date(row.created_at),"elg-sub"));
   const range=money(a.prequalified_amount);
   mid.append(make("div",range,"elg-amount"),make("span","Preliminary estimate","elg-sub"));
@@ -38,6 +60,23 @@ function showRows(rows){
   const detail=(label,v)=>{const field=make("div");field.append(make("dt",label),make("dd",v||"—"));dl.append(field)};
   for(const [label,v] of [["Email",row.email],["Phone",row.phone],["Business industry",value(a,"industry")],["Time in business",value(a,"time_in_business")],["Monthly revenue",money(a.monthly_revenue)],["Estimated credit range",value(a,"credit_score")],["Recent NSFs",value(a,"nsf_last_3_months")],["Overdrawn balances",value(a,"overdrawn_balances")],["Existing financing",value(a,"active_financing")],["Sales trend",value(a,"sales_trend")]])detail(label,v);
   card.append(dl);
+  if(matches.length){
+   const matchSection=make("section",undefined,"elg-matches");
+   matchSection.append(make("strong",matches.length===1?"Matching submitted broker file":"Possible submitted broker files"));
+   for(const {file,sameName,samePhone} of matches){
+    const matchRow=make("div",undefined,"elg-match-row");
+    const info=make("div");
+    const reason=sameName&&samePhone?"Company name and phone":sameName?"Company name":"Phone";
+    info.append(make("div","VFC-"+String(file.application_number).padStart(4,"0")+" · "+file.business_name),
+     make("span","Matched by "+reason.toLowerCase(),"elg-sub"));
+    const open=make("button","Open file","btn secondary");
+    open.type="button";
+    open.addEventListener("click",()=>run(async()=>{close();await openDeal(file.id);}));
+    matchRow.append(info,open);
+    matchSection.append(matchRow);
+   }
+   card.append(matchSection);
+  }
   const actions=make("div",undefined,"elg-detail-actions");actions.append(make("span",row.reviewed_at?"Reviewed "+date(row.reviewed_at):"Self-reported data. Advisor review required.","elg-sub"));
   if(row.status==="new"){const button=make("button","Mark Reviewed","btn secondary");button.type="button";button.addEventListener("click",async()=>{button.disabled=true;try{await request("review",{id:row.id});await load();}catch(e){notice(e.message);button.disabled=false;}});actions.append(button);}
   card.append(actions);list.append(card);
@@ -47,9 +86,9 @@ function pages(){const first=total?page*40+1:0,last=Math.min((page+1)*40,total);
 async function load(){
  if(!visible()||!dialog.open||busy)return;
  busy=true;const epoch=activeEpoch;notice("Loading inquiries…");pages();$("elgRefresh").disabled=true;
- try{const data=await request("list");if(epoch!==activeEpoch||!visible()||!dialog.open)return;
+ try{const [data,matchAvailable]=await Promise.all([request("list"),refresh(false).then(()=>true,()=>false)]);if(epoch!==activeEpoch||!visible()||!dialog.open)return;
   total=data.total||0;if(page>0&&page*40>=total){page=Math.max(0,Math.ceil(total/40)-1);busy=false;await load();return}
-  count(data.new_count);showRows(data.rows||[]);notice("");
+  count(data.new_count);showRows(data.rows||[],matchAvailable);notice(matchAvailable?"":"Broker file matches could not be checked. Use Refresh to retry.");
  }catch(e){if(epoch===activeEpoch)notice(e.message);}
  finally{if(epoch===activeEpoch){busy=false;$("elgRefresh").disabled=false;pages()}}
 }
