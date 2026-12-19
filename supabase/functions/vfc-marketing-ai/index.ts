@@ -26,6 +26,34 @@ const schema = {
   required: [...fields, "imageConcept", "approvalStory", "approvalTerms"],
 };
 
+async function generateArtwork(db: ReturnType<typeof createClient>, key: string, scene: string) {
+  const artwork = await fetch("https://api.openai.com/v1/images/generations", {
+    method: "POST", signal: AbortSignal.timeout(80000),
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: Deno.env.get("OPENAI_NEWSLETTER_IMAGE_MODEL")?.trim() || "gpt-image-2.6-sunburst",
+      prompt: [
+        "Create a landscape editorial photograph for a premium Canadian business financing publication.",
+        "Use one clear focal point and a believable working environment. Use natural light, charcoal and warm neutral tones. Keep the composition readable at phone size.",
+        "Depict fictional people and businesses. Do not include real client details, text, logos, charts, numbers or watermarks.",
+        "Scene: " + (scene || "An independent Canadian business owner working in their shop before opening."),
+      ].join(" "),
+      n: 1, size: "1536x1024", output_format: "jpeg", output_compression: 80,
+    }),
+  });
+  if (!artwork.ok) throw Error("Image API status " + artwork.status);
+  const result = await artwork.json();
+  const encoded = result.data?.[0]?.b64_json;
+  if (typeof encoded !== "string" || encoded.length > 6000000) throw Error("Invalid image response");
+  const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+  if (bytes.length < 3 || bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255) throw Error("Expected JPEG");
+  const name = crypto.randomUUID() + ".jpg";
+  const bucket = db.storage.from("vfc-newsletter-images");
+  const upload = await bucket.upload(name, bytes, { contentType: "image/jpeg", cacheControl: "31536000", upsert: false });
+  if (upload.error) throw Error("Image storage unavailable");
+  return bucket.getPublicUrl(name).data.publicUrl;
+}
+
 Deno.serve(async (req) => {
   const origin = req.headers.get("origin");
   const headers = {
@@ -62,6 +90,18 @@ Deno.serve(async (req) => {
     let body;
     try { body = JSON.parse(rawBody); } catch { return out({error:"Invalid request."},400); }
     if (body?.action === "status") return out({ ready: Boolean(key) });
+    if (body?.action === "artwork") {
+      if (typeof body.scene !== "string" || body.scene.length > 600 || rawBody.length > 5000) {
+        return out({error:"Describe the scene in 600 characters or fewer."},400);
+      }
+      if (!key) return out({error:"OpenAI is not configured for VFC Marketing."},503);
+      try {
+        return out({heroImage: await generateArtwork(db, key, body.scene.trim())});
+      } catch (error) {
+        console.warn("VFC newsletter image unavailable", error instanceof Error ? error.message : "unknown");
+        return out({error:"The hero image could not be generated. Try again or enter an image URL."},502);
+      }
+    }
     const brief = typeof body?.brief === "string" ? body.brief.trim() : "";
     const goal = Object.hasOwn(goals, body?.goal) ? goals[body.goal as keyof typeof goals] : "";
     const pdf = body?.referencePdf;
@@ -148,26 +188,7 @@ Deno.serve(async (req) => {
     if (body.includeArtwork === false) return out({ draft });
     const imageConcept = typeof parsed.imageConcept === "string" ? parsed.imageConcept.trim().slice(0, 600) : "";
     try {
-      const artwork = await fetch("https://api.openai.com/v1/images/generations", {
-        method: "POST", signal: AbortSignal.timeout(80000),
-        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: Deno.env.get("OPENAI_NEWSLETTER_IMAGE_MODEL")?.trim() || "gpt-image-2.6-sunburst",
-          prompt: "Create a polished landscape editorial photograph for the hero of a Vancouver Finance Company small-business email. Use natural light, charcoal, warm ivory and subtle muted blue. Depict fictional people and businesses. No words, logos, charts, numbers or watermarks. Scene: " + (imageConcept || "A Canadian small-business owner planning their next steps at work."),
-          n: 1, size: "1536x1024", output_format: "jpeg", output_compression: 80,
-        }),
-      });
-      if (!artwork.ok) throw Error("Image API status " + artwork.status);
-      const result = await artwork.json();
-      const encoded = result.data?.[0]?.b64_json;
-      if (typeof encoded !== "string" || encoded.length > 6000000) throw Error("Invalid image response");
-      const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
-      if (bytes.length < 3 || bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255) throw Error("Expected JPEG");
-      const name = crypto.randomUUID() + ".jpg";
-      const bucket = db.storage.from("vfc-newsletter-images");
-      const upload = await bucket.upload(name, bytes, { contentType: "image/jpeg", cacheControl: "31536000", upsert: false });
-      if (upload.error) throw Error("Image storage unavailable");
-      draft.heroImage = bucket.getPublicUrl(name).data.publicUrl;
+      draft.heroImage = await generateArtwork(db, key, imageConcept);
       return out({ draft });
     } catch (error) {
       console.warn("VFC newsletter image unavailable", error instanceof Error ? error.message : "unknown");

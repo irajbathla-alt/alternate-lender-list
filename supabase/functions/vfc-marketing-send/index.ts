@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.10";
 import nodemailer from "npm:nodemailer@10.6.3";
-import { renderNewsletter, newsletterImageUrl } from "./newsletter.js";
+import { renderNewsletter, newsletterImageUrl, newsletterLayout } from "./newsletter.js";
 
 const website = "https://vancouverfinancecompany.com";
 const companyEmail = "info@vancouverfinancecompany.com";
@@ -8,7 +8,7 @@ const company = "Vancouver Finance Company Inc.";
 const origins = new Set([website, "https://www.vancouverfinancecompany.com"]);
 const uuid = (value: unknown) => typeof value === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 const validEmail = (value: string) => value.length <= 254 && /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(value);
-const fieldLimits = {subject:160, preheader:180, edition:80, title:120, intro:2200, firstTitle:100, firstBody:1600, secondTitle:100, secondBody:1600, heroImage:500, firstImage:500, secondImage:500, ctaTarget:20, ctaLabel:60, ctaUrl:500};
+const fieldLimits = {subject:160, preheader:180, edition:80, title:120, intro:2200, firstTitle:100, firstBody:1600, secondTitle:100, secondBody:1600, heroImage:500, heroAlt:180, firstImage:500, secondImage:500, ctaTarget:20, ctaLabel:60, ctaUrl:500};
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
@@ -111,6 +111,7 @@ Deno.serve(async (req) => {
         field, typeof body.draft?.[field] === "string" ? body.draft[field].trim().slice(0,limit) : "",
       ]));
       content.subject = content.subject.replace(/[\r\n]+/g," ");
+      content.layout = newsletterLayout(body.draft?.layout);
       if (!content.subject || !content.title || !content.intro) return json({error:"Add a subject, headline and introduction."},400);
       if (["heroImage","firstImage","secondImage"].some(field => content[field] && !newsletterImageUrl(content[field]))) {
         return json({error:"Newsletter images need public HTTPS links."},400);
@@ -122,8 +123,18 @@ Deno.serve(async (req) => {
       if (content.ctaTarget === "custom" && !newsletterImageUrl(content.ctaUrl)) {
         return json({error:"Enter a valid HTTPS link for the newsletter button."},400);
       }
-      const row = {content,updated_at:new Date().toISOString()};
       if (body.id != null && !uuid(body.id)) return json({error:"Invalid draft."},400);
+      // A composer opened before the layout release still submits the previous set of fields.
+      if (body.id && (body.draft?.layout === undefined || body.draft?.heroAlt === undefined)) {
+        const prior = await drafts().select("content").eq("scope",scope).eq("id",body.id).maybeSingle();
+        if (prior.error) throw prior.error;
+        if (!prior.data) return json({error:"Draft unavailable."},404);
+        if (body.draft?.layout === undefined) content.layout = newsletterLayout(prior.data.content.layout);
+        if (body.draft?.heroAlt === undefined && content.heroImage === prior.data.content.heroImage) {
+          content.heroAlt = typeof prior.data.content.heroAlt === "string" ? prior.data.content.heroAlt.slice(0,180) : "";
+        }
+      }
+      const row = {content,updated_at:new Date().toISOString()};
       const save = body.id ? drafts().update(row).eq("scope",scope).eq("id",body.id) : drafts().insert({...row,scope});
       const {data,error} = await save.select("id,content,updated_at").maybeSingle();
       if (error) throw error;
