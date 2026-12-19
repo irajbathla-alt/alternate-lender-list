@@ -42,7 +42,8 @@ $('openBrokerMarketing')?.addEventListener('click',()=>{
  const email=String(user.email||'').trim();
  if(!name||!email){notice('Your broker profile needs a name and email to open Marketing.',true);return;}
  const approvalFiles=apps.filter(a=>!a.qa_test&&a.submitted_at&&['approved','conditional_approval'].includes(a.status));
- window.VFCMarketing.open({id:user.id,broker:{name,email},
+ const phone=String(user.user_metadata?.business_phone||user.user_metadata?.phone||'').trim();
+ window.VFCMarketing.open({id:user.id,broker:{name,email,phone},
  approvalDeals:approvalFiles.map(a=>({id:a.id,label:[a.application_number,a.business_name].filter(Boolean).join(' · ')})),
  loadApprovals:async id=>{
   const file=approvalFiles.find(a=>a.id===id);
@@ -112,7 +113,7 @@ async function offerGmailDuringSignup(){
 }
 function showGmailStatus(email){
  connectedGmail=email;
- gmailStatus.textContent=email?'Connected as '+email:'Connect Gmail to send signing invitations from your Google account.';
+ gmailStatus.textContent=email?'Connected as '+email:'Connect Gmail to send signing invitations and newsletters from your Google account.';
  gmailButton.textContent=email?'Disconnect Gmail':'Connect Gmail';
  gmailButton.setAttribute('aria-checked',String(Boolean(email)));
  gmailButton.hidden=false;
@@ -130,7 +131,7 @@ gmailButton.onclick=()=>busyRun(null,async()=>{
  gmailButton.disabled=true;
  try{
   if(connectedGmail){
-   if(!confirm('Disconnect '+connectedGmail+' from VFC Sign?'))return;
+   if(!confirm('Disconnect '+connectedGmail+' for signing invitations and newsletters?'))return;
    await gmail('disconnect');
    showGmailStatus(null);
    await refreshSigningGmailStatus();

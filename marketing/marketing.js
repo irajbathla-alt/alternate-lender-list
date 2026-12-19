@@ -1,4 +1,4 @@
-import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=9";
+import { brokerDetails, brokerIssue, newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=10";
 
 (() => {
   'use strict';
@@ -67,7 +67,7 @@ import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewslett
   function defaults(broker) {
     return {
       layout: 'editorial',
-      subject: broker ? 'Business financing update from ' + broker.name : 'Business financing update from Vancouver Finance Company',
+      subject: broker ? 'Business financing update' : 'Business financing update from Vancouver Finance Company',
       preheader: 'Financing options for Canadian businesses.',
       edition: 'Business financing update',
       title: 'Financing for your next step',
@@ -86,13 +86,15 @@ import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewslett
     const storageKey = 'vfc-newsletter-v1:' + (broker ? 'broker:' : 'admin:') + id;
     let saved;
     try { saved = JSON.parse(localStorage.getItem(storageKey) || 'null'); } catch {}
-    const draft = {...defaults(broker), ...saved};
+    let contactDefaults = broker ? brokerDetails(broker) : {};
+    const contactFields = Object.keys(contactDefaults);
+    const draft = brokerIssue({...defaults(broker), ...contactDefaults, ...saved}, broker);
     if (saved) draft.layout = newsletterLayout(saved.layout);
     const dialog = document.createElement('dialog');
-    dialog.className = 'vfc-marketing mk-studio';
+    dialog.className = 'vfc-marketing mk-studio' + (broker ? ' mk-broker' : '');
     dialog.setAttribute('aria-labelledby', 'vfc-marketing-title');
     dialog.innerHTML = `
-      <div class="mk-top"><header><div><h2 id="vfc-marketing-title">Marketing</h2><p>Newsletter · ${escape(broker?.name || company)}</p></div>
+      <div class="mk-top"><header><div><h2 id="vfc-marketing-title">Marketing</h2><p>Newsletter · ${escape(broker ? draft.brokerName || 'Broker' : company)}</p></div>
         <button type="button" class="mk-close" aria-label="Close marketing">×</button></header>
       <nav class="mk-tabs" aria-label="Marketing sections">
         <button type="button" data-tab="composer">Composer</button><button type="button" data-tab="send">Send Newsletter</button><button type="button" data-tab="drafts">Drafts</button><button type="button" data-tab="audience">Audience</button><button type="button" data-tab="history">Send History</button>
@@ -123,13 +125,21 @@ import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewslett
             <label>Describe your newsletter<textarea name="brief" rows="3" maxlength="3000" placeholder="Example: Help small businesses prepare for seasonal cash-flow gaps."></textarea></label>
             <details class="mk-reference"><summary>Attach a PDF or screenshot</summary>
             <label>Reference file <input name="reference" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/png,image/jpeg,image/webp"></label>
-            <p class="mk-reference-note">One PDF, PNG, JPEG or WebP up to 3 MB. Tell the AI if the file is a style example or a source for the story. VFC does not save the upload.</p></details>
+            <p class="mk-reference-note">One PDF, PNG, JPEG or WebP up to 3 MB. Tell the AI if the file is a style example or a source for the story. The upload is not saved.</p></details>
             <label class="mk-check"><input name="artwork" type="checkbox" checked> Generate a hero image</label>
             <button type="submit" disabled>Generate newsletter</button>
             <p class="mk-ai-status" role="status">Checking AI availability…</p>
           </form>
           <form class="mk-editor">
           <div class="mk-draft-title"><h3>Newsletter content</h3><span class="mk-draft-state">New draft</span></div>
+          ${broker ? `<details class="mk-edit-fields mk-broker-contact">
+            <summary>Broker details</summary>
+            <label>Display name<input name="brokerName" maxlength="120" autocomplete="off" placeholder="Your name or business name"></label>
+            <label>Public contact email<input name="brokerEmail" type="email" maxlength="254" autocomplete="off" placeholder="Your business email"></label>
+            <label>Phone (optional)<input name="brokerPhone" type="tel" maxlength="40" autocomplete="off" placeholder="Business phone"></label>
+            <label>Mailing address<input name="brokerAddress" maxlength="240" autocomplete="off" placeholder="Business address or PO box"></label>
+            <p class="mk-reference-note">Leave the email blank to show no address in the footer. Replies will go to your connected Gmail. For delivery, include a business mailing address where readers can reach you.</p>
+          </details>` : ''}
           <details class="mk-edit-fields mk-design" open><summary>Layout and artwork</summary>
             <fieldset class="mk-layout"><legend>Layout</legend>
               ${Object.entries(newsletterLayouts).map(([value, label]) => `<label><input type="radio" name="layout" value="${value}"><span class="mk-layout-sample" data-layout="${value}" aria-hidden="true"></span><span>${label}</span></label>`).join('')}
@@ -150,10 +160,11 @@ import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewslett
           </details>
           <details class="mk-button-fields"><summary>Customize newsletter button</summary>
           <label>Main website link<select name="ctaTarget">
-            <option value="contact">Contact Human Advisor</option>
+            <option value="contact">${broker ? 'Contact me' : 'Contact Human Advisor'}</option>
+            ${broker ? '' : `
             <option value="apply">Apply Now</option>
             <option value="eligibility">Check Eligibility</option>
-            <option value="website">Visit Website</option>
+            <option value="website">Visit Website</option>`}
             <option value="custom">Custom link</option>
           </select></label>
           <label>Button text<input name="ctaLabel" maxlength="60" placeholder="Use the default button text"></label>
@@ -209,6 +220,13 @@ import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewslett
     for (const [name] of fields) form.elements.namedItem(name).value = draft[name] ?? '';
     const ctaTarget = form.elements.namedItem('ctaTarget');
     const ctaUrl = form.elements.namedItem('ctaUrl');
+    const brokerPanel = form.querySelector('.mk-broker-contact');
+    function setContact(details) {
+      if (!broker) return;
+      for (const key of contactFields) form.elements.namedItem(key).value = details[key] || '';
+      brokerPanel.open = !details.brokerName;
+    }
+    setContact(draft);
     if (!ctaTarget.value) ctaTarget.value = 'contact';
     function updateButtonFields() {
       const custom = ctaTarget.value === 'custom';
@@ -220,7 +238,9 @@ import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewslett
     updateButtonFields();
 
     function read() {
-      return Object.fromEntries(fields.map(([name]) => [name, form.elements.namedItem(name).value.trim()]));
+      const content = Object.fromEntries(fields.map(([name]) => [name, form.elements.namedItem(name).value.trim()]));
+      for (const key of contactFields) content[key] = form.elements.namedItem(key).value.trim();
+      return brokerIssue(content, broker);
     }
     let dirty = false;
     let previewTimer;
@@ -261,6 +281,16 @@ import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewslett
     function updatePreview() {
       const content = read();
       updateStoryControls(content);
+      if (broker) {
+        dialog.querySelector('.mk-top header p').textContent = content.brokerName ? 'Newsletter · ' + content.brokerName : 'Broker newsletter';
+        const email = form.elements.namedItem('brokerEmail');
+        const phone = form.elements.namedItem('brokerPhone');
+        const name = form.elements.namedItem('brokerName');
+        name.setCustomValidity(name.value.trim() && name.value.trim() !== content.brokerName ? 'Use your own name or business name.' : '');
+        phone.setCustomValidity(phone.value.trim() && phone.value.trim() !== content.brokerPhone ? 'Enter a valid business phone number.' : '');
+        email.setCustomValidity(email.value.trim() && email.value.trim() !== content.brokerEmail ? 'Use your own business email address.' : '');
+        ctaUrl.setCustomValidity(ctaTarget.value==='custom' && ctaUrl.value && content.ctaTarget!=='custom' ? 'Use your own HTTPS link or choose Contact me.' : '');
+      }
       previewSubject.textContent = content.subject || 'Email subject';
       inboxSnippet(dialog.querySelector('.mk-preview .mk-inbox-snippet'), content);
       updateDesignCheck(content);
@@ -278,7 +308,8 @@ import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewslett
       markEdited();
       status.textContent = '';
       clearTimeout(previewTimer);
-      previewTimer = setTimeout(updatePreview, 250);
+      if (broker && (contactFields.includes(event.target.name) || event.target.name.startsWith('cta'))) updatePreview();
+      else previewTimer = setTimeout(updatePreview, 250);
     });
     const aiForm = dialog.querySelector('.mk-ai');
     function resetInputs() {
@@ -377,7 +408,7 @@ import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewslett
           reader.onerror = () => reject(Error('Could not read the reference file.'));
           reader.readAsDataURL(reference);
         }) : undefined;
-        const {draft: generated, imageWarning} = await ai({
+        const {draft: copy, imageWarning} = await ai({
           action:'generate', brief, goal:ctaTarget.value, includeArtwork,
           referencePdf: mime === 'application/pdf' ? encoded : undefined,
           referenceImage: reference && mime !== 'application/pdf' ? {mime, data:encoded} : undefined,
@@ -387,6 +418,7 @@ import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewslett
           aiStatus.textContent = 'The newsletter changed during generation. Generate again to replace it.';
           return;
         }
+        const generated = brokerIssue({...copy,...(broker ? brokerDetails(broker, read()) : {})},broker);
         if (approvalStory) {
           form.elements.namedItem('intro').value = generated.intro;
         } else {
@@ -460,7 +492,30 @@ import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewslett
     let editSession = 0;
     let shownVersion = '';
     const sendPreview = dialog.querySelector('.mk-send-preview');
-    dialog.querySelector('.mk-sender').textContent = 'From ' + (broker?.name || company) + ' · Replies to ' + (broker?.email || companyEmail);
+    const senderLine = dialog.querySelector('.mk-sender');
+    if (!broker) senderLine.textContent = 'From ' + company + ' · Replies to ' + companyEmail;
+    const editSender = document.createElement('button');
+    if (broker) {
+      editSender.type = 'button';
+      editSender.className = 'mk-clear';
+      editSender.textContent = 'Edit broker details';
+      editSender.hidden = true;
+      senderLine.after(editSender);
+      editSender.onclick = () => {
+        const selected = workspace.drafts.find(item=>item.id===draftSelect.value);
+        if (!selected) return;
+        loadDraft(selected);
+        if (currentId!==selected.id || dirty) return;
+        brokerPanel.open = true;
+        const field = ['brokerName','brokerAddress'].find(k=>!selected.content[k]);
+        form.elements.namedItem(field || 'brokerEmail').focus();
+      };
+    }
+
+    function brokerReady(content) {
+      return !!(content?.brokerName && content.brokerAddress && (!content.brokerEmail ||
+        [broker.email,workspace.brokerSender].some(address=>address?.toLowerCase()===content.brokerEmail.toLowerCase())));
+    }
 
     const composer = dialog.querySelector('.mk-workspace');
     function showComposerView(view) {
@@ -498,7 +553,8 @@ import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewslett
       editSession++;
       revision++;
       dirty = false;
-      const content = item?.content || defaults(broker);
+      const content = brokerIssue(item?.content || {...defaults(broker), ...contactDefaults},broker);
+      setContact(content);
       resetInputs();
       for (const [name] of fields) form.elements.namedItem(name).value = content[name] || '';
       form.elements.namedItem('layout').value = newsletterLayout(content.layout);
@@ -611,6 +667,23 @@ import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewslett
       const item = workspace.drafts.find(draft => draft.id === draftSelect.value);
       const version = item ? item.id + ':' + item.updated_at : '';
       sendPreview.hidden = !item;
+      if (broker) {
+        const details = item?.content || contactDefaults;
+        const sender = workspace.brokerSender;
+        editSender.hidden = !item;
+        const lines = [];
+        if (sender) {
+          lines.push('From ' + [details.brokerName,sender].filter(Boolean).join(' · '));
+          if (details.brokerEmail && details.brokerEmail!==sender) lines.push('Replies to ' + details.brokerEmail);
+        } else {
+          lines.push('Connect your own Gmail in Broker Settings to send newsletters. You can still save drafts and export PDFs.');
+        }
+        if (item && !brokerReady(details)) lines.push(!details.brokerName || !details.brokerAddress
+          ? 'Add your name and business mailing address before sending.'
+          : 'Use your broker account email or linked Gmail for replies, or leave the public email blank.');
+        senderLine.textContent = lines.join(' ');
+        updateSelection();
+      }
       const inbox = dialog.querySelector('.mk-send-inbox');
       inbox.hidden = !item;
       if (item) {
@@ -649,7 +722,8 @@ import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewslett
     function updateSelection() {
       selectedCount.textContent = recipients.size + ' selected · up to 10';
       clear.disabled = pending || !recipients.size;
-      send.disabled = pending || !recipients.size || !draftSelect.value;
+      send.disabled = pending || !recipients.size || !draftSelect.value || !!(broker && (!workspace.brokerSender ||
+        !brokerReady(workspace.drafts.find(item=>item.id===draftSelect.value)?.content)));
       send.textContent = recipients.size ? 'Send newsletter (' + recipients.size + ')' : 'Send newsletter';
     }
 
@@ -679,6 +753,17 @@ import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewslett
 
     async function refreshWorkspace() {
       workspace = await delivery({action:'workspace'});
+      if (broker) {
+        broker = {...broker,sender:workspace.brokerSender || ''};
+        const recent = workspace.drafts.find(item=>item.content.brokerName);
+        if (!editSession && !dirty && !saved && (recent || workspace.brokerSender)) {
+          contactDefaults = brokerDetails(broker,recent?.content);
+          if (!recent && workspace.brokerSender) contactDefaults.brokerEmail=brokerDetails({email:workspace.brokerSender}).brokerEmail;
+          setContact(contactDefaults);
+          updatePreview();
+        }
+        workspace.drafts = workspace.drafts.map(item=>({...item,content:brokerIssue(item.content,broker)}));
+      }
       if (dialog.open) renderWorkspace();
     }
 
@@ -696,6 +781,7 @@ import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewslett
       button.disabled = true;
       try {
         const {draft:record} = await delivery({action:'save-draft',id:editing,draft:read()});
+        if (broker) contactDefaults = brokerDetails(broker,record.content);
         if (session === editSession) currentId = record.id;
         if (at === revision) {
           dirty = false;
@@ -769,6 +855,11 @@ import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewslett
       const draftId = draftSelect.value;
       const draftVersion = workspace.drafts.find(item=>item.id===draftId)?.updated_at;
       if (!draftVersion) return;
+      if (broker) {
+        const selected = workspace.drafts.find(item=>item.id===draftId);
+        if (!workspace.brokerSender || !brokerReady(selected?.content)) return;
+        if (!confirm('Send this newsletter from '+workspace.brokerSender+' to '+recipients.size+' selected subscriber(s)?')) return;
+      }
       const audienceIds = [...recipients].sort();
       const signature = JSON.stringify([shownVersion,audienceIds]);
       if (priorSend?.signature !== signature) priorSend = {signature,requestId:crypto.randomUUID()};
@@ -778,7 +869,8 @@ import { newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewslett
       updateSelection();
       deliveryStatus.textContent = 'Sending newsletter…';
       try {
-        const {results} = await delivery({action:'send',requestId:priorSend.requestId,draftId,draftVersion,audienceIds});
+        const {results} = await delivery({action:'send',requestId:priorSend.requestId,draftId,draftVersion,audienceIds,
+          ...(broker ? {brokerSender:workspace.brokerSender} : {})});
         const accepted = results.filter(item=>item.status==='accepted').length;
         const remaining = results.filter(item=>item.status!=='accepted');
         deliveryStatus.textContent = accepted + ' accepted by the mail server.' +

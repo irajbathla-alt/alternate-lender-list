@@ -140,14 +140,76 @@ function renderDesignedNewsletter(draft, layout, header, picture, footer, button
     </body></html>`;
 }
 
+// Only broker accounts enter this branch. Missing fields must never switch a broker
+// newsletter back to the platform's company identity.
+const platformName = /\b(?:vancouver[\s-]*finance[\s-]*company(?:\s*,?\s+inc(?:orporated)?)?|v\.?f\.?c)\b\.?/gi;
+const platformLink = /\b(?:https?:\/\/)?(?:[\w-]+\.)*vancouverfinancecompany\.com\b(?:\/[^\s<>]*)?/gi;
+const platformMailbox = /\b(?:[\w.+-]+@(?:[\w-]+\.)*vancouverfinancecompany\.com|vancouverfinancecompany(?:\+[\w.-]+)?@[\w.-]+\.[a-z]+)\b/gi;
+const isOwnLink = value => {
+  const url = newsletterImageUrl(value);
+  return url && !/(?:^|\.)vancouverfinancecompany\.com\.?$/i.test(new URL(url).hostname) && !url.startsWith(buttonOptions.apply.url.split('?')[0]);
+};
+function cleanContact(raw, max) {
+  return String(raw ?? '').replace(/[\r\n\t]+/g,' ').replace(platformMailbox,'').replace(platformLink,'')
+    .replace(platformName,'').replace(/^[\s|·–—-]+|[\s|·–—-]+$/g,'').slice(0,max).trim();
+}
+
+export function brokerDetails(broker, draft = {}) {
+  const value = (key, fallback, max) => cleanContact(typeof draft[key] === 'string' ? draft[key] : fallback, max);
+  const email = value('brokerEmail', broker.email, 254);
+  const name = value('brokerName', broker.name, 120);
+  const phone = value('brokerPhone', broker.phone, 40);
+  const address = value('brokerAddress', broker.address, 240);
+  return {
+    brokerName: name.includes('@') ? '' : name,
+    brokerEmail: /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(email) ? email : '',
+    brokerPhone: /^[+0-9 ().#-]+(?:\s*(?:x|ext\.?)\s*\d{1,8})?$/i.test(phone) && phone.replace(/\D/g,'').length >= 7 ? phone : '',
+    brokerAddress: address,
+  };
+}
+
+// Normalize a working copy so old drafts can be previewed without rewriting the originals.
+export function brokerIssue(content, broker) {
+  if (!broker) return content;
+  const details = brokerDetails(broker,content);
+  const issue = {...content,...details};
+  const person = details.brokerName || 'Your advisor';
+  for (const k of ['subject','preheader','edition','title','intro','firstTitle','firstBody','secondTitle','secondBody','heroAlt','ctaLabel']) {
+    if (typeof issue[k] !== 'string') continue;
+    issue[k] = issue[k].replace(platformMailbox,()=>details.brokerEmail)
+      .replace(platformLink,()=>details.brokerEmail)
+      .replace(platformName,()=>person);
+  }
+  if (issue.ctaTarget !== 'contact' && !(issue.ctaTarget==='custom' && isOwnLink(issue.ctaUrl))) {
+    issue.ctaTarget='contact';
+    issue.ctaLabel='';
+  }
+  if (issue.ctaTarget!=='custom') issue.ctaUrl='';
+  return issue;
+}
+
+function brokerFooter(details,unsubscribe) {
+  const {brokerName:name,brokerEmail:email,brokerPhone:phone,brokerAddress:address}=details;
+  const lines=[];
+  if (name) lines.push('<strong style="font-size:15px;color:#222">'+escape(name)+'</strong>');
+  if (phone) lines.push('<a style="color:#222" href="tel:'+escape(phone.replace(/[^\d+]/g,''))+'">'+escape(phone)+'</a>');
+  if (email) lines.push('<a style="color:#222" href="mailto:'+escape(email)+'">'+escape(email)+'</a>');
+  if (address) lines.push(escape(address));
+  const optOut=unsubscribe ? '<a href="'+escape(unsubscribe)+'" style="color:#333;text-decoration:underline">Unsubscribe</a>' : 'Unsubscribe';
+  return '<tr><td class="vfc-inset" style="border-top:1px solid #ddd;background:#f5f5f3;padding:18px 28px;font-size:13px;line-height:1.65;color:#333">'+
+     lines.join('<br>')+'<p style="margin:10px 0 0;font-size:12px">All approvals are subject to lender discretion and due diligence.</p>'+
+     '<p class="vfc-email-only" style="margin:10px 0 0;font-size:12px">'+optOut+'</p></td></tr>';
+}
+
 export function renderNewsletter(draft, broker, unsubscribe = "") {
-    const sender = broker?.name || company;
-    const email = broker?.email || companyEmail;
-    const contact = email ? 'mailto:' + encodeURIComponent(email).replace(/%40/g, '@') : website;
+    draft = brokerIssue(draft, broker);
+    const sender = broker ? draft.brokerName || draft.brokerEmail || '' : company;
+    const email = broker ? draft.brokerEmail || broker.sender : companyEmail;
+    const contact = email ? 'mailto:' + encodeURIComponent(email).replace(/%40/g, '@') : draft.brokerPhone ? 'tel:' + draft.brokerPhone.replace(/[^\d+]/g,'') : '';
     const preset = Object.hasOwn(buttonOptions, draft.ctaTarget) ? buttonOptions[draft.ctaTarget] : null;
     const buttonUrl = draft.ctaTarget === 'custom' ? newsletterImageUrl(draft.ctaUrl) || contact : preset?.url || contact;
     const buttonText = draft.ctaLabel || preset?.label || (draft.ctaTarget === 'custom' ? 'Learn More' :
-      'Contact Human Advisor');
+      broker ? 'Contact me' : 'Contact Human Advisor');
     const edition = escape(draft.edition || 'Business financing update');
     const picture = (value, alt, fullWidth = false, hero = false) => {
       const src = newsletterImageUrl(value);
@@ -155,8 +217,8 @@ export function renderNewsletter(draft, broker, unsubscribe = "") {
       const spacing = fullWidth ? 'margin:0' : 'margin:0 0 14px;border-radius:8px';
       return src ? `<img${fullWidth || hero ? ' class="vfc-hero"' : ''} src="${escape(src)}" alt="${escape(alt)}" width="${width}" style="display:block;width:100%;max-width:${width}px;height:auto;border:0;${spacing}">` : '';
     };
-    const button = `<a class="vfc-button" href="${escape(buttonUrl)}" style="box-sizing:border-box;max-width:100%;display:inline-block;padding:13px 17px;background:#222;color:#fff;border-radius:5px;text-decoration:none;overflow-wrap:anywhere">${escape(buttonText)}</a>`;
-    const footer = `<tr><td class="vfc-inset" style="background:#e9e9e9;padding:16px 24px;font-size:12px;line-height:1.5">
+    const button = !buttonUrl ? '' : `<a class="vfc-button" href="${escape(buttonUrl)}" style="box-sizing:border-box;max-width:100%;display:inline-block;padding:13px 17px;background:#222;color:#fff;border-radius:5px;text-decoration:none;overflow-wrap:anywhere">${escape(buttonText)}</a>`;
+    const footer = broker ? brokerFooter(draft,unsubscribe) : `<tr><td class="vfc-inset" style="background:#e9e9e9;padding:16px 24px;font-size:12px;line-height:1.5">
       <strong>${escape(sender)}</strong>${email ? `<br><a href="${escape(contact)}" style="color:#222">${escape(email)}</a>` : ''}
       <br><a href="${website}" style="color:#222">vancouverfinancecompany.com</a><br>Unit 306, 15300 54A Ave, Surrey, BC V3S 5J9
       <p style="margin:8px 0 0">All approvals are subject to lender discretion and due diligence.</p>
@@ -164,8 +226,7 @@ export function renderNewsletter(draft, broker, unsubscribe = "") {
     </td></tr>`;
     const layout = newsletterLayout(draft.layout);
     if (layout !== 'classic') {
-      const header = `<p style="margin:0;font-size:13px;letter-spacing:.065em;line-height:1.4;text-transform:uppercase;font-weight:bold">${escape(sender)}</p>
-        ${broker ? `<p style="margin:4px 0 0;font-size:12px">${company}</p>` : ''}`;
+      const header = `<p style="margin:0;font-size:13px;letter-spacing:.065em;line-height:1.4;text-transform:uppercase;font-weight:bold">${escape(sender)}</p>`;
       return renderDesignedNewsletter(draft, layout, header, picture, footer, button);
     }
     const section = (title, body, image) => title || body || image ? `
@@ -183,7 +244,6 @@ export function renderNewsletter(draft, broker, unsubscribe = "") {
         <table role="presentation" class="vfc-issue" cellpadding="0" cellspacing="0" width="100%" style="${issueStyle}">
           <tr><td class="vfc-inset" style="background:#222;color:#fff;padding:24px;border-bottom:4px solid #8197a9">
             <p style="margin:0;font-size:12px;letter-spacing:1px;text-transform:uppercase">${escape(sender)}</p>
-            ${broker ? `<p style="margin:5px 0 0;font-size:12px;color:#ddd">${company}</p>` : ''}
             <p style="margin:26px 0 8px;font-size:12px;color:#ddd">${edition}</p>
             <h1 class="vfc-headline" style="margin:0;font:normal 34px Georgia,serif">${escape(draft.title)}</h1>
           </td></tr>

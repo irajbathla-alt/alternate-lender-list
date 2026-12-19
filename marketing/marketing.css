@@ -288,3 +288,9 @@ dialog.mk-studio {
   .mk-studio .mk-preview .mk-inbox-card { padding: 9px 10px; }
   .mk-studio .mk-approval label, .mk-studio .mk-delivery label { min-width: 0; grid-template-columns: minmax(0,1fr); }
 }
+/* Keep the broker's own identity in focus while composing. */
+dialog.mk-studio.mk-broker::backdrop {background:#e7e7e5}
+.mk-broker .mk-broker-contact[open] summary {margin-bottom:12px}
+.mk-broker .mk-broker-contact input {min-width:0}
+.mk-broker .mk-top header>div {min-width:0}
+.mk-broker .mk-sender {overflow-wrap:anywhere}

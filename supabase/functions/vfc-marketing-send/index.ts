@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.10";
 import nodemailer from "npm:nodemailer@10.6.3";
-import { renderNewsletter, newsletterImageUrl, newsletterLayout } from "./newsletter.js";
+import { brokerDetails, brokerIssue, renderNewsletter, newsletterImageUrl, newsletterLayout } from "./newsletter.js";
 
 const website = "https://vancouverfinancecompany.com";
 const companyEmail = "info@vancouverfinancecompany.com";
@@ -9,6 +9,70 @@ const origins = new Set([website, "https://www.vancouverfinancecompany.com"]);
 const uuid = (value: unknown) => typeof value === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 const validEmail = (value: string) => value.length <= 254 && /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(value);
 const fieldLimits = {subject:160, preheader:180, edition:80, title:120, intro:2200, firstTitle:100, firstBody:1600, secondTitle:100, secondBody:1600, heroImage:500, heroAlt:180, firstImage:500, secondImage:500, ctaTarget:20, ctaLabel:60, ctaUrl:500};
+
+// Use the broker portal’s existing Gmail connection and token format.
+
+const base = Deno.env.get("SUPABASE_URL") + "/functions/v1/vfc-gmail";
+const clientId = Deno.env.get("VFC_GMAIL_CLIENT_ID");
+const clientSecret = Deno.env.get("VFC_GMAIL_CLIENT_SECRET");
+
+const gmailSendScope = "https://www.googleapis.com/auth/gmail.send";
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+async function encryptionKey() {
+  const material = await crypto.subtle.importKey("raw", encoder.encode(clientSecret!), "HKDF", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({
+    name: "HKDF", hash: "SHA-256", salt: encoder.encode(base), info: encoder.encode("VFC Gmail refresh token v1"),
+  }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+
+async function decrypt(value: string, broker: string) {
+  const [iv, ciphertext] = value.split(".").map(part => Uint8Array.from(atob(part), char => char.charCodeAt(0)));
+  return decoder.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData: encoder.encode(broker) },
+    await encryptionKey(), ciphertext));
+}
+
+async function googleToken(fields: Record<string, string>) {
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST", body: new URLSearchParams({ client_id: clientId!, client_secret: clientSecret!, ...fields }),
+    signal: AbortSignal.timeout(10000),
+  });
+  return { ok: response.ok, data: await response.json() };
+}
+
+async function brokerMailbox(db,actor,withToken=false) {
+  const fields = withToken ? "email,encrypted_refresh_token" : "email";
+  const {data,error} = await db.from("vfc_gmail_connections").select(fields).eq("broker_id",actor).maybeSingle();
+  if (error) throw Error("Mailbox unavailable");
+  if (!data?.email || !validEmail(data.email)) return null;
+  return data;
+}
+
+// Only an explicit Send from the broker can use this access. Mailbox identity
+// and address must still match the account shown on the Send screen.
+async function brokerAccess(actor,connection) {
+  if (!clientId || !clientSecret || !connection?.encrypted_refresh_token) return null;
+  const refresh_token = await decrypt(connection.encrypted_refresh_token, actor);
+  const token = await googleToken({grant_type:"refresh_token",refresh_token});
+  if (!token.ok || !token.data.access_token || !String(token.data.scope || "").split(/\s+/).includes(gmailSendScope)) return null;
+  const profile = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+    headers: {Authorization:"Bearer "+token.data.access_token}, signal:AbortSignal.timeout(10000),
+  });
+  if (!profile.ok) return null;
+  const user = await profile.json();
+  if (user.email_verified!==true || String(user.email).toLowerCase()!==connection.email.toLowerCase()) return null;
+  return token.data.access_token;
+}
+
+async function deliverGmail(access, message) {
+  const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+    method:"POST",headers:{Authorization:"Bearer "+access,"Content-Type":"application/json"},
+    body:JSON.stringify({raw:message.toString("base64url")}),signal:AbortSignal.timeout(15000),
+  });
+  if (!response.ok) return "failed";
+  return (await response.json()).id ? "accepted" : "sending";
+}
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
@@ -22,9 +86,10 @@ Deno.serve(async (req) => {
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
     status, headers:{...headers, "Content-Type":"application/json"},
   });
+  const personal = url.searchParams.get("broker")==="1";
   const page = (body: string, status = 200) => new Response(
-    '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>VFC Newsletter</title><main style="font:16px Arial;max-width:38rem;margin:3rem auto;padding:1rem">' +
-    '<h1>Vancouver Finance Company Inc.</h1>' + body + '</main></html>',
+    '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>'+(personal?'Newsletter preferences':'VFC Newsletter')+'</title><main style="font:16px Arial;max-width:38rem;margin:3rem auto;padding:1rem">' +
+    '<h1>'+(personal?'Newsletter preferences':company)+'</h1>' + body + '</main></html>',
     {status, headers:{...headers,"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"}},
   );
 
@@ -35,14 +100,14 @@ Deno.serve(async (req) => {
     if (url.searchParams.has("unsubscribe")) {
       const token = url.searchParams.get("unsubscribe");
       if (!uuid(token)) return page("<p>This unsubscribe link is invalid.</p>", 400);
-      if (req.method === "GET") return page('<p>Stop receiving Vancouver Finance Company newsletters.</p><form method="post"><button type="submit">Unsubscribe</button></form>');
+      if (req.method === "GET") return page('<p>'+(personal?'Stop receiving newsletters sent through this service.':'Stop receiving Vancouver Finance Company newsletters.')+'</p><form method="post"><button type="submit">Unsubscribe</button></form>');
       if (req.method !== "POST") return page("<p>Method not allowed.</p>", 405);
       const {data, error} = await db.from("vfc_newsletter_deliveries").select("recipient").eq("unsubscribe_token",token).maybeSingle();
       if (error) throw error;
       if (!data) return page("<p>This unsubscribe link is invalid.</p>", 404);
       const saved = await db.from("vfc_newsletter_suppressions").upsert({email:data.recipient},{onConflict:"email",ignoreDuplicates:true});
       if (saved.error) throw saved.error;
-      return page("<p>You have been unsubscribed from VFC newsletters.</p>");
+      return page(personal?"<p>You have been unsubscribed.</p>":"<p>You have been unsubscribed from VFC newsletters.</p>");
     }
     if (origin && !origins.has(origin)) return json({error:"Origin not permitted."},403);
     if (req.method === "OPTIONS") return new Response(null,{status:204,headers});
@@ -63,6 +128,7 @@ Deno.serve(async (req) => {
     const broker = profile.role === "broker" ? {
       name:String(profile.full_name || identity.user.user_metadata?.full_name || identity.user.email || "").trim().replace(/[\r\n]/g," ").slice(0,160),
       email:String(identity.user.email || "").trim(),
+      phone:String(identity.user.user_metadata?.business_phone || identity.user.user_metadata?.phone || "").trim(),
     } : null;
     if (broker && (!broker.name || !validEmail(broker.email))) return json({error:"A broker name and account email are required."},400);
 
@@ -82,7 +148,8 @@ Deno.serve(async (req) => {
       const blocked = emails.length ? await db.from("vfc_newsletter_suppressions").select("email").in("email",emails) : {data:[],error:null};
       if (blocked.error) throw blocked.error;
       const suppressed = new Set(blocked.data?.map(row => row.email));
-      return json({drafts:saved.data,audience:contacts.data?.filter(row=>!suppressed.has(row.email)),history:history.data});
+      const sender = broker ? (await brokerMailbox(db,actor).catch(()=>null))?.email || null : undefined;
+      return json({drafts:saved.data,audience:contacts.data?.filter(row=>!suppressed.has(row.email)),history:history.data,brokerSender:sender});
     }
     if (action === "add-audience") {
       const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
@@ -107,9 +174,14 @@ Deno.serve(async (req) => {
       return json({saved:true});
     }
     if (action === "save-draft") {
-      const content = Object.fromEntries(Object.entries(fieldLimits).map(([field,limit]) => [
+      let content = Object.fromEntries(Object.entries(fieldLimits).map(([field,limit]) => [
         field, typeof body.draft?.[field] === "string" ? body.draft[field].trim().slice(0,limit) : "",
       ]));
+      if (broker) {
+        const details = brokerDetails(broker,body.draft||{});
+        content = brokerIssue({...content,...details},broker);
+        for (const [field,limit] of Object.entries(fieldLimits)) content[field] = content[field].slice(0,limit);
+      }
       content.subject = content.subject.replace(/[\r\n]+/g," ");
       content.layout = newsletterLayout(body.draft?.layout);
       if (!content.subject || !content.title || !content.intro) return json({error:"Add a subject, headline and introduction."},400);
@@ -155,12 +227,32 @@ Deno.serve(async (req) => {
     if (body.draftVersion && body.draftVersion !== saved.data.updated_at) {
       return json({error:"This newsletter changed. Reopen Marketing and preview the latest version before sending."},409);
     }
-    const draft = saved.data.content;
+    const draft = brokerIssue(saved.data.content,broker);
+    if (broker && (!draft.brokerName || !draft.brokerAddress)) {
+      return json({error:"Add your name and business mailing address in Broker details, then save the draft."},409);
+    }
+    if (broker && ((draft.brokerEmail && !validEmail(draft.brokerEmail)) || /[\r\n]/.test(draft.subject))) return json({error:"Review the email address and subject."},400);
     const emails = contacts.data.map(contact=>contact.email);
     const notes = new Map(contacts.data.map(contact=>[contact.email,contact.consent_date + " · " + contact.consent_note]));
-    const password = Deno.env.get("VFC_BROKER_ALERT_SMTP_PASSWORD");
-    if (!password) return json({error:"The VFC newsletter sender is unavailable."},503);
-    const mailer = nodemailer.createTransport({
+    let access=null, from={name:company,address:companyEmail};
+    if (broker) {
+      const mailbox=await brokerMailbox(db,actor,true);
+      if (!mailbox || !body.brokerSender || body.brokerSender!==mailbox.email) {
+        return json({error:"Check your Gmail connection in Settings and reopen Marketing to verify your sender."},409);
+      }
+      if (draft.brokerEmail && ![mailbox.email,broker.email].some(email=>email.toLowerCase()===draft.brokerEmail.toLowerCase())) {
+        return json({error:"For email delivery, use your connected Gmail or verified broker account email in Broker details."},409);
+      }
+      access = await brokerAccess(actor,mailbox).catch(()=>null);
+      if (!access) return json({error:"Reconnect your Gmail in Settings to send this newsletter."},409);
+      from = {name:draft.brokerName,address:mailbox.email};
+    }
+    const password = broker ? null : Deno.env.get("VFC_BROKER_ALERT_SMTP_PASSWORD");
+    if (!broker && !password) return json({error:"The VFC newsletter sender is unavailable."},503);
+    // Broker mail is composed in memory, never submitted to the company SMTP account.
+    const mailer = broker ? nodemailer.createTransport({
+      streamTransport:true,buffer:true,newline:"windows",disableFileAccess:true,disableUrlAccess:true,
+    }) : nodemailer.createTransport({
       host:"mail.privateemail.com",port:465,secure:true,auth:{user:companyEmail,pass:password},
       connectionTimeout:6000,greetingTimeout:6000,socketTimeout:15000,disableFileAccess:true,disableUrlAccess:true,
     });
@@ -177,14 +269,16 @@ Deno.serve(async (req) => {
         const fresh = await db.from("vfc_newsletter_suppressions").select("email").eq("email",email).maybeSingle();
         let status = "failed";
         if (!fresh.error && !fresh.data) {
-          const unsubscribe = Deno.env.get("SUPABASE_URL") + "/functions/v1/vfc-marketing-send?unsubscribe=" + claim.data.unsubscribe_token;
+          const unsubscribe = Deno.env.get("SUPABASE_URL") + "/functions/v1/vfc-marketing-send?unsubscribe=" + claim.data.unsubscribe_token + (broker ? "&broker=1" : "");
+          const preferences = website + (broker ? "/broker/unsubscribe.html#" : "/newsletter-unsubscribe.html#") + claim.data.unsubscribe_token;
           try {
             const sent = await mailer.sendMail({
-              from:{name:broker?.name ? broker.name + " · VFC" : company,address:companyEmail},replyTo:broker?.email || companyEmail,
-              to:email,subject:draft.subject,html:renderNewsletter(draft,broker,website + "/newsletter-unsubscribe.html#" + claim.data.unsubscribe_token),
+              from,replyTo:broker ? draft.brokerEmail || from.address : companyEmail,
+              to:email,subject:draft.subject,html:renderNewsletter(draft,broker ? {...broker,sender:from.address} : null,preferences),
               headers:{"List-Unsubscribe":"<"+unsubscribe+">","List-Unsubscribe-Post":"List-Unsubscribe=One-Click"},
             });
-            if (sent.accepted?.some(address => String(address).toLowerCase() === email)) status = "accepted";
+            if (broker) status = await deliverGmail(access,sent.message);
+            else if (sent.accepted?.some(address => String(address).toLowerCase() === email)) status = "accepted";
           } catch {
             status = "sending";
           }
