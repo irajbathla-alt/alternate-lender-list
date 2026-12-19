@@ -715,6 +715,7 @@ $('documentPickerToggle').onclick=()=>{
  $('documentPickerToggle').setAttribute('aria-expanded',String(!closed));
 };
 const supportingFiles=files.filter(d=>d.isPnw||d.scan_status!=='system-generated');
+const manualSignedFiles=supportingFiles.filter(d=>!d.isPnw&&d.category==='signed_application');
 const signedOptions=signedVersions.data||[];
 const signedPicker=$('signedVersionPicker'),signedList=$('signedVersionList'),signedStatus=$('lenderSignedStatus');
 const currentSigned=signedOptions.find(v=>String(v.signed_version)===String(a.version));
@@ -728,12 +729,12 @@ signedList.insertAdjacentHTML('afterbegin','<button type="button" class="signed-
 function updateSignedStatus(){
  const chosenVersion=signedOptions.find(v=>v.id===signedVersionId);
  $('skipSignedVersion').setAttribute('aria-pressed',String(!signedVersionId));
- $('signedVersionText').textContent=chosenVersion?versionLabel(chosenVersion):'No signed version selected';
+ $('signedVersionText').textContent=chosenVersion?versionLabel(chosenVersion):'No e-signed version selected';
  signedList.querySelectorAll('[data-signed-choice]').forEach(button=>{
   button.setAttribute('aria-pressed',String(signedOptions[Number(button.dataset.signedChoice)].id===signedVersionId));
  });
  if(signedVersions.error)signedStatus.textContent='Could not load signed versions. Reopen the application to try again.';
- else if(!signedOptions.length)signedStatus.textContent='No saved signed applications on this deal.';
+ else if(!signedOptions.length)signedStatus.textContent='No electronically signed versions on this deal.';
  else if(chosenVersion&&String(chosenVersion.signed_version)!==String(a.version))signedStatus.textContent='Version '+chosenVersion.signed_version+' will be attached. The current application is Version '+a.version+'.';
  else signedStatus.textContent='';
 }
@@ -747,23 +748,36 @@ signedList.querySelectorAll('[data-signed-choice]').forEach(button=>button.oncli
 signedList.querySelectorAll('[data-signed-preview]').forEach(button=>button.onclick=()=>run(()=>preview(Number(button.dataset.signedPreview))));
 updateSignedStatus();
 $('lenderSend').disabled=false;
-$('lenderDocs').innerHTML=
- (supportingFiles.map(d=>{
+function lenderDocumentRow(d){
   const eligible=eligibleFiles.includes(d);
   const state=eligible?'Ready to attach':d.scan_status==='pending'?'Security scan pending':'Unavailable to attach';
   return '<div class="lender-doc-row"><label class="lender-doc-choice"><input type="checkbox" data-doc-choice value="'+esc(d.document_id)+'" '+(eligible?'':'disabled')+'><span>'+esc(d.filename)+'<br><small>'+esc(state)+'</small></span></label><button type="button" class="doc-preview" data-support-preview="'+files.indexOf(d)+'" aria-label="Preview '+esc(d.filename)+'" '+(d.storage_path||d.isPnw?'':'disabled')+'>Preview</button></div>';
- }).join('')||'<p class="subtle">No supporting documents have been shared with Admin.</p>');
-$('lenderDocs').querySelectorAll('[data-support-preview]').forEach(button=>{
- button.onclick=()=>run(()=>preview(Number(button.dataset.supportPreview)));
-});
+}
+const manualSignedPicker=document.createElement('div');
+manualSignedPicker.className='lender-docs';
+manualSignedPicker.innerHTML='<p class="subtle"><strong>Manually signed applications</strong></p>'+manualSignedFiles.map(lenderDocumentRow).join('');
+if(manualSignedFiles.length)signedPicker.after(manualSignedPicker);
+$('lenderDocs').innerHTML=supportingFiles.filter(d=>!manualSignedFiles.includes(d)).map(lenderDocumentRow).join('')||
+ '<p class="subtle">No other supporting documents have been shared with Admin.</p>';
+for(const picker of [$('lenderDocs'),manualSignedPicker]){
+ picker.querySelectorAll('[data-support-preview]').forEach(button=>{
+  button.onclick=()=>run(()=>preview(Number(button.dataset.supportPreview)));
+ });
+ picker.querySelectorAll('[data-doc-choice]').forEach(el=>el.onchange=()=>{
+  if(el.checked&&chosen.size<25)chosen.add(el.value);
+  else if(!el.checked)chosen.delete(el.value);
+  syncSelection();
+ });
+}
 $('lenderDocumentCount').textContent=eligibleFiles.length+' of '+supportingFiles.length+' ready';
 $('lenderSelectAll').disabled=eligibleFiles.length===0;
-$('lenderDocs').querySelectorAll('[data-doc-choice]').forEach(el=>el.onchange=()=>{
- if(el.checked)chosen.add(el.value);else chosen.delete(el.value);syncSelection();
-});
 $('lenderSelectAll').onclick=()=>{
- if(chosen.size===eligibleFiles.length)chosen.clear();
- else eligibleFiles.slice(0,10).forEach(d=>chosen.add(d.document_id));
+ const maximum=Math.min(25,eligibleFiles.length);
+ if(chosen.size===maximum)chosen.clear();
+ else for(const d of [...manualSignedFiles.filter(d=>eligibleFiles.includes(d)),...eligibleFiles]){
+  if(chosen.size>=maximum)break;
+  chosen.add(d.document_id);
+ }
  syncSelection();
 };
 if(a.qa_test){$('lenderSubmissionCard').hidden=true;const emailButton=$('decision').querySelector('button[value=email]');emailButton.disabled=true;$('decisionDelivery').textContent='Test file — portal updates only. Email delivery disabled.';}
