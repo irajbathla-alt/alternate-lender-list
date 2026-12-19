@@ -679,7 +679,7 @@ async function refreshDealIntelligence(analyze){
 }
 const dealDisclosure=$('dealIntelDisclosure'),dealBody=$('dealIntelBody'),dealFilters=$('dealIntelFilterPanel'),dealFilterButton=$('dealIntelFilter');dealDisclosure.ontoggle=()=>{dealBody.hidden=!dealDisclosure.open;};dealFilterButton.onclick=()=>{dealDisclosure.open=true;dealBody.hidden=false;dealFilters.hidden=!dealFilters.hidden;dealFilterButton.setAttribute('aria-expanded',String(!dealFilters.hidden));};$('dealIntelRefresh').onclick=()=>{dealDisclosure.open=true;dealBody.hidden=false;refreshDealIntelligence(true);};
 
-if($('checkStorage'))$('checkStorage').onclick=()=>run(()=>openDeal(id));const chosen=new Set(),eligibleFiles=files.filter(d=>d.isPnw||(d.storage_path&&d.scan_status==='clean'&&d.category!=='signed_application'));function syncSelection(){document.querySelectorAll('[data-doc-choice]').forEach(el=>el.checked=chosen.has(el.value));$('lenderPackageMeta').textContent=chosen.size+' documents selected';$('documentPickerLabel').textContent=chosen.size?chosen.size+' documents selected':'Select documents'}async function accessDocument(i,download=false){const d=files[i];if(!d||request!==seq)return;if(d.isPnw){
+if($('checkStorage'))$('checkStorage').onclick=()=>run(()=>openDeal(id));const chosen=new Set(),eligibleFiles=files.filter(d=>d.isPnw||(d.storage_path&&d.scan_status==='clean'));function syncSelection(){document.querySelectorAll('[data-doc-choice]').forEach(el=>el.checked=chosen.has(el.value));$('lenderPackageMeta').textContent=chosen.size+' documents selected';$('documentPickerLabel').textContent=chosen.size?chosen.size+' documents selected':'Select documents'}async function accessDocument(i,download=false){const d=files[i];if(!d||request!==seq)return;if(d.isPnw){
  const {data}=await db.auth.getSession();
  if(!data.session)throw Error('Sign in to open this statement.');
  const response=await fetch('https://wyejyzxecvvspdruryzh.supabase.co/functions/v1/vfc-pnw-pdf',{method:'POST',headers:{apikey:'sb_publishable_JAC4bzslO4RRdlgmGdD_Gg_ywwkuXGC',Authorization:'Bearer '+data.session.access_token,'Content-Type':'application/json'},body:JSON.stringify({id:d.document_id})});
@@ -714,7 +714,7 @@ $('documentPickerToggle').onclick=()=>{
  const closed=panel.classList.toggle('hidden');
  $('documentPickerToggle').setAttribute('aria-expanded',String(!closed));
 };
-const supportingFiles=files.filter(d=>d.isPnw||d.category!=='signed_application');
+const supportingFiles=files.filter(d=>d.isPnw||d.scan_status!=='system-generated');
 const signedOptions=signedVersions.data||[];
 const signedPicker=$('signedVersionPicker'),signedList=$('signedVersionList'),signedStatus=$('lenderSignedStatus');
 const currentSigned=signedOptions.find(v=>String(v.signed_version)===String(a.version));
@@ -873,7 +873,7 @@ $('lenderSend').onclick=async()=>{
  }
  if(!$('lenderAuthorization').checked){status.textContent='Confirm client authorization before sending.';return;}
  if(deliveries.some(item=>item.subject.length<6||item.body.length<20)){status.textContent='Enter a subject and message before sending.';return;}
- if(chosen.size>10){status.textContent='Select no more than 10 additional documents.';return;}
+ if(chosen.size>25){status.textContent='Select up to 25 additional documents. The e-signed application is counted separately.';return;}
  const attachmentCount=chosen.size+Number(Boolean(chosenVersion));
  const destinations=deliveries.map(item=>item.lender_name+' <'+item.recipient_email+'>'+(item.cc?' (CC: '+item.cc+')':'')).join('\n');
  if(!confirm('Send '+deliveries.length+' separate email(s) from '+from+' with '+attachmentCount+' attachment(s) each?\n\n'+destinations))return;
