@@ -62,6 +62,63 @@ const buttonOptions = {
   website: { url: website, label: 'Visit Website' },
 };
 
+export const newsletterLayouts = Object.freeze({
+  editorial: 'Editorial',
+  spotlight: 'Approval spotlight',
+  classic: 'Classic',
+});
+
+export function newsletterLayout(value) {
+  return typeof value === 'string' && Object.hasOwn(newsletterLayouts, value) ? value : 'classic';
+}
+
+function renderDesignedNewsletter(draft, layout, header, picture, footer, button) {
+  const spotlight = layout === 'spotlight';
+  const headline = `<p style="margin:0 0 9px;font-size:12px;line-height:1.35;color:${spotlight ? '#e5e5e5' : '#595959'}">${escape(draft.edition || 'Business financing update')}</p>
+    <h1 class="vfc-headline" style="font:normal 38px/1.12 Georgia,serif;margin:0;overflow-wrap:anywhere">${escape(draft.title)}</h1>`;
+  const storySection = (title, body, image) => title || body || image ? `
+    <tr><td class="vfc-inset" style="padding:22px 32px;border-top:1px solid #e1e1dd;color:#292929;line-height:1.65">
+      ${title ? `<h2 style="font:normal 24px/1.2 Georgia,serif;margin:0 0 9px">${escape(title)}</h2>` : ''}
+      ${picture(image, '')}
+      ${renderBody(body)}
+    </td></tr>` : '';
+  const intro = `<tr><td class="vfc-inset" style="padding:22px 32px;background:${spotlight ? '#f4f4f1' : '#ffffff'};font-size:16px;line-height:1.65">
+    ${renderBody(draft.intro)}
+  </td></tr>`;
+  const hero = picture(draft.heroImage, draft.heroAlt || '', true);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>${escape(draft.subject)}</title>
+    <style>
+      @media(max-width:440px){
+        .vfc-inset{padding-left:20px!important;padding-right:20px!important}
+        .vfc-headline{font-size:30px!important}
+      }
+      @media print{
+        body{background:#fff!important}
+        .vfc-issue{max-width:100%!important}
+        tr{break-inside:avoid}
+        .vfc-masthead,.vfc-button{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+      }
+    </style></head>
+    <body style="margin:0;background:#ececea;color:#242424;font:15px Arial,sans-serif">
+      <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">${escape(draft.preheader)}</div>
+      <table role="presentation" class="vfc-issue" width="100%" align="center" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin:auto;background:#fff">
+        <tr><td class="vfc-inset vfc-masthead" style="padding:${spotlight ? '26px 32px 24px' : '18px 32px'};background:${spotlight ? '#272727' : '#fff'};color:${spotlight ? '#fff' : '#242424'};border-top:5px solid #272727">
+          ${header}
+          ${spotlight ? `<div style="margin-top:22px;border-top:1px solid #727272;padding-top:16px">${headline}</div>` : ''}
+        </td></tr>
+        ${hero ? `<tr><td>${hero}</td></tr>` : ''}
+        ${spotlight ? '' : `<tr><td class="vfc-inset" style="padding:24px 32px 0;border-top:1px solid #e1e1dd">${headline}</td></tr>`}
+        ${intro}
+        ${storySection(draft.firstTitle, draft.firstBody, draft.firstImage)}
+        ${storySection(draft.secondTitle, draft.secondBody, draft.secondImage)}
+        <tr><td class="vfc-inset" style="padding:8px 32px 28px">${button}</td></tr>
+        ${footer}
+      </table>
+    </body></html>`;
+}
+
 export function renderNewsletter(draft, broker, unsubscribe = "") {
     const sender = broker?.name || company;
     const email = broker?.email || companyEmail;
@@ -71,10 +128,25 @@ export function renderNewsletter(draft, broker, unsubscribe = "") {
     const buttonText = draft.ctaLabel || preset?.label || (draft.ctaTarget === 'custom' ? 'Learn More' :
       'Contact Human Advisor');
     const edition = escape(draft.edition || 'Business financing update');
-    const picture = (value, alt) => {
+    const picture = (value, alt, fullWidth = false) => {
       const src = newsletterImageUrl(value);
-      return src ? `<img src="${escape(src)}" alt="${escape(alt)}" width="552" style="display:block;width:100%;max-width:552px;height:auto;border:0;margin:0 0 14px;border-radius:8px">` : '';
+      const width = fullWidth ? 600 : 552;
+      const spacing = fullWidth ? 'margin:0' : 'margin:0 0 14px;border-radius:8px';
+      return src ? `<img src="${escape(src)}" alt="${escape(alt)}" width="${width}" style="display:block;width:100%;max-width:${width}px;height:auto;border:0;${spacing}">` : '';
     };
+    const button = `<a class="vfc-button" href="${escape(buttonUrl)}" style="display:inline-block;padding:13px 17px;background:#222;color:#fff;border-radius:5px;text-decoration:none;overflow-wrap:anywhere">${escape(buttonText)}</a>`;
+    const footer = `<tr><td class="vfc-inset" style="background:#e9e9e9;padding:16px 24px;font-size:12px;line-height:1.5">
+      <strong>${escape(sender)}</strong>${email ? `<br><a href="${escape(contact)}" style="color:#222">${escape(email)}</a>` : ''}
+      <br><a href="${website}" style="color:#222">vancouverfinancecompany.com</a><br>Unit 306, 15300 54A Ave, Surrey, BC V3S 5J9
+      <p style="margin:8px 0 0">All approvals are subject to lender discretion and due diligence.</p>
+      <p style="margin:12px 0 0">${unsubscribe ? `<a href="${escape(unsubscribe)}" style="color:#222;text-decoration:underline">Unsubscribe from VFC newsletters</a>` : '<span style="color:#555">Unsubscribe from VFC newsletters</span>'}</p>
+    </td></tr>`;
+    const layout = newsletterLayout(draft.layout);
+    if (layout !== 'classic') {
+      const header = `<p style="margin:0;font-size:13px;letter-spacing:.065em;line-height:1.4;text-transform:uppercase;font-weight:bold">${escape(sender)}</p>
+        ${broker ? `<p style="margin:4px 0 0;font-size:12px">${company}</p>` : ''}`;
+      return renderDesignedNewsletter(draft, layout, header, picture, footer, button);
+    }
     const section = (title, body, image) => title || body || image ? `
       <tr><td style="padding:18px 24px;border-top:1px solid #ddd">
         ${picture(image, title || 'Business financing resource')}
@@ -93,18 +165,13 @@ export function renderNewsletter(draft, broker, unsubscribe = "") {
             <p style="margin:26px 0 8px;font-size:12px;color:#ddd">${edition}</p>
             <h1 style="margin:0;font:normal 34px Georgia,serif">${escape(draft.title)}</h1>
           </td></tr>
-          <tr><td style="padding:22px 24px;line-height:1.65;background:#f3f5f7">${picture(draft.heroImage, draft.title)}${renderBody(draft.intro)}</td></tr>
+          <tr><td style="padding:22px 24px;line-height:1.65;background:#f3f5f7">${picture(draft.heroImage, draft.heroAlt || '')}${renderBody(draft.intro)}</td></tr>
           ${section(draft.firstTitle, draft.firstBody, draft.firstImage)}
           ${section(draft.secondTitle, draft.secondBody, draft.secondImage)}
           <tr><td style="padding:8px 24px 24px">
-            <a href="${escape(buttonUrl)}" style="display:inline-block;padding:12px 17px;background:#222;color:#fff;border-radius:5px;text-decoration:none">${escape(buttonText)}</a>
+            ${button}
           </td></tr>
-          <tr><td style="background:#e9e9e9;padding:16px 24px;font-size:12px;line-height:1.5">
-            <strong>${escape(sender)}</strong>${email ? `<br><a href="${escape(contact)}" style="color:#222">${escape(email)}</a>` : ''}
-            <br><a href="${website}" style="color:#222">vancouverfinancecompany.com</a><br>Unit 306, 15300 54A Ave, Surrey, BC V3S 5J9
-            <p style="margin:8px 0 0">All approvals are subject to lender discretion and due diligence.</p>
-            <p style="margin:12px 0 0">${unsubscribe ? `<a href="${escape(unsubscribe)}" style="color:#222;text-decoration:underline">Unsubscribe from VFC newsletters</a>` : '<span style="color:#555">Unsubscribe from VFC newsletters</span>'}</p>
-          </td></tr>
+          ${footer}
         </table>
       </body></html>`;
   }
