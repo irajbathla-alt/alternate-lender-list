@@ -165,11 +165,12 @@ function cleanContact(raw, max, registered = '') {
 }
 
 export function brokerDetails(broker, draft = {}) {
-  const value = (key, fallback, max) => cleanContact(typeof draft[key] === 'string' ? draft[key] : fallback, max, fallback);
-  const email = value('brokerEmail', broker.email, 254);
-  const name = value('brokerName', broker.name, 120);
-  const phone = value('brokerPhone', broker.phone, 40);
-  const address = value('brokerAddress', broker.address, 240);
+  // Only the mailing address is a draft field. Identity comes from the account,
+  // even when an old or modified draft supplies alternative contact values.
+  const email = cleanContact(broker.email, 254, broker.email);
+  const name = cleanContact(broker.name, 120, broker.name);
+  const phone = cleanContact(broker.phone, 40, broker.phone);
+  const address = cleanContact(typeof draft.brokerAddress === 'string' ? draft.brokerAddress : broker.address, 240, broker.address);
   return {
     brokerName: name.includes('@') ? '' : name,
     brokerEmail: /^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(email) ? email : '',

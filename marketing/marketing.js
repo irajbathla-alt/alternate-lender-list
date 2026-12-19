@@ -1,4 +1,4 @@
-import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=12";
+import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=13";
 
 (() => {
   'use strict';
@@ -89,7 +89,7 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
     let signup = broker ? brokerDetails(broker) : {};
     let contactDefaults = {...signup};
     const touchedContacts = new Set();
-    const contactFields = Object.keys(contactDefaults);
+    const contactFields = broker ? ['brokerAddress'] : [];
     const draft = brokerIssue({...defaults(broker), ...contactDefaults, ...saved}, broker);
     if (saved) draft.layout = newsletterLayout(saved.layout);
     const dialog = document.createElement('dialog');
@@ -97,7 +97,7 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
     dialog.setAttribute('aria-labelledby', 'vfc-marketing-title');
     dialog.innerHTML = `
       <div class="mk-top"><header><div><h2 id="vfc-marketing-title">Marketing</h2>${broker
-        ? '<button type="button" class="mk-edit-identity" aria-label="Edit broker details"><span></span><u>Edit details</u></button>'
+        ? '<p class="mk-identity"></p>'
         : '<p>Newsletter · '+escape(company)+'</p>'}</div>
         <button type="button" class="mk-close" aria-label="Close marketing">×</button></header>
       <nav class="mk-tabs" aria-label="Marketing sections">
@@ -138,13 +138,17 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
           <div class="mk-draft-title"><h3>Newsletter content</h3><span class="mk-draft-state">New draft</span></div>
           ${broker ? `<details class="mk-edit-fields mk-broker-contact">
             <summary>Broker details</summary>
-            <label>Display name<input name="brokerName" maxlength="120" autocomplete="off" placeholder="Your name or business name"></label>
-            <label>Public contact email<input name="brokerEmail" type="email" maxlength="254" autocomplete="off" placeholder="Your business email"></label>
-            <label>Phone (optional)<input name="brokerPhone" type="tel" maxlength="40" autocomplete="off" placeholder="Business phone"></label>
-            <label>Mailing address<input name="brokerAddress" maxlength="240" autocomplete="off" placeholder="Business address or PO box"></label>
-            <button class="mk-reset-details" type="button">Use sign-up details</button>
-            <p class="mk-reference-note">Edits apply to this newsletter. New drafts start with your sign-up name, email and phone. A business mailing address is required to send.</p>
+            <dl>
+              <dt>Name</dt><dd data-profile="brokerName"></dd>
+              <dt>Email</dt><dd data-profile="brokerEmail"></dd>
+              <dt>Phone</dt><dd data-profile="brokerPhone"></dd>
+            </dl>
+            <p class="mk-reference-note">These details come from your broker account.</p>
             <p class="mk-reply-note mk-reference-note"></p>
+          </details>
+          <details class="mk-edit-fields mk-mailing">
+            <summary>Mailing address</summary>
+            <label>Required to send<input name="brokerAddress" maxlength="240" autocomplete="off" placeholder="Business address or PO box"></label>
           </details>` : ''}
           <details class="mk-edit-fields mk-design" open><summary>Layout and artwork</summary>
             <fieldset class="mk-layout"><legend>Layout</legend>
@@ -219,7 +223,7 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
     const status = form.querySelector('.mk-status');
     const previewPanel = dialog.querySelector('.mk-preview');
     const preview = previewPanel.querySelector('.mk-inline-preview,iframe');
-    const identityButton = dialog.querySelector('.mk-edit-identity');
+    const identityLabel = dialog.querySelector('.mk-identity');
     const draftState = dialog.querySelector('.mk-draft-state');
     const previewSubject = dialog.querySelector('.mk-preview-subject');
     form.addEventListener('invalid', event => {
@@ -230,33 +234,19 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
     const ctaTarget = form.elements.namedItem('ctaTarget');
     const ctaUrl = form.elements.namedItem('ctaUrl');
     const brokerPanel = form.querySelector('.mk-broker-contact');
-    function editDetails() {
+    function showAddress() {
       showComposerView('edit');
       tab('composer');
-      brokerPanel.open = true;
-      const missing = ['brokerName','brokerAddress'].find(key=>!form.elements.namedItem(key).value.trim());
-      form.elements.namedItem(missing || 'brokerName').focus({preventScroll:true});
-      brokerPanel.scrollIntoView({block:'start'});
-    }
-    if (broker) {
-      identityButton.onclick = editDetails;
-      brokerPanel.querySelector('.mk-reset-details').onclick = () => {
-        let changed = false;
-        for (const key of ['brokerName','brokerEmail','brokerPhone']) {
-          const field = form.elements.namedItem(key);
-          if (field.value !== signup[key]) changed = true;
-          field.value = signup[key];
-          touchedContacts.delete(key);
-        }
-        if (changed) markEdited();
-        updatePreview();
-        status.textContent = changed ? 'Sign-up details restored. Save the draft to keep them.' : 'Already using your sign-up details.';
-      };
+      const field = form.elements.namedItem('brokerAddress');
+      openFieldGroups(field);
+      field.focus({preventScroll:true});
+      field.closest('details').scrollIntoView({block:'start'});
     }
     function setContact(details) {
       if (!broker) return;
       for (const key of contactFields) form.elements.namedItem(key).value = details[key] || '';
-      brokerPanel.open = !details.brokerName;
+      brokerPanel.open = !signup.brokerName;
+      form.querySelector('.mk-mailing').open = !details.brokerAddress;
     }
     setContact(draft);
     if (!ctaTarget.value) ctaTarget.value = 'contact';
@@ -374,18 +364,15 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
       const content = read();
       updateStoryControls(content);
       if (broker) {
-        identityButton.querySelector('span').textContent = content.brokerName || 'Broker details';
+        identityLabel.textContent = content.brokerName || 'Broker details';
         const replies = brokerReplyAddress(content,broker);
         brokerPanel.querySelector('.mk-reply-note').textContent = 'Your connected Gmail sends the newsletter.' +
           (replies ? ' Replies go to '+replies+'.' : '') +
           (content.brokerEmail && content.brokerEmail.toLowerCase() !== replies.toLowerCase()
             ? ' Your public email appears in the newsletter.' : '');
-        const email = form.elements.namedItem('brokerEmail');
-        const phone = form.elements.namedItem('brokerPhone');
-        const name = form.elements.namedItem('brokerName');
-        name.setCustomValidity(name.value.trim() && name.value.trim() !== content.brokerName ? 'Use your own name or business name.' : '');
-        phone.setCustomValidity(phone.value.trim() && phone.value.trim() !== content.brokerPhone ? 'Enter a valid business phone number.' : '');
-        email.setCustomValidity(email.value.trim() && email.value.trim() !== content.brokerEmail ? 'Use your own business email address.' : '');
+        for (const value of brokerPanel.querySelectorAll('[data-profile]')) {
+          value.textContent = content[value.dataset.profile] || 'Not on file';
+        }
         ctaUrl.setCustomValidity(ctaTarget.value==='custom' && ctaUrl.value && content.ctaTarget!=='custom' ? 'Use your own HTTPS link or choose Contact me.' : '');
       }
       previewSubject.textContent = content.subject || 'Email subject';
@@ -597,19 +584,19 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
     const sendPreview = dialog.querySelector('.mk-send-preview');
     const senderLine = dialog.querySelector('.mk-sender');
     if (!broker) senderLine.textContent = 'From ' + company + ' · Replies to ' + companyEmail;
-    const editSender = document.createElement('button');
+    const addAddress = document.createElement('button');
     if (broker) {
-      editSender.type = 'button';
-      editSender.className = 'mk-clear';
-      editSender.textContent = 'Edit broker details';
-      editSender.hidden = true;
-      senderLine.after(editSender);
-      editSender.onclick = () => {
+      addAddress.type = 'button';
+      addAddress.className = 'mk-clear';
+      addAddress.textContent = 'Add mailing address';
+      addAddress.hidden = true;
+      senderLine.after(addAddress);
+      addAddress.onclick = () => {
         const selected = workspace.drafts.find(item=>item.id===draftSelect.value);
         if (!selected) return;
         loadDraft(selected);
         if (currentId!==selected.id || dirty) return;
-        editDetails();
+        showAddress();
       };
     }
 
@@ -661,7 +648,7 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
 
     function tab(name) {
       dialog.scrollTop = 0;
-      if (identityButton) identityButton.hidden = name !== 'composer';
+      if (identityLabel) identityLabel.hidden = name !== 'composer';
       for (const button of dialog.querySelectorAll('[data-tab]')) button.setAttribute('aria-pressed', String(button.dataset.tab === name));
       for (const panel of dialog.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== name;
       if (broker && name === 'send') updateSelection();
@@ -805,7 +792,7 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
       if (broker) {
         const details = item?.content || contactDefaults;
         const sender = workspace.brokerSender;
-        editSender.hidden = !item;
+        addAddress.hidden = !item || !!details.brokerAddress;
         const lines = [];
         if (sender) {
           lines.push('From ' + [details.brokerName,sender].filter(Boolean).join(' · '));
@@ -815,7 +802,8 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
         } else {
           lines.push('Connect your own Gmail in Broker Settings to send newsletters. You can still save drafts and export PDFs.');
         }
-        if (item && !brokerReady(details)) lines.push('Add your name and business mailing address before sending.');
+        if (item && !details.brokerName) lines.push('Contact the administrator to complete your broker profile.');
+        if (item && !details.brokerAddress) lines.push('Add your business mailing address before sending.');
         senderLine.textContent = lines.join(' ');
         updateSelection();
       }
@@ -931,9 +919,9 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
               form.elements.namedItem(key).value = contactDefaults[key] || '';
             }
           }
-          updatePreview();
         }
-        // Old issues predate the layout and contact fields. Fill only missing values, in memory.
+        updatePreview();
+        // Always render legacy drafts with the current account identity.
         workspace.drafts = workspace.drafts.map(item=>({...item,content:brokerIssue({
           ...signup,...item.content,layout:newsletterLayout(item.content?.layout)
         },broker)}));
@@ -1106,7 +1094,7 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
       pending = busy;
       queryInput.disabled = draftSelect.disabled = busy;
       if (broker) {
-        editSender.disabled = busy;
+        addAddress.disabled = busy;
         restore.hidden = busy || !priorSend || priorSend.complete;
         pause.hidden = !busy || recipients.size <= 10;
         pause.disabled = false;

@@ -79,7 +79,7 @@ const intelDesk = (() => {
   }
   function invalidate() {
     aiSeq++; aiBusy=false; results.replaceChildren();
-    $('ixRun').textContent='Analyze emails';
+    $('ixRun').textContent='Check lender updates';
   }
   function resetFile() {
     focused=null; fileSeq++; invalidate();
@@ -121,7 +121,7 @@ const intelDesk = (() => {
     const target=focused?.business_name?.trim();
     $('ixAnalyze').hidden=!connected || !(focused ? target?.length>=3 && target.length<=100 : manual);
     $('ixRun').disabled=aiBusy||intelligenceBusy;
-    $('ixTarget').textContent=focused?'Lender emails · '+reference(focused.application_number):'Search without a file';
+    $('ixTarget').textContent=focused?'Lender updates · '+reference(focused.application_number):'Search without a file';
     const days=$('intelligenceDays').selectedOptions[0]?.textContent;
     $('ixRange').textContent=[days,$('intelligenceSender').value.trim()||'All senders',$('intelligenceAliases').value.trim()?'Aliases included':null].filter(Boolean).join(' · ');
   }
@@ -191,19 +191,17 @@ const intelDesk = (() => {
       if(panel){panel.open=true;panel.scrollIntoView({block:'start'});}
     }catch(error){if(uid===owner)$('notice').textContent=error.message;}
   }
-  async function findOriginal(b,t) {
+  async function showUpdate(b,t) {
     const owner=uid, id=t.application.id;
     const live=()=>current(owner)&&b.isConnected&&focused?.id===id;
     if(!live())return;
-    b.disabled=true;b.textContent='Finding email…';
+    b.disabled=true;b.textContent='Checking update…';
     try{
       const data=await intelligenceAction({action:'alert_source',application_id:id,notification_id:t.notification_id});
       if(!live())return;
-      if(data.connected===false)throw Error('Connect Gmail in Settings.');
-      const original=inboxSource(data.source_url);
-      if(!original||data.application_id!==id||data.notification_id!==t.notification_id)throw Error('Exact email unavailable. Check the lender inbox.');
-      original.textContent='Open in Gmail ↗';
-      b.replaceWith(el('p',[data.sender_domain,when(data.received_at)].filter(Boolean).join(' · ')),original);
+      if(data.connected===false)throw Error('Connect the admin inbox in Settings.');
+      if(!data.lender||data.application_id!==id||data.notification_id!==t.notification_id)throw Error('Update unavailable. Please refresh.');
+      b.replaceWith(el('p',[intelFullName(data.lender),data.kind,when(data.received_at)].filter(Boolean).join(' · ')));
     }catch(error){
       if(!live())return;
       b.disabled=false;b.textContent='Retry';
@@ -222,7 +220,7 @@ const intelDesk = (() => {
       const copy=row(taskName(t),taskDetail(t));
       item.append(copy);
       if(t.notification_id){
-        copy.append(button('Find original email',e=>findOriginal(e.currentTarget,t)));
+        copy.append(button('View lender update',e=>showUpdate(e.currentTarget,t)));
         item.append(button('Mark reviewed',async e=>{
           const b=e.currentTarget,owner=uid;
           b.disabled=true;
@@ -256,7 +254,7 @@ const intelDesk = (() => {
         const card=el('article',null,'ix-record'), line=el('div',null,'ix-bar');
         const status=el('span',label(event.status),'ix-tag');
         status.dataset.kind=offerStatus(event)?'offers':event.status;
-        line.append(el('strong',event.lender),status);
+        line.append(el('strong',intelFullName(event.lender)),status);
         const terms=[fmtDate(event.decision_date)];
         if(offerStatus(event)&&event.amount!=null)terms.push(offerAmount(event));
         if(event.term)terms.push(event.term);
@@ -270,10 +268,10 @@ const intelDesk = (() => {
   }
   function taskName(t) {
     if(t.kind==='review')return t.title||'Lender alert';
-    if(t.kind==='documents')return t.checklist?'Collect '+t.title:'Documents requested by '+t.title;
-    if(t.kind==='funding')return 'Check funding with '+t.title;
-    if(t.kind==='followup')return 'Follow up with '+t.title;
-    return t.title+' · '+t.detail.replace(/^Saved offer [—–-] /i,'');
+    if(t.kind==='documents')return t.checklist?'Collect '+t.title:'Documents requested by '+intelFullName(t.title);
+    if(t.kind==='funding')return 'Check funding with '+intelFullName(t.title);
+    if(t.kind==='followup')return 'Follow up with '+intelFullName(t.title);
+    return intelFullName(t.title)+' · '+t.detail.replace(/^Saved offer [—–-] /i,'');
   }
   function dueLabel(t) {
     if(!time(t.due_at))return '';
@@ -352,7 +350,7 @@ const intelDesk = (() => {
 
   function report(root,data,business,draft) {
     if(data.more || data.application_scope_limited){
-      const reasons=data.application_scope_limited?'Messages with missing or conflicting file references may have been excluded.':'Narrow the date range or select a lender to check the remaining correspondence.';
+      const reasons=data.analysis_unavailable?'Full analysis is temporarily unavailable. Try again to check the other lenders.':data.application_scope_limited?'Messages with missing or conflicting file references may have been excluded.':'Narrow the date range or select a lender to check the remaining correspondence.';
       root.append(el('p','Partial results. '+reasons,'ix-warning'));
     }
     if(typeof data.summary!=='string'||!data.summary.trim()){
@@ -360,20 +358,10 @@ const intelDesk = (() => {
       return;
     }
     if(data.analyzed_count===0){
-      root.append(row('No reliable decision match',data.summary.replace(/^REVIEW NOTES\s*/i,'').replace(/^\d+\.\s*/gm,''),'ix-empty'));
+      root.append(row('No verified lender update','Check the business name, file reference and date range.','ix-empty'));
       return;
     }
-    const links=el('details',null,'ix-sources');
-    const sources=data.sources||[];
-    links.append(el('summary','Check original emails ('+sources.length+')'));
-    for(const s of sources) {
-      const a=inboxSource(s.source_url);
-      if(!a||!Number.isInteger(s.number))continue;
-      a.textContent=['#'+s.number,s.domain||'Gmail',when(s.date),s.context?'Identity only':s.snippet?'Snippet only':''].filter(Boolean).join(' · ')+' ↗';
-      links.append(a);
-    }
-    if(links.childElementCount>1)root.append(links);
-    renderIntelligenceReport(root,data.summary,data.business||business,draft,sources);
+    renderIntelligenceReport(root,data.summary,data.business||business,draft,data.assisted!==false);
   }
   async function analyze(e){
     e.preventDefault();
@@ -395,7 +383,7 @@ const intelDesk = (() => {
     if(!confirm('Analyze matching lender emails for '+target+' with OpenAI? Confirm VFC is authorized to process this correspondence. No status changes or messages will be sent.'))return;
     const request=++aiSeq, live=()=>current(owner)&&aiSeq===request;
     aiBusy=true;syncAnalyze();$('ixRun').textContent='Analyzing…';
-    results.textContent='Matching lender emails and checking decisions…';
+    results.textContent='Checking lender updates…';
     try{
       const data=await intelligenceAction({action:'summarize',confirm_authorized:true,query:business,
         ...(app?{application_id:app.id}:{}),aliases,sender:$('intelligenceSender').value.trim(),days:Number($('intelligenceDays').value)});
@@ -408,7 +396,7 @@ const intelDesk = (() => {
       report(results,data,business,app?entry=>goToFile(app.id,'lenderDecisionDisclosure',entry):null);
       if(active==='search')results.scrollIntoView({block:'nearest'});
     }catch(error){if(live())results.textContent=error.message;}
-    finally{if(live()){aiBusy=false;$('ixRun').textContent='Analyze emails';syncAnalyze();}}
+    finally{if(live()){aiBusy=false;$('ixRun').textContent='Check lender updates';syncAnalyze();}}
   }
 
   // Never preselect or link an application. Rank exact name/reference evidence for manual verification.
@@ -419,7 +407,7 @@ const intelDesk = (() => {
       identifiers.every(ref=>ref===String(a.application_number))&&keys.every(name=>name===key(a.business_name)));
     const hint=candidates.length===1?'Possible match · '+fileLabel(candidates[0]):
       candidates.length?'Several files have this name. Verify the VFC number.':
-      keys.length && identifiers.length?'Name and reference do not match a single file. Verify both in Gmail.':'No exact match. Check the original before linking.';
+      keys.length && identifiers.length?'Name and reference do not match a single file. Verify the legal name and file number.':'No exact match. Verify the borrower before linking.';
     parent.append(el('p',hint,candidates.length===1?'ix-info':'ix-warning'));
     const filterInput=el('input');filterInput.type='search';filterInput.autocomplete='off';
     filterInput.placeholder='Find a business or VFC number';filterInput.setAttribute('aria-label','Filter client files');
@@ -462,20 +450,19 @@ const intelDesk = (() => {
             void notifications();void loadWork();await loadUnmatched();
           }catch(error){if(live()){controls.forEach(b=>b.disabled=false);warning.textContent=error.message;}}
         }
-        const review=button('Review email',async()=>{
-          if(!body.hidden && body.childElementCount){body.hidden=true;review.textContent='Review email';return;}
+        const review=button('Review match',async()=>{
+          if(!body.hidden && body.childElementCount){body.hidden=true;review.textContent='Review match';return;}
           body.hidden=false;
           if(body.childElementCount){review.textContent='Collapse';return;}
-          review.disabled=true;body.textContent='Checking identity evidence…';
+          review.disabled=true;body.textContent='Checking the file match…';
           try{
             const v=await intelligenceAction({action:'reconcile_preview',queue_id:item.id});
             if(!live())return;
             const names=v.borrower_keys||[],refs=v.references||[];
             title.textContent=v.kind;body.replaceChildren();review.textContent='Collapse';
-            body.append(el('p',[v.sender_domain,when(v.received_at),...names,...refs.map(reference)].filter(Boolean).join(' · ')));
-            const original=inboxSource(v.source_url);if(original)body.append(original);
-            if(names.length>1||refs.length>1){
-              body.append(el('p','Conflicting borrower names or references. Review the original email before dismissing.','ix-warning'));return;
+            body.append(el('p',[intelFullName(v.lender),when(v.received_at),...names,...refs.map(reference)].filter(Boolean).join(' · ')));
+            if(v.conflict||names.length>1||refs.length>1){
+              body.append(el('p','Conflicting borrower names or references. Ask the account owner to verify this update.','ix-warning'));return;
             }
             const choice=picker(body,names,refs);
             body.append(button('Verify and link',()=>{

@@ -107,7 +107,6 @@ dialog#intelligenceDialog {
 #intelligenceDialog #lenderInboxPanel {margin:0}
 #intelligenceDialog #inboxPreview {scroll-margin-block-start:12px}
 #intelligenceDialog .inbox-sender {font-size:14px}
-#intelligenceDialog .inbox-source,#intelligenceDialog #reconcileRows a {color:#364f68;display:inline-block;margin:8px 0}
 #intelligenceDialog .ix-record input,#intelligenceDialog .ix-record select,#intelligenceDialog #ixMessageFilter,#intelligenceDialog #inboxPreview :is(select,input,textarea) {display:block;width:100%;margin:9px 0;font-size:14px;box-sizing:border-box}
 #intelligenceDialog .intel-settings-section {margin-top:10px}
 #intelligenceDialog .intel-connection-settings {margin:0}
@@ -115,9 +114,6 @@ dialog#intelligenceDialog {
 #intelligenceDialog .intel-report,#dealIntelResults .intel-report {gap:10px}
 #intelligenceDialog .intel-report-section,#dealIntelResults .intel-report-section {min-width:0;overflow-wrap:anywhere}
 :is(#intelligenceDialog,#dealIntelResults) .ix-warning {padding:10px 12px;background:#faf5e8;color:#6b4b0d;font-size:13px;line-height:1.45;margin:10px 0;border-radius:6px}
-:is(#intelligenceDialog,#dealIntelResults) .ix-sources {display:block;border:1px solid #ddd;border-radius:8px;padding:10px 12px;margin:8px 0;font-size:13px}
-:is(#intelligenceDialog,#dealIntelResults) .ix-sources summary {cursor:pointer;font-weight:600}
-:is(#intelligenceDialog,#dealIntelResults) .ix-sources a {display:block;color:#374e69;margin:10px 0;overflow-wrap:anywhere;text-decoration:underline}
 #intelligenceDialog #intelligenceResults:not(:empty) {font-size:13px}
 #dealIntelAnalyze {letter-spacing:0;text-transform:none;min-height:38px}
 @media(max-width:640px){
@@ -149,3 +145,7 @@ dialog#intelligenceDialog {
   #intelligenceDialog #reconcileRows .ix-bar strong {flex-basis:100%}
   #intelligenceDialog .intel-inbox-filters {grid-template-columns:minmax(0,1fr)}
 }
+
+:is(#intelligenceDialog,#dealIntelResults) .intel-update-heading {display:flex; align-items:baseline; justify-content:space-between; gap:3px 12px; flex-wrap:wrap; line-height:1.5; overflow-wrap:anywhere}
+:is(#intelligenceDialog,#dealIntelResults) .intel-update-date {font-size:12px; color:#616161; font-variant-numeric:tabular-nums}
+:is(#intelligenceDialog,#dealIntelResults) .intel-update-status {margin:3px 0 0; color:#414141; line-height:1.5}

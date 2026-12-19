@@ -188,7 +188,8 @@ Deno.serve(async (req) => {
       const emails = (contacts.data || []).map(contact => contact.email);
       const suppressed = await getSuppressions(emails);
       const sender = broker ? (await brokerMailbox(db,actor).catch(()=>null))?.email || null : undefined;
-      return json({drafts:saved.data,audience:contacts.data?.filter(row=>!suppressed.has(row.email)),history:history.data,
+      const visibleDrafts = broker ? saved.data?.map(row => ({...row,content:brokerIssue(row.content,broker)})) : saved.data;
+      return json({drafts:visibleDrafts,audience:contacts.data?.filter(row=>!suppressed.has(row.email)),history:history.data,
         brokerSender:sender,brokerSignup:broker || undefined});
     }
     if (action === "import-audience") {
@@ -248,10 +249,6 @@ Deno.serve(async (req) => {
       ]));
       if (broker) {
         const details = brokerDetails(broker,body.draft||{});
-        if (["brokerName","brokerPhone","brokerEmail"].some(key => typeof body.draft?.[key] === "string" &&
-          body.draft[key].trim() !== details[key])) {
-          return json({error:"Check your display name, public email and phone number in Broker details."},400);
-        }
         content = brokerIssue({...content,...details},broker);
         for (const [field,limit] of Object.entries(fieldLimits)) content[field] = content[field].slice(0,limit);
       }
@@ -314,7 +311,7 @@ Deno.serve(async (req) => {
     }
     const draft = brokerIssue(saved.data.content,broker);
     if (broker && (!draft.brokerName || !draft.brokerAddress)) {
-      return json({error:"Add your name and business mailing address in Broker details, then save the draft."},409);
+      return json({error:draft.brokerName ? "Add your business mailing address and save the draft." : "Contact the administrator to complete your broker profile."},409);
     }
     if (broker && ((draft.brokerEmail && !validEmail(draft.brokerEmail)) || /[\r\n]/.test(draft.subject))) return json({error:"Review the email address and subject."},400);
     const emails = contacts.data.map(contact=>contact.email);

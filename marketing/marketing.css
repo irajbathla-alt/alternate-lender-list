@@ -297,7 +297,7 @@ dialog.mk-studio.mk-broker {
   box-shadow: 0 12px 40px #0003;
 }
 .mk-broker .mk-broker-contact[open] summary {margin-bottom:12px}
-.mk-broker .mk-broker-contact input {min-width:0}
+.mk-broker .mk-mailing input {min-width:0}
 .mk-broker .mk-top header>div {min-width:0}
 .mk-broker .mk-sender {overflow-wrap:anywhere}
 
@@ -347,14 +347,13 @@ dialog.mk-studio.mk-broker {
   .mk-broker .mk-import label:not(.mk-check) { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* Broker contact editing and the newsletter inside the popup. */
-.mk-broker .mk-top .mk-edit-identity {
-  display:flex; align-items:center; gap:9px; text-align:left; max-width:100%;
-  min-height:26px; padding:0; border:0; background:transparent; color:#eee; font-size:13px;
-}
-.mk-broker .mk-edit-identity span { min-width:0; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
-.mk-broker .mk-edit-identity u { flex:none; text-underline-offset:3px; }
-.mk-broker .mk-broker-contact .mk-reset-details, .mk-broker .mk-actions .mk-preview-draft {
+/* Broker identity is read-only, including on existing drafts. */
+.mk-broker .mk-top .mk-identity { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mk-broker .mk-broker-contact dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:7px 14px; margin:0; font-size:14px; line-height:1.5; }
+.mk-broker .mk-broker-contact dt { color:#646464; }
+.mk-broker .mk-broker-contact dd { margin:0; overflow-wrap:anywhere; font-weight:600; }
+.mk-broker .mk-mailing[open] summary { margin-bottom:12px; }
+.mk-broker .mk-actions .mk-preview-draft {
   background:#fff; color:#252525; border-color:#bdbdbd;
 }
 .mk-broker .mk-broker-contact .mk-reference-note { margin:10px 0 0; overflow-wrap:anywhere; }
