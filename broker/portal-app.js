@@ -35,7 +35,8 @@ $('openMcaCalculator')?.addEventListener('click',event=>{
  button.dataset.brokerEmail=String(user.email||'').trim();
  button.dataset.brokerPhone=String(user.phone||user.user_metadata?.phone||'').trim();
 },true);
-$('openBrokerMarketing')?.addEventListener('click',()=>{
+$('openBrokerMarketing')?.addEventListener('click',()=>openBrokerMarketing());
+function openBrokerMarketing(initialCopy=null){
  if(!authorized())return;
  if(!window.VFCMarketing){notice('Marketing is unavailable. Refresh the portal and try again.',true);return;}
  const name=String(profile.full_name||user.user_metadata?.full_name||user.user_metadata?.name||user.email||'').trim();
@@ -43,7 +44,7 @@ $('openBrokerMarketing')?.addEventListener('click',()=>{
  if(!name||!email){notice('Your broker profile needs a name and email to open Marketing.',true);return;}
  const approvalFiles=apps.filter(a=>!a.qa_test&&a.submitted_at&&['approved','conditional_approval'].includes(a.status));
  const phone=String(user.phone||user.user_metadata?.business_phone||user.user_metadata?.phone||'').trim();
- window.VFCMarketing.open({id:user.id,broker:{name,email,phone},
+ window.VFCMarketing.open({id:user.id,broker:{name,email,phone},initialCopy,
  approvalDeals:approvalFiles.map(a=>({id:a.id,label:[a.application_number,a.business_name].filter(Boolean).join(' · ')})),
  loadApprovals:async id=>{
   const file=approvalFiles.find(a=>a.id===id);
@@ -67,7 +68,45 @@ $('openBrokerMarketing')?.addEventListener('click',()=>{
   }
   return data;
  }});
-});
+}
+let growthEntry=null,growthPanel=null,growthEpoch=0;
+function removeGrowth(){
+ growthEpoch++;
+ growthEntry?.remove();growthEntry=null;
+ growthPanel?.destroy();growthPanel=null;
+}
+async function registerGrowth(){
+ removeGrowth();
+ const owner=user?.id,epoch=growthEpoch;
+ const current=()=>authorized()&&user.id===owner&&epoch===growthEpoch;
+ async function permitted(){
+  if(!current())return false;
+  const {data,error}=await db.rpc('vfc_growth_access');
+  if(error)throw Error('Could not check private access. Please retry.');
+  return data===true&&current();
+ }
+ // A denied or unavailable optional capability never blocks the broker workspace.
+ if(!await permitted())return;
+ const button=document.createElement('button');
+ button.type='button';button.id='openBrokerLeads';button.setAttribute('aria-haspopup','dialog');
+ button.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15.5 15.5 6 6M7 10h6m-3-3v6"/></svg><span>Leads</span>';
+ button.onclick=async()=>{
+  if(!current()||button.disabled)return;
+  button.disabled=true;
+  try{
+   if(!await permitted()){if(current())removeGrowth();return;}
+   if(!growthPanel){
+    const {createGrowthPanel}=await import('./growth.js?v=1');
+    if(!current())return;
+    growthPanel=createGrowthPanel({db,current,permitted,openMarketing:openBrokerMarketing,revoked:removeGrowth});
+   }
+   await growthPanel.open();
+  }catch{if(current())notice('Could not open Leads. Refresh the portal and try again.',true);}
+  finally{button.disabled=false;}
+ };
+ growthEntry=button;
+ $('openBrokerMarketing').before(button);
+}
 const settingsDialog=$('brokerSettings');
 const gmailButton=$('brokerGmailAction');
 const gmailStatus=$('brokerGmailStatus');
@@ -144,6 +183,7 @@ gmailButton.onclick=()=>busyRun(null,async()=>{
 });
 let recoveryOwner=null,brokerSigningOut=false;
 function clearBrokerSession(){
+ removeGrowth();
  if(user)clearWorkspace(user.id);
  fileRequest++;user=null;profile=null;recoveryOwner=null;
  document.documentElement.style.display='none';document.body.inert=true;
@@ -161,7 +201,7 @@ db.auth.onAuthStateChange?.((event,session)=>{
  $('brokerRecovery').hidden=false;
  gate();notice('',false,true);
 });
-function gate(){if(!authorized())clearLenderDirectory();if(!authorized()&&settingsDialog.open)settingsDialog.close(); $('loginPanel').hidden=authorized();$('appView').hidden=!authorized();$('logout').hidden=!authorized();$('brokerBell').hidden=!authorized();if(!authorized())$('brokerBellPanel').hidden=true; }
+function gate(){if(!authorized()){removeGrowth();clearLenderDirectory();}if(!authorized()&&settingsDialog.open)settingsDialog.close(); $('loginPanel').hidden=authorized();$('appView').hidden=!authorized();$('logout').hidden=!authorized();$('brokerBell').hidden=!authorized();if(!authorized())$('brokerBellPanel').hidden=true; }
 async function loadIdentity(){
  const {data,error}=await db.auth.getUser();
  if(recoveryOwner)return;
@@ -170,6 +210,7 @@ async function loadIdentity(){
  gate();
  if(user&&!authorized())notice('Your Supabase account is not an active Broker account. Please contact VFC Admin.',true,true);
  if(authorized()){
+  void registerGrowth().catch(()=>{});
   $('welcome').textContent='Welcome, '+(profile.full_name||user.email?.split('@')[0]||'Broker')+'.';$('accountEmail').textContent=user.email||'';
   const saved=readWorkspace();restoringWorkspace=true;
   try{

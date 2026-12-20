@@ -81,16 +81,22 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
     };
   }
 
-  function open({id, broker = null, ai, delivery, approvalDeals = [], loadApprovals}) {
+  function open({id, broker = null, ai, delivery, approvalDeals = [], loadApprovals, initialCopy = null}) {
     if (!id || (broker && !broker.name) || document.querySelector('.vfc-marketing[open]')) return;
     const storageKey = 'vfc-newsletter-v1:' + (broker ? 'broker:' : 'admin:') + id;
+    // A campaign opens as a new, unsent issue. Do not carry over addresses,
+    // a previous draft ID, audience selections, or caller-supplied identity.
+    const campaignCopy = broker && initialCopy ? Object.fromEntries(
+      ['subject','preheader','title','intro','firstTitle','firstBody','secondTitle','secondBody']
+        .map(key => [key,String(initialCopy[key] || '')])
+    ) : null;
     let saved;
-    try { saved = JSON.parse(localStorage.getItem(storageKey) || 'null'); } catch {}
+    if (!campaignCopy) try { saved = JSON.parse(localStorage.getItem(storageKey) || 'null'); } catch {}
     let signup = broker ? brokerDetails(broker) : {};
     let contactDefaults = {...signup};
     const touchedContacts = new Set();
     const contactFields = broker ? ['brokerAddress'] : [];
-    const draft = brokerIssue({...defaults(broker), ...contactDefaults, ...saved}, broker);
+    const draft = brokerIssue({...defaults(broker), ...contactDefaults, ...saved, ...campaignCopy}, broker);
     if (saved) draft.layout = newsletterLayout(saved.layout);
     const dialog = document.createElement('dialog');
     dialog.className = 'vfc-marketing mk-studio' + (broker ? ' mk-broker' : '');
@@ -1228,6 +1234,12 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
     document.body.append(dialog);
     updatePreview();
     dialog.showModal();
+    if (campaignCopy) {
+      markEdited();
+      copyFields.open = true;
+      status.textContent = 'Review this new issue before saving it to Drafts.';
+      previewDraft();
+    }
     void checkAi();
     tab('composer');
     void refreshWorkspace().catch(error => { workspaceStatus.textContent = error.message || 'Marketing workspace unavailable.'; });
