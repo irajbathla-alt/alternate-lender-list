@@ -95,3 +95,26 @@ test('Inline source citations still require an exact retrieved URL',async()=>{
  ]}});
  assert.equal(r.data.leads.length,1);assert.equal(r.data.leads[0].source,result.source);
 });
+
+import {contactDetails} from '../supabase/functions/vfc-growth/handler.mjs';
+import {priority,photoUrl} from '../broker/growth-tools.js';
+test('contacts require a retrieved same-site page and a general mailbox',()=>{
+  const row={...result,contact_source:result.website+'contact',phone:'604 222 3333',email:'info@coffee.sample.ca'};
+  const sources=new Set([row.contact_source]);
+  assert.deepEqual(contactDetails(row,new Set()),{});
+  assert.deepEqual(contactDetails({...row,website:result.source},sources),{});
+  assert.deepEqual(contactDetails(row,sources),{phone:'+16042223333',url:row.contact_source,email:row.email});
+  assert.equal(contactDetails({...row,email:'owner.name@coffee.sample.ca'},sources).email,'');
+});
+test('activity score reflects recency and public contact evidence',()=>{
+  const row={...result,signal:'expansion',contact:{url:result.website,phone:'+16042223333'}};
+  assert.equal(priority(row,+now).score,100);
+  assert.equal(priority({...row,event_date:null,contact:{}},+now).score,55);
+  assert.equal(priority({signal:'operating'},+now).score,10);
+});
+test('campaign photos are restricted to the newsletter image bucket',()=>{
+  const src='https://wyejyzxecvvspdruryzh.supabase.co/storage/v1/object/public/vfc-newsletter-images/sample.jpg';
+  assert.equal(photoUrl(src),src);
+  assert.equal(photoUrl(src.replace('supabase.co','other.test')),'');
+  assert.equal(photoUrl(src.replace('newsletter-images','other')),'');
+});

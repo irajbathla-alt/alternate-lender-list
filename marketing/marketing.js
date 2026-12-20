@@ -87,7 +87,7 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
     // A campaign opens as a new, unsent issue. Do not carry over addresses,
     // a previous draft ID, audience selections, or caller-supplied identity.
     const campaignCopy = broker && initialCopy ? Object.fromEntries(
-      ['subject','preheader','title','intro','firstTitle','firstBody','secondTitle','secondBody']
+      ['subject','preheader','title','intro','firstTitle','firstBody','secondTitle','secondBody','heroImage','heroAlt']
         .map(key => [key,String(initialCopy[key] || '')])
     ) : null;
     let saved;

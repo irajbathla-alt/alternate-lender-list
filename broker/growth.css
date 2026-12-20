@@ -1,10 +1,10 @@
 #vfc-growth{
   --vg-ink:#252625;--vg-fade:#646760;--vg-line:#dedfdb;--vg-paper:#f6f7f5;
-  padding:0;border:0;border-radius:18px;width:min(940px,94vw);max-width:none;
+  padding:0;border:0;border-radius:18px;margin:auto;position:fixed;inset:0;width:min(880px,94vw);max-width:none;
   height:min(800px,90dvh);max-height:none;background:var(--vg-paper);color:var(--vg-ink);
   box-shadow:0 26px 95px #0003;font:400 14px/1.5 'DM Sans',Arial,sans-serif;text-align:left;overflow:hidden;
 }
-#vfc-growth::backdrop{background:rgba(22,23,22,.46)}
+#vfc-growth::backdrop{background:rgba(22,23,22,.56)}
 #vfc-growth[open]{display:flex;flex-direction:column}
 body:has(#vfc-growth[open]){overflow:hidden}
 #vfc-growth [hidden]{display:none!important}
@@ -78,8 +78,8 @@ body:has(#vfc-growth[open]){overflow:hidden}
   #vfc-growth .vg-fields button{padding:6px 8px}
 }
 @media(max-width:680px){
-  #vfc-growth{width:100vw;height:100dvh;max-width:100%;border-radius:0}
-  #vfc-growth header{padding:18px 16px}
+  #vfc-growth{width:calc(100vw - 24px);height:min(780px,90dvh);border-radius:16px}
+  #vfc-growth header{padding:14px 16px}
   #vfc-growth h2{font-size:27px}
   #vfc-growth header small{font-size:8px}
   #vfc-growth nav{justify-content:space-around;gap:4px;padding:0 8px}
@@ -119,3 +119,16 @@ body:has(#vfc-growth[open]){overflow:hidden}
 #vfc-growth .vg-limit{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
 #vfc-growth .vg-limit label{display:flex;align-items:center;gap:10px}
 #vfc-growth .vg-limit select{width:69px;min-height:36px;padding:6px 8px}
+#vfc-growth .vg-art{display:flex;align-items:center;gap:8px;margin-top:12px}
+#vfc-growth .vg-art input{min-height:0;width:16px;height:16px;accent-color:#252625}
+#vfc-growth .vg-daily{padding:12px 14px;border:1px solid #dedfdb;border-radius:11px;background:white;margin-top:14px}
+#vfc-growth .vg-daily summary{font-weight:600;font-size:13px;cursor:pointer}
+#vg-state{float:right;background:#eef0ed;border-radius:8px;padding:2px 9px;font-size:11px}
+#vfc-growth .vg-daily p{margin:10px 0}
+#vfc-growth .vg-contact{display:grid;justify-items:start;font-size:12px;gap:6px;margin:0 0 14px}
+#vfc-growth .vg-visual{display:grid;grid-template-columns:minmax(125px,32%) 1fr;align-items:center;gap:18px;background:#f6f7f5;padding:14px;margin:0 0 14px;border-radius:10px}
+#vfc-growth .vg-visual canvas,#vfc-growth .vg-email img{width:100%;height:auto;border-radius:6px}
+#vfc-growth .vg-visual p{margin:6px 0 12px}
+#vfc-growth .vg-visual small{display:block;margin-top:6px}
+#vfc-growth .vg-visual button{margin:0 5px 6px 0}
+@media(max-width:540px){#vfc-growth .vg-visual{grid-template-columns:1fr;gap:10px}#vfc-growth .vg-visual canvas{max-width:225px;justify-self:center}}

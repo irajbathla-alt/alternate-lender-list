@@ -1,8 +1,9 @@
+import {priority,photoUrl,drawGraphic} from './growth-tools.js?v=1';
 // Loaded only after vfc_growth_access returns true. Database access and AI
 // requests independently recheck the signed-in user on the server.
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
-styles.href = new URL('./growth.css?v=4',import.meta.url).href;
+styles.href = new URL('./growth.css?v=6',import.meta.url).href;
 document.head.append(styles);
 
 const provinces = ['BC','AB','SK','MB','ON','QC','NB','NS','PE','NL','YT','NT','NU'];
@@ -70,10 +71,15 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
           <button type="submit" class="vg-primary">Find Leads</button>
         </div>
         <div class="vg-limit"><label>Business Limit<select name="businessLimit"><option>10</option><option>25</option><option selected>50</option></select></label><button type="button" id="vg-stop" hidden>Stop Search</button></div>
+        <label class="vg-art" hidden><input type="checkbox" name="artwork" checked>Include AI Photo in Newsletter &amp; Graphic</label>
         <p id="vg-hint"></p>
       </form>
       <div role="status" aria-live="polite" class="vg-status"></div>
-      <section data-pane="find"><label class="vg-recent" hidden>Recent Searches<select aria-label="Recent Searches"></select></label><div id="vg-results"></div></section>
+      <section data-pane="find">
+        <details class="vg-daily"><summary>Daily Lead Search <span id="vg-state">Off</span></summary>
+          <p id="vg-schedule"></p><p>Runs at 8 AM Vancouver time using your OpenAI API. Saves new businesses privately. No email is sent.</p>
+          <div class="vg-actions"><button data-enable>Schedule This Market</button><button data-pause hidden>Pause</button></div>
+        </details><label class="vg-recent" hidden>Recent Searches<select aria-label="Recent Searches"></select></label><div id="vg-results"></div></section>
       <section data-pane="saved" hidden>
         <div class="vg-stats"></div><div class="vg-filter"><label>Search Saved Leads<input type="search" placeholder="Business, city or industry" maxlength="150"></label>
         <label>Stage<select><option value="all">All Active Leads</option><option value="due">Due or Overdue</option>${options(stages)}</select></label>
@@ -110,13 +116,33 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
   const unsaved = new Map(), postEdits = new Map();
   const setStatus=(message='',bad=false)=>{status.textContent=message;status.classList.toggle('vg-error',bad);};
   const market=()=>({city:fields.city.value.trim(),province:fields.province.value,industry:fields.industry.value.trim()});
+  let daily=null;
+  function scheduleUI(){
+    const enabled=daily?.enabled===true;
+    q('#vg-state').textContent=enabled?'On':'Off';
+    q('[data-enable]').textContent=enabled?'Change Market':daily?'Resume With Current Market':'Schedule This Market';
+    q('[data-pause]').hidden=!enabled;
+    q('#vg-schedule').textContent=daily?title(daily)+' · '+signals[daily.signal]+' · Up to '+daily.cap+
+      (daily.last_day?' · Last run '+daily.last_day+' · '+daily.progress+' · '+daily.added+' saved':''):'Choose your market and limit above to enable one daily search.';
+  }
+  async function schedule(enabled){
+    const values=enabled?{enabled,...market(),signal:fields.signal.value,cap:Number(fields.businessLimit.value)}:{enabled:false};
+    if(enabled&&(!form.reportValidity()||!confirm('Run '+title(values)+' · '+signals[values.signal]+' daily at 8 AM Vancouver time? Up to '+values.cap+' businesses per day using your OpenAI API.'))){setStatus();return;}
+    const table=db.from('vfc_growth_daily');
+    const request=daily?table.update(values).eq('broker_id',daily.broker_id):table.insert(values);
+    const {data,error}=await request.select('*').single();
+    if(error||!data)throw Error('Could not change the schedule. Refresh and retry.');
+    daily=data;scheduleUI();setStatus(enabled?'Daily search enabled.':'Daily search paused.');
+  }
+  q('[data-enable]').onclick=()=>void run('Saving schedule…',()=>schedule(true));
+  q('[data-pause]').onclick=()=>void run('Pausing…',()=>schedule(false));
   function setMarket(row) {
     for (const name of ['city','province','industry']) fields[name].value=row[name];
     if (products.includes(row.product)) fields.product.value=row.product;
   }
   function explain(){
     q('#vg-hint').textContent=page==='campaign'
-      ? 'Create LinkedIn, Instagram and newsletter drafts for this market. No contact details are used.'
+      ? 'Includes a downloadable graphic. AI photos use your API and have a public image link.'
       : (fields.signal.value==='operating'?'Search public business pages.':'Search for recent openings or expansions within six months.')+' Review the linked evidence before outreach.';
   }
   function switchPage(name) {
@@ -125,6 +151,7 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
     dialog.querySelectorAll('[data-pane]').forEach(el=>el.hidden=el.dataset.pane!==name);
     form.hidden=name==='saved';
     q('#vg-signal').hidden=name!=='find';
+    q('.vg-art').hidden=name!=='campaign';
     q('.vg-limit').hidden=name!=='find';
     q('#vg-product').hidden=name!=='campaign';
     switchButton();
@@ -164,6 +191,11 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
     return data;
   }
   async function refresh() {
+    const setting=await db.from('vfc_growth_daily').select('*').maybeSingle();
+    if(!current())return;
+    daily=Array.isArray(setting.data)?null:setting.data;
+    scheduleUI();
+    if(setting.error)q('#vg-state').textContent='Unavailable';
     const items=[];
     for(let start=0;;start+=250){
       const {data,error}=await db.from('vfc_growth_prospects').select('*').order('created_at',{ascending:false}).order('id').range(start,start+249);
@@ -187,12 +219,24 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
     q('#vg-count').textContent=count?String(count):'';
   }
   function leadCard(row,controls) {
+    const {score,reason}=priority(row);
+    const contact=row.contact||{};
+    const phone=/^\+1\d{10}$/.test(contact.phone||'')?contact.phone:'';
+    const inbox=String(contact.email||'');
+
     const label={opening:'Opening',expansion:'Expansion',operating:'Operating'}[row.signal];
     return `<article class="vg-lead">
       <div class="vg-lead-head"><span>${esc(label)}${row.event_date?' · '+esc(eventTime(row.event_date)):''}</span><small>${esc(row.city)}, ${esc(row.province)}</small></div>
       <h3>${esc(row.business)}</h3><p class="vg-industry-label">${esc(row.industry)}</p>
       <p class="vg-evidence">${esc(row.evidence)}</p>
       <div class="vg-links">Source ${sourceLink(row.source)}${row.website&&row.website!==row.source?sourceLink(row.website,'Website'):''}</div>
+      <details class="vg-idea"><summary>Opportunity Score · ${score}/100</summary><p>${esc(reason)}. Research priority only. Financing need and creditworthiness are unknown.</p></details>
+      <div class="vg-contact">
+      ${contact.url&&sourceLink(contact.url)?`<strong>Public Business Contact</strong>
+      ${phone?'<a href="tel:'+phone+'">'+phone+'</a>':''}
+      ${inbox?'<span>'+esc(inbox)+'</span>':''}
+      ${sourceLink(contact.url,'Check Contact Source')}<small>Check accuracy and permission before contact.</small>`:''}
+      <button type="button" data-lookup="${esc(key(row))}">${contact.url?'Refresh Contact':'Find Contact'}</button></div>
       <details class="vg-idea"><summary>Conversation Starter</summary><p>${esc(conversation(row))}</p></details>
       ${controls}
     </article>`;
@@ -211,20 +255,43 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
       <button data-use-market>Draft Campaign</button></div>`+
       (rows.length?'<div class="vg-grid">'+rows.map((row,index)=>{
         const existing=known.get(key(row));
-        return leadCard(row,`<div class="vg-actions">${existing?
+        return leadCard(existing||row,`<div class="vg-actions">${existing?
           '<button data-jump="'+index+'">'+esc(stages[existing.stage])+' · View</button>':
           '<button data-save="'+index+'" class="vg-primary">Save Lead</button>'}</div>`);
       }).join('')+'</div>':empty('No Matching Sources Found','Try another industry, a nearby city or all operating businesses.'));
   }
   async function saveLead(row,batch=false) {
-    const {business,city,province,industry,signal,event_date,evidence,source,website}=row;
-    const {data,error}=await db.from('vfc_growth_prospects').insert({business,city,province,industry,signal,event_date,evidence,source,website}).select('*').single();
+    const {business,city,province,industry,signal,event_date,evidence,source,website,contact={}}=row;
+    const {data,error}=await db.from('vfc_growth_prospects').insert({business,city,province,industry,signal,event_date,evidence,source,website,contact}).select('*').single();
     if(error?.code==='23505'){
       await refresh();setStatus('This business is already saved.');return;
     }
     if(error||!data)throw Error('Could not save this business. Try again.');
     library.unshift(data);drawCount();if(batch)return;drawResults();setStatus('Saved '+data.business+'.');
   }
+  dialog.addEventListener('click',event=>{
+    const btn=event.target.closest('[data-lookup]');
+    if(!btn)return;
+    const id=btn.dataset.lookup;
+    const savedRow=library.find(r=>key(r)===id),result=lastSearch?.rows.find(r=>key(r)===id);
+    const row=savedRow||result;
+    if(!row)return;
+    void run('Checking the official business contact page…',async()=>{
+      btn.textContent='Checking…';
+      try{
+        const {business,city,province,industry}=row;
+        const {contact}=await invoke({action:'contact',business,city,province,industry});
+        if(!contact?.url){setStatus('No public business contact found on a matching source.');btn.textContent='No Match · Retry';return;}
+        if(savedRow){
+          const reply=await db.from('vfc_growth_prospects').update({contact}).eq('id',savedRow.id).select('id').single();
+          if(reply.error||!reply.data)throw Error('Unable to save the contact.');
+          savedRow.contact=contact;
+        }
+        if(result)result.contact=contact;
+        drawResults();drawSaved();setStatus(savedRow?'Business contact updated.':'Save the lead to keep this contact.');
+      }finally{if(btn.textContent==='Checking…')btn.textContent='Find Contact';}
+    });
+  });
   function drawSaved(){
     const query=filter.value.trim().toLowerCase();
     const active=library.filter(r=>r.stage!=='archived');
@@ -273,14 +340,27 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
     const social=channel!=='newsletter';
     copy.innerHTML=`<div class="vg-campaign">
       <div class="vg-summary"><div><strong>${esc(title(selected))}</strong><p>${esc(selected.product)} · Draft</p></div></div>
+      <div class="vg-visual"><canvas aria-label="Campaign graphic"></canvas><div><strong>Campaign Artwork</strong>
+        <p>Use the 1080 × 1350 graphic on social media. The photo also appears in your newsletter.</p>
+        <button data-download>Download Graphic</button><button data-photo>${photoUrl(n.heroImage)?'Replace Photo':'Generate Photo'}</button>
+        <small>AI photos use your API and have a public link.</small></div></div>
       <div class="vg-channels">${Object.entries(channels).map(([key,label])=>'<button data-channel="'+key+'" aria-pressed="'+(key===channel)+'">'+label+'</button>').join('')}</div>
       ${social?`<textarea rows="10" class="vg-post" aria-label="${channels[channel]} draft">${esc(post)}</textarea>
       <div class="vg-actions"><button class="vg-primary" data-copy>Copy Post</button><p>Your edits stay here until you close this page.</p></div>`:
-      `<div class="vg-email"><small>Subject</small><strong>${esc(n.subject)}</strong><p>${esc(n.preheader)}</p>
+      `<div class="vg-email">${photoUrl(n.heroImage)?'<img src="'+esc(photoUrl(n.heroImage))+'" alt="Newsletter photo">':''}<small>Subject</small><strong>${esc(n.subject)}</strong><p>${esc(n.preheader)}</p>
         <h3>${esc(n.title)}</h3><p>${esc(n.intro)}</p><strong>${esc(n.firstTitle)}</strong><p>${esc(n.firstBody)}</p>
         <strong>${esc(n.secondTitle)}</strong><p>${esc(n.secondBody)}</p></div>
         <div class="vg-actions"><button data-newsletter class="vg-primary">Open in Marketing</button><p>Review and save a new draft. No recipients are selected.</p></div>`}
       </div>`;
+    const canvas=q('.vg-visual canvas');
+    drawGraphic(canvas,selected,()=>{if(canvas.isConnected)setStatus('The photo could not load. A text graphic is available.',true);});
+  }
+  async function addPhoto(c){
+    const scene='A fictional independent '+c.industry+' business in '+c.city+', '+c.province+', Canada. Show daily operations and authentic equipment. Premium black and white editorial photograph.';
+    const {data,error}=await db.functions.invoke('vfc-marketing-ai',{body:{action:'artwork',scene}});
+    if(error||!photoUrl(data?.heroImage))throw Error('Photo unavailable. Your copy and text graphic are ready.');
+    c.content.newsletter.heroImage=photoUrl(data.heroImage);
+    c.content.newsletter.heroAlt=c.industry+' · illustrative business scene';
   }
   function useMarket(row) {
     setMarket(row);switchPage('campaign');selected=null;drawCampaign();
@@ -290,11 +370,17 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
   async function createCampaign(target,product) {
     const {campaign}=await invoke({action:'campaign',...target,product});
     if(!campaign?.content?.newsletter?.subject)throw Error('Could not prepare this campaign.');
+    let warning='';
+    if(fields.artwork.checked){
+      setStatus('Creating the newsletter photo and social graphic…');
+      try{await addPhoto(campaign);}catch(e){warning=e.message;}
+    }
+    if(!current())return;
     selected=campaign;channel='linkedin';
     const {data,error}=await db.from('vfc_growth_campaigns').insert(campaign).select('*').single();
     if(data&&!error){campaigns=[data,...campaigns].slice(0,25);selected=data;}
     drawCampaign();
-    setStatus(error||!data?'Drafts created, but history could not be saved. Copy them before leaving.':'Drafts saved. Nothing has been sent or posted.',!!error||!data);
+    setStatus(error||!data?'Drafts created, but history could not be saved. Copy them before leaving.':warning||'Drafts saved. Nothing has been sent or posted.',!!error||!data||!!warning);
     reveal(status);
   }
   function reveal(target) {
@@ -304,6 +390,16 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
   }
   function close(){if(dialog.open)dialog.close();}
   q('.vg-close').onclick=close;
+  const outside=event=>{
+    const r=dialog.getBoundingClientRect();
+    return event.target===dialog && (event.clientX<r.left || event.clientX>r.right || event.clientY<r.top || event.clientY>r.bottom);
+  };
+  let backdropPress=false;
+  dialog.addEventListener('pointerdown',event=>{backdropPress=outside(event);});
+  dialog.addEventListener('click',event=>{
+    if(backdropPress && outside(event))close();
+    backdropPress=false;
+  });
   dialog.querySelectorAll('[data-tab]').forEach(el=>el.onclick=()=>switchPage(el.dataset.tab));
   fields.signal.onchange=explain;
   fields.industry.addEventListener('focus',()=>fields.industry.select());
@@ -394,13 +490,13 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
     filter.value='';stage.value=b.dataset.stage;drawSaved();setStatus();
   };
   q('.vg-export').onclick=()=>void run('Preparing file…',async()=>{
-    const columns=['business','city','province','industry','signal','event_date','evidence','source','website','stage','follow_up_on','note'];
+    const columns=['business','opportunity_score','business_phone','business_email','contact_source','city','province','industry','signal','event_date','evidence','source','website','stage','follow_up_on','note'];
     const cell=value=>{
       let s=String(value??'');
       if(/^\s*[=+@-]/.test(s))s="'"+s;
       return '"'+s.replaceAll('"','""')+'"';
     };
-    const csv=[columns.join(','),...visible.map(r=>columns.map(k=>cell(r[k])).join(','))].join('\r\n');
+    const csv=[columns.join(','),...visible.map(r=>columns.map(k=>cell(({opportunity_score:priority(r).score,business_phone:r.contact?.phone,business_email:r.contact?.email,contact_source:r.contact?.url})[k]??r[k])).join(','))].join('\r\n');
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
     a.download='VFC-leads-'+today()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
@@ -445,6 +541,21 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
   copy.onclick=async event=>{
     const button=event.target.closest('button');
     if(!button||!selected)return;
+    if(button.hasAttribute('data-download')){
+      const canvas=q('.vg-visual canvas');
+      if(!canvas.dataset.ready){setStatus('Wait for the photo to finish loading.');return;}
+      const link=document.createElement('a');link.download='VFC-Campaign.png';link.href=canvas.toDataURL('image/png');link.click();return;
+    }
+    if(button.hasAttribute('data-photo')){
+      await run('Creating campaign artwork…',async()=>{
+        const issue=structuredClone(selected);await addPhoto(issue);
+        if(issue.id){
+          const reply=await db.from('vfc_growth_campaigns').update({content:issue.content}).eq('id',issue.id).select('id').single();
+          if(reply.error||!reply.data)throw Error('Could not save the artwork.');
+        }
+        selected.content=issue.content;drawCampaign();setStatus('Photo added to graphic and newsletter.');
+      });return;
+    }
     if(button.dataset.channel){channel=button.dataset.channel;drawCampaign();setStatus();return;}
     if(button.hasAttribute('data-copy')){
       const area=q('.vg-post');
