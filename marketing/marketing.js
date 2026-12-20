@@ -200,10 +200,10 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
         <p class="mk-sender"></p><div class="mk-send-inbox mk-inbox-card" hidden><p class="mk-preview-subject"></p><p class="mk-inbox-snippet"></p><p class="mk-inbox-review" role="status" hidden></p></div>
         <details class="mk-send-preview" hidden><summary>Preview saved newsletter</summary>${broker ? '<div class="mk-inline-preview" role="region" aria-label="Saved newsletter preview" tabindex="0"></div>' : '<iframe title="Saved newsletter preview" sandbox></iframe>'}</details>
         <label>Find a subscriber<input type="search" name="query" placeholder="Name or email"></label>
-        <div class="mk-selection"><span role="status">0 selected</span>${broker ? '<button type="button" class="mk-select-all" disabled>Select all</button>' : ''}<button type="button" class="mk-clear" disabled>Clear selection</button></div>
-        ${broker ? '<p class="mk-selection-note" role="status" hidden></p>' : ''}
+        <div class="mk-selection"><span role="status">0 selected</span><button type="button" class="mk-select-all" disabled>Select all</button><button type="button" class="mk-clear" disabled>Clear selection</button></div>
+        <p class="mk-selection-note" role="status" hidden></p>
         <div class="mk-clients" aria-label="Newsletter recipients"></div>
-        <button type="submit" disabled>Send newsletter</button>${broker ? '<button type="button" class="mk-pause" hidden>Pause after this group</button>' : ''}<p class="mk-delivery-status" role="status"></p>
+        <button type="submit" disabled>Send newsletter</button><button type="button" class="mk-pause" hidden>Pause after this group</button><p class="mk-delivery-status" role="status"></p>
       </form></section>
       <section class="mk-panel" data-panel="drafts" hidden><h3>Saved newsletters</h3><button type="button" class="mk-new">New draft</button><div class="mk-draft-list"></div></section>
       <section class="mk-panel" data-panel="audience" hidden><div class="mk-audience">
@@ -571,7 +571,7 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
     const recipients = new Set();
     let currentId = null;
     let currentVersion = null;
-    const limit = broker ? 200 : 10;
+    const limit = 200;
     const selectAll = deliveryForm.querySelector('.mk-select-all');
     const selectionNote = deliveryForm.querySelector('.mk-selection-note');
     const queryInput = deliveryForm.elements.namedItem('query');
@@ -651,7 +651,7 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
       if (identityLabel) identityLabel.hidden = name !== 'composer';
       for (const button of dialog.querySelectorAll('[data-tab]')) button.setAttribute('aria-pressed', String(button.dataset.tab === name));
       for (const panel of dialog.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== name;
-      if (broker && name === 'send') updateSelection();
+      if (name === 'send') updateSelection();
     }
     for (const button of dialog.querySelectorAll('[data-tab]')) button.onclick = () => tab(button.dataset.tab);
 
@@ -845,27 +845,25 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
     }
 
     function updateSelection() {
-      selectedCount.textContent = broker ? recipients.size + ' of ' + limit + ' selected' : recipients.size + ' selected · up to ' + limit;
+      selectedCount.textContent = recipients.size + ' of ' + limit + ' selected';
       clear.disabled = pending || !recipients.size;
       const unsaved = dirty && currentId && currentId === draftSelect.value;
-      if (broker) {
-        const boxes = clientsRoot.querySelectorAll('input');
-        const checked = clientsRoot.querySelectorAll('input:checked').length;
-        const filtered = !!queryInput.value.trim();
-        const room = limit - recipients.size;
-        const available = boxes.length - checked;
-        selectAll.disabled = pending || !available || !room;
-        selectAll.textContent = available > room && room ? 'Select first ' + room : filtered ? 'Select all matches' : 'Select all';
-        const notes = [];
-        if (filtered) notes.push(boxes.length + ' matching.' + (recipients.size > checked ? ' ' + (recipients.size - checked) + ' selected outside this search.' : ''));
-        if (available > room) notes.push(room ? 'Search to narrow the list or select the first '+room+' available.' : 'Selection full. Uncheck someone to add another subscriber.');
-        if (unsaved) notes.push('Update this draft in Composer before sending.');
-        selectionNote.textContent = notes.join(' ');
-        selectionNote.hidden = !notes.length;
-      }
-      send.disabled = pending || !recipients.size || !draftSelect.value || !!(broker && (unsaved || !workspace.brokerSender ||
+      const boxes = clientsRoot.querySelectorAll('input');
+      const checked = clientsRoot.querySelectorAll('input:checked').length;
+      const filtered = !!queryInput.value.trim();
+      const room = limit - recipients.size;
+      const available = boxes.length - checked;
+      selectAll.disabled = pending || !available || !room;
+      selectAll.textContent = available > room && room ? 'Select first ' + room : filtered ? 'Select all matches' : 'Select all';
+      const notes = [];
+      if (filtered) notes.push(boxes.length + ' matching.' + (recipients.size > checked ? ' ' + (recipients.size - checked) + ' selected outside this search.' : ''));
+      if (available > room) notes.push(room ? 'Search to narrow the list or select the first '+room+' available.' : 'Selection full. Uncheck someone to add another subscriber.');
+      if (unsaved) notes.push('Update this draft in Composer before sending.');
+      selectionNote.textContent = notes.join(' ');
+      selectionNote.hidden = !notes.length;
+      send.disabled = pending || !recipients.size || !draftSelect.value || !!unsaved || !!(broker && (!workspace.brokerSender ||
         !brokerReady(workspace.drafts.find(item=>item.id===draftSelect.value)?.content)));
-      send.textContent = pending && broker ? 'Sending…' : recipients.size ? 'Send newsletter (' + recipients.size + ')' : 'Send newsletter';
+      send.textContent = pending ? 'Sending…' : recipients.size ? 'Send newsletter (' + recipients.size + ')' : 'Send newsletter';
     }
 
     function renderWorkspace() {
@@ -1016,18 +1014,16 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
         } finally { loading = false; }
       };
     }
-    if (broker) {
-      selectAll.onclick = () => {
-        if (pending) return;
-        for (const box of clientsRoot.querySelectorAll('input:not(:checked)')) {
-          if (recipients.size >= limit) break;
-          recipients.add(box.value);
-          box.checked = true;
-        }
-        updateSelection();
-        deliveryStatus.textContent = '';
-      };
-    }
+    selectAll.onclick = () => {
+      if (pending) return;
+      for (const box of clientsRoot.querySelectorAll('input:not(:checked)')) {
+        if (recipients.size >= limit) break;
+        recipients.add(box.value);
+        box.checked = true;
+      }
+      updateSelection();
+      deliveryStatus.textContent = '';
+    };
     draftSelect.addEventListener('change',() => { deliveryStatus.textContent = ''; updateSendPreview(); showClients(); });
     queryInput.addEventListener('input',showClients);
     clear.onclick = () => {
@@ -1055,57 +1051,52 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
     const beforeLeaving = event => { event.preventDefault(); event.returnValue = ''; };
     // Store only opaque IDs and counts for an interrupted campaign in this tab.
     function rememberProgress() {
-      if (!broker) return;
       try {
         if (priorSend.complete) sessionStorage.removeItem(progressKey);
         else sessionStorage.setItem(progressKey, JSON.stringify(priorSend));
       } catch {}
     }
-    if (broker) {
-      pause.onclick = () => {
-        pauseRequested = true;
-        pause.disabled = true;
-        endWait?.();
-      };
-      try {
-        const saved = JSON.parse(sessionStorage.getItem(progressKey) || 'null');
-        if (saved?.requestId && Array.isArray(saved.audienceIds) && saved.audienceIds.length <= limit &&
-            saved.offset >= 0 && saved.offset < saved.audienceIds.length) priorSend = saved;
-      } catch {}
-      restore.type = 'button';
-      restore.className = 'mk-clear mk-restore';
-      restore.hidden = !priorSend;
-      restore.textContent = 'Review interrupted send';
-      draftSelect.closest('label').before(restore);
-      restore.onclick = () => {
-        const item = workspace.drafts.find(item=>item.id===priorSend.draftId);
-        const active = new Set(workspace.audience.map(row=>row.id));
-        if (!item || item.updated_at !== priorSend.draftVersion || priorSend.audienceIds.some(id=>!active.has(id))) {
-          deliveryStatus.textContent = 'The saved draft or audience changed. Review Send History before starting again.';
-          return;
-        }
-        draftSelect.value = item.id;
-        recipients.clear();
-        for (const id of priorSend.audienceIds) recipients.add(id);
-        queryInput.value = '';
-        showClients();
-        updateSendPreview();
-        deliveryStatus.textContent = priorSend.offset + ' of ' + recipients.size + ' processed. Confirm the same selection to resume.';
-      };
-    }
+    pause.onclick = () => {
+      pauseRequested = true;
+      pause.disabled = true;
+      endWait?.();
+    };
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(progressKey) || 'null');
+      if (saved?.requestId && Array.isArray(saved.audienceIds) && saved.audienceIds.length <= limit &&
+          saved.offset >= 0 && saved.offset < saved.audienceIds.length) priorSend = saved;
+    } catch {}
+    restore.type = 'button';
+    restore.className = 'mk-clear mk-restore';
+    restore.hidden = !priorSend;
+    restore.textContent = 'Review interrupted send';
+    draftSelect.closest('label').before(restore);
+    restore.onclick = () => {
+      const item = workspace.drafts.find(item=>item.id===priorSend.draftId);
+      const active = new Set(workspace.audience.map(row=>row.id));
+      if (!item || item.updated_at !== priorSend.draftVersion || priorSend.audienceIds.some(id=>!active.has(id))) {
+        deliveryStatus.textContent = 'The saved draft or audience changed. Review Send History before starting again.';
+        return;
+      }
+      draftSelect.value = item.id;
+      recipients.clear();
+      for (const id of priorSend.audienceIds) recipients.add(id);
+      queryInput.value = '';
+      showClients();
+      updateSendPreview();
+      deliveryStatus.textContent = priorSend.offset + ' of ' + recipients.size + ' processed. Confirm the same selection to resume.';
+    };
 
     function lockDelivery(busy) {
       pending = busy;
       queryInput.disabled = draftSelect.disabled = busy;
-      if (broker) {
-        addAddress.disabled = busy;
-        restore.hidden = busy || !priorSend || priorSend.complete;
-        pause.hidden = !busy || recipients.size <= 10;
-        pause.disabled = false;
-        for (const button of dialog.querySelectorAll('.mk-close,[data-tab]')) button.disabled = busy;
-        if (busy) window.addEventListener('beforeunload',beforeLeaving);
-        else window.removeEventListener('beforeunload',beforeLeaving);
-      }
+      if (broker) addAddress.disabled = busy;
+      restore.hidden = busy || !priorSend || priorSend.complete;
+      pause.hidden = !busy || recipients.size <= 10;
+      pause.disabled = false;
+      for (const button of dialog.querySelectorAll('.mk-close,[data-tab]')) button.disabled = busy;
+      if (busy) window.addEventListener('beforeunload',beforeLeaving);
+      else window.removeEventListener('beforeunload',beforeLeaving);
       showClients();
     }
 
@@ -1120,20 +1111,19 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
       const signature = JSON.stringify([draftId,draftVersion,audienceIds]);
       const same = priorSend?.signature === signature;
       const brokerSender = workspace.brokerSender;
-      if (broker) {
-        if (!brokerSender || !brokerReady(selected.content) || (dirty && currentId === draftId)) return;
-        if (same && priorSend.complete) {
-          deliveryStatus.textContent = 'This selection was already processed. Review Send History.';
-          return;
-        }
-        const warning = priorSend && !same && !priorSend.complete ?
-          'A different send is paused. Starting a new send could repeat messages and will replace the paused selection.\n\n' : '';
-        const action = same ? 'Resume sending' : 'Send';
-        const amount = audienceIds.length - (same ? priorSend.offset : 0);
-        if (!confirm(warning + action + ' “' + selected.content.subject + '” from ' + brokerSender + ' to ' + amount +
-          (amount === 1 ? ' subscriber?' : ' subscribers?') +
-          (amount > 10 ? '\n\nEach gets a separate email. Keep this tab open while sending.' : ''))) return;
+      if ((dirty && currentId === draftId) || (broker && (!brokerSender || !brokerReady(selected.content)))) return;
+      const sender = broker ? brokerSender : companyEmail;
+      if (same && priorSend.complete) {
+        deliveryStatus.textContent = 'This selection was already processed. Review Send History.';
+        return;
       }
+      const warning = priorSend && !same && !priorSend.complete ?
+        'A different send is paused. Starting a new send could repeat messages and will replace the paused selection.\n\n' : '';
+      const action = same ? 'Resume sending' : 'Send';
+      const amount = audienceIds.length - (same ? priorSend.offset : 0);
+      if (!confirm(warning + action + ' “' + selected.content.subject + '” from ' + sender + ' to ' + amount +
+        (amount === 1 ? ' subscriber?' : ' subscribers?') +
+        (amount > 10 ? '\n\nEach gets a separate email. Keep this tab open while sending.' : ''))) return;
       if (!same) priorSend = {signature,requestId:crypto.randomUUID(),draftId,draftVersion,audienceIds,offset:0,accepted:0};
       const campaign = priorSend;
       const total = audienceIds.length;
@@ -1147,7 +1137,7 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
         while (campaign.offset < total && !pauseRequested) {
           const started = Date.now();
           const {results,nextOffset} = await delivery({action:'send',requestId:campaign.requestId,draftId,draftVersion,audienceIds,
-            ...(broker ? {brokerSender,offset:campaign.offset} : {})});
+            offset:campaign.offset,...(broker ? {brokerSender} : {})});
           if (!Array.isArray(results) || !results.length || campaign.offset + results.length !== (nextOffset ?? total)) {
             throw Error('Could not verify this group. Check Send History before resuming.');
           }
@@ -1158,7 +1148,7 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
           rememberProgress();
           if (campaign.complete || pauseRequested) break;
           deliveryStatus.textContent = progress() + ' Keep this tab open while sending.';
-          // Allow headroom for Gmail calls made by this mailbox outside Marketing.
+          // Space out groups to leave capacity for other mail from the same sender.
           await new Promise(resolve => {
             const timer = setTimeout(resolve,Math.max(0,12500 - (Date.now() - started)));
             endWait = () => { clearTimeout(timer); resolve(); };
@@ -1169,10 +1159,10 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
         deliveryStatus.textContent = (campaign.complete ? '' : 'Paused. Confirm this selection again to resume. ') + progress() +
           (remaining ? ' Check Send History for ' + remaining + ' unconfirmed.' : '') +
           (issues.length && issues.length <= 10 ? ' ' + issues.join(', ') : '');
-        if (broker && campaign.complete) recipients.clear();
+        if (campaign.complete) recipients.clear();
       } catch (error) {
         deliveryStatus.textContent = (campaign.offset ? progress() + ' ' : '') + (error.message || 'Could not confirm delivery.') +
-          (broker ? ' Keep the same selection to resume.' : '');
+          ' Keep the same selection to resume.';
       } finally {
         try { await refreshWorkspace(); }
         catch { deliveryStatus.textContent += ' Reopen Marketing to reload Send History.'; }

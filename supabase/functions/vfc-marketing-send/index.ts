@@ -144,7 +144,7 @@ Deno.serve(async (req) => {
     const scope = broker ? "broker:" + actor : "company";
     const drafts = () => db.from("vfc_newsletter_drafts");
     const audience = () => db.from("vfc_newsletter_audience");
-    const limit = broker ? 200 : 10;
+    const limit = 200;
     const importLimit = 200;
     async function getSuppressions(emails: string[]) {
       // Bound the encoded PostgREST filter, including long addresses and plus tags.
@@ -174,7 +174,7 @@ Deno.serve(async (req) => {
         drafts().select("id,content,updated_at").eq("scope",scope).order("updated_at",{ascending:false}).limit(100),
         activePage(0),
         db.from("vfc_newsletter_deliveries").select("subject,recipient,status,created_at")
-          .eq("actor_id",actor).order("created_at",{ascending:false}).limit(broker ? 200 : 100),
+          .eq("actor_id",actor).order("created_at",{ascending:false}).limit(limit),
       ]);
       if (saved.error || contacts.error || history.error) throw Error("Workspace unavailable");
       // Repeated imports should not hide names beyond the first page.
@@ -291,7 +291,7 @@ Deno.serve(async (req) => {
       return json({draft:data});
     }
     const selection = body?.audienceIds;
-    const offset = broker ? body?.offset ?? 0 : 0;
+    const offset = body?.offset ?? 0;
     const batchSize = 10;
     if (action !== "send" || !uuid(body.requestId) || !uuid(body.draftId) || !Array.isArray(selection) ||
         selection.length < 1 || selection.length > limit || new Set(selection).size !== selection.length || !selection.every(uuid) ||
@@ -371,7 +371,7 @@ Deno.serve(async (req) => {
         results.push(...await Promise.all(emails.slice(i,i+parallel).map(deliver)));
       }
       const nextOffset = offset + ids.length < selection.length ? offset + ids.length : null;
-      return json(broker ? {results,nextOffset} : {results});
+      return json({results,nextOffset});
     } finally {
       mailer.close();
     }
