@@ -1,4 +1,4 @@
-// The file stays on the device. Only reviewed names, emails and their consent record reach the broker's audience.
+// The file stays on the device. Only reviewed names, emails and their consent record reach the active marketing audience.
 const emailPattern = /^[^\s\u0000-\u001f\u007f<>@,;"]+@[^\s\u0000-\u001f\u007f<>@,;"]+\.[^\s\u0000-\u001f\u007f<>@,;"]+$/;
 const clean = value => String(value ?? '').trim().replace(/\s+/g,' ');
 const header = value => clean(value).toLowerCase().replace(/[^a-z]/g,'');
@@ -81,9 +81,9 @@ async function readRows(file, text) {
   return data;
 }
 
-export function setupImport(root, {limit,getAudience,delivery,refreshWorkspace}) {
+export function setupImport(root, {limit,company=false,getAudience,delivery,refreshWorkspace}) {
   root.innerHTML = [
-    '<p>Import up to '+limit+' contacts at a time. Use an Email column and an optional Name column. For Excel, use the first sheet.</p>',
+    '<p>Import up to '+limit+' contacts at a time'+(company ? ' into the VFC company audience' : '')+'. Use an Email column and an optional Name column. For Excel, use the first sheet.</p>',
     '<form class="mk-import-source">',
     '<label>Paste email addresses or rows<textarea name="paste" rows="3" maxlength="120000" placeholder="One per line, or separate with commas" spellcheck="false"></textarea></label>',
     '<label>Or choose a file up to 2 MB<input type="file" name="upload" accept=".xlsx,.csv,.tsv,.txt"></label>',
@@ -94,7 +94,7 @@ export function setupImport(root, {limit,getAudience,delivery,refreshWorkspace})
     '<p class="mk-reference-note">Only import contacts who agreed to newsletters. Use a separate import for each consent date and source. Unsubscribed and removed addresses stay excluded.</p>',
     '<label>Consent date<input type="date" name="date" required></label>',
     '<label>Consent record or source<input name="note" minlength="5" maxlength="500" required></label>',
-    '<label class="mk-check"><input type="checkbox" name="confirmed" required>Everyone listed above agreed to receive my newsletters.</label>',
+    '<label class="mk-check"><input type="checkbox" name="confirmed" required>Everyone listed above agreed to receive '+(company ? 'VFC' : 'my')+' newsletters.</label>',
     '<button type="submit">Import contacts</button>',
     '<p class="mk-reference-note">This only adds subscribers. No email will be sent.</p>',
     '<p role="status" class="mk-import-result"></p></form>'

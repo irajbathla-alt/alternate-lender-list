@@ -207,7 +207,7 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
       </form></section>
       <section class="mk-panel" data-panel="drafts" hidden><h3>Saved newsletters</h3><button type="button" class="mk-new">New draft</button><div class="mk-draft-list"></div></section>
       <section class="mk-panel" data-panel="audience" hidden><div class="mk-audience">
-        ${broker ? '<details class="mk-import"><summary>Import contacts <span>Paste emails or upload Excel or CSV</span></summary><div class="mk-import-body"></div></details>' : ''}
+        <details class="mk-import"><summary>Import contacts <span>Paste emails or upload Excel or CSV</span></summary><div class="mk-import-body"></div></details>
         <form class="mk-subscribe"><h3>Add subscriber</h3>
           <label>Contact name<input name="name" maxlength="160" required></label>
           <label>Email address<input name="email" type="email" maxlength="254" required></label>
@@ -1000,19 +1000,23 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
       finally { button.disabled = false; }
     });
 
-    if (broker) {
+    {
       const box = dialog.querySelector('.mk-import');
       const root = box.querySelector('.mk-import-body');
+      let loading = false;
       box.ontoggle = async () => {
-        if (!box.open || root.querySelector('form')) return;
+        if (!box.open || loading || root.querySelector('form')) return;
+        loading = true;
         root.textContent = 'Loading contact importer…';
         try {
-          const {setupImport} = await import('./audience-import.js?v=1');
-          setupImport(root,{limit,getAudience:()=>workspace.audience,delivery,refreshWorkspace});
+          const {setupImport} = await import('./audience-import.js?v=2');
+          setupImport(root,{limit:200,company:!broker,getAudience:()=>workspace.audience,delivery,refreshWorkspace});
         } catch {
           root.textContent = 'Could not load the importer. Check your connection and reopen Import contacts.';
-        }
+        } finally { loading = false; }
       };
+    }
+    if (broker) {
       selectAll.onclick = () => {
         if (pending) return;
         for (const box of clientsRoot.querySelectorAll('input:not(:checked)')) {

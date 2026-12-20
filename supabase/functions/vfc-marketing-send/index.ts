@@ -125,7 +125,7 @@ Deno.serve(async (req) => {
     const raw = await req.text();
     if (raw.length > 180000) return json({error:"Request too large."},413);
     const body = JSON.parse(raw);
-    if (raw.length > 16000 && !(profile.role === "broker" && body?.action === "import-audience")) {
+    if (raw.length > 16000 && body?.action !== "import-audience") {
       return json({error:"Request too large."},413);
     }
     const action = body?.action;
@@ -145,6 +145,7 @@ Deno.serve(async (req) => {
     const drafts = () => db.from("vfc_newsletter_drafts");
     const audience = () => db.from("vfc_newsletter_audience");
     const limit = broker ? 200 : 10;
+    const importLimit = 200;
     async function getSuppressions(emails: string[]) {
       // Bound the encoded PostgREST filter, including long addresses and plus tags.
       const suppressed = new Set<string>();
@@ -177,7 +178,7 @@ Deno.serve(async (req) => {
       ]);
       if (saved.error || contacts.error || history.error) throw Error("Workspace unavailable");
       // Repeated imports should not hide names beyond the first page.
-      if (broker && contacts.data?.length === 500) {
+      if (contacts.data?.length === 500) {
         for (let start=500; ; start+=500) {
           const more = await activePage(start);
           if (more.error) throw more.error;
@@ -193,10 +194,9 @@ Deno.serve(async (req) => {
         brokerSender:sender,brokerSignup:broker || undefined});
     }
     if (action === "import-audience") {
-      if (!broker) return json({error:"Open Broker Marketing to import contacts."},403);
       const contacts = body.contacts;
-      if (!Array.isArray(contacts) || !contacts.length || contacts.length > limit) {
-        return json({error:"Review between 1 and 200 contacts per import."},400);
+      if (!Array.isArray(contacts) || !contacts.length || contacts.length > importLimit) {
+        return json({error:"Review between 1 and "+importLimit+" contacts per import."},400);
       }
       const note = typeof body.consentNote === "string" ? body.consentNote.trim() : "";
       const date = typeof body.consentDate === "string" ? body.consentDate : "";
