@@ -91,7 +91,24 @@ export async function handle(req,db,c){
  const check=await fetch(c.base+'/rest/v1/rpc/vfc_growth_access',{method:'POST',headers:{authorization,apikey:c.anon,'Content-Type':'application/json'},body:'{}'});
  if(!check.ok||await check.json()!==true)return fail('Private broker only',403);
  const b=await req.json();
- if(b.action==='conversation')return json(await conversation(b.sdp,c.key));
+ // Only the single verified VFC owner passes vfc_growth_access above.
+ const lessons=()=>read(table('lessons').select('topic,example').order('topic'));
+ if(b.action==='conversation'){
+  const teach=b.mode==='teach';
+  const session=await conversation(b.sdp,c.key,fetch,teach,teach?[]:await lessons());
+  return session.error?fail(session.error):json(session);
+ }
+ if(b.action==='saveLesson'||b.action==='forgetLesson'){
+  const topic=b.topic;
+  if(!['Opening','Business History','Revenue','Credit','Funding Needs','Objections','Next Steps'].includes(topic)||b.confirm!==true)return fail('Confirm your topic.');
+  if(b.action==='forgetLesson')await read(table('lessons').delete().eq('topic',topic));
+  else{
+   const example=typeof b.example==='string'?b.example.trim().replace(/\s+/gu,' '):'';
+   if(example.length<3||example.length>320||/@|https?:|(?:\d[ .()+-]*){7}/iu.test(example))return fail('Use 3–320 characters without contact details or identifiers.');
+   await read(table('lessons').upsert({topic,example,updated_at:now.toISOString()},{onConflict:'topic'}));
+  }
+  return json({lessons:await lessons()});
+ }
  if(b.action==='practice'){
   const call={lang:b.lang==='pa'?'pa':'en',phase:['welcome','need','next','confirm'].includes(b.phase)?b.phase:'welcome',step:1,offer:future,topic:''};
   return json(await turn(call,String(b.key||''),String(b.speech||''),s=>classify(s,c.key),future,true));
@@ -102,7 +119,7 @@ export async function handle(req,db,c){
    read(table('permissions').select('id,lead,phone,granted').order('created_at',{ascending:false}).limit(100)),
    read(table('blocks').select('phone').limit(1000)),
    read(table('slots').select('*,vfc_voice_calls(phone)').gte('starts',now.toISOString()).order('starts').limit(100))]);
-  return json({live,outbound,transfer:!!advisor,open:office(now),calls,permissions,blocks,times,welcome:messages.welcome[0]});
+  return json({lessons:await lessons(),live,outbound,transfer:!!advisor,open:office(now),calls,permissions,blocks,times,welcome:messages.welcome[0]});
  }
  if(b.action==='slot'||b.action==='remove'){
   const d=new Date(b.starts);

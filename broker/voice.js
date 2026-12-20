@@ -1,4 +1,4 @@
-import {conversationPractice} from './conversation.js?v=1';
+import {conversationPractice} from './conversation.js?v=train1';
 export function voicePanel(root,db,esc,leads,current){
  let state,selected='',demo={},busy=false;
  const get=s=>root.querySelector(s);
@@ -16,11 +16,20 @@ export function voicePanel(root,db,esc,leads,current){
   root.innerHTML=`<div class="vv-card"><div class="vv-line"><strong>AI Receptionist</strong><button data-v="refresh">Refresh</button></div>
   <p>${s.live?'Inbound Enabled':'Phone Line Off'} · ${s.outbound?'Callbacks Enabled':'Callbacks Off'} · ${s.transfer&&s.live?'Transfer Configured':'Transfer Off'}</p>
   ${s.live?'':'<p>Connect a Twilio voice number to take calls. Practice works while the line is off.</p>'}
-  <div><strong>Live Voice Practice</strong>
-  <p>Speak Punjabi, English or both. Interrupt whenever you like. Use fictional examples only.</p>
-  <p>Starting shares microphone audio with OpenAI and uses paid API time. No phone calls or lead updates. Ends after three minutes.</p>
-  <div class="vg-actions"><button class="vg-primary" data-v="talk" data-mic="start">Start Mic Practice</button><button data-v="end" data-mic="end" hidden>End Practice</button>
-  <span role="status" data-mic="status"></span></div></div>
+  <div style="display:grid;gap:10px;min-width:0"><strong>Voice Training</strong>
+  <p>You’re the advisor. The AI plays a restaurant owner. Speak Punjabi, English or both. Use fictional details only.</p>
+  <p>Both modes send audio to OpenAI and use paid API time for up to three minutes. Train Voice also transcribes your lines. VFC saves only examples you approve. No calls or lead updates.</p>
+  <div class="vg-actions"><button class="vg-primary" data-v="talk" data-mic="start">Train Voice</button><button data-v="test" data-mic="test">Test AI</button><button data-v="end" data-mic="end" hidden>End Session</button></div>
+  <p role="status" data-mic="status">Choose Test AI to play the customer and hear your saved lessons.</p>
+  <details data-mic="review"><summary>Review Your Lines</summary>
+  <div style="display:grid;gap:10px">
+  <p>Choose a line or type one. Correct the wording and remove personal details before saving. Unsaved lines clear when you leave or start again.</p>
+  <div data-mic="lines" style="display:grid;gap:6px;max-height:180px;overflow:auto"></div>
+  <label>Topic<select data-mic="topic">${['Opening','Business History','Revenue','Credit','Funding Needs','Objections','Next Steps'].map(t=>'<option>'+t+'</option>').join('')}</select></label>
+  <label>Your Example<textarea maxlength="320" rows="3" data-mic="example" placeholder="How would you ask this question?"></textarea></label>
+  <button data-v="saveLesson" class="vg-primary">Approve &amp; Save Lesson</button></div></details>
+  <p role="status" data-mic="notice"></p>
+  <details><summary>Saved Lessons (<span data-mic="count"></span>)</summary><div data-mic="saved"></div></details></div>
   <details><summary>Practice a Call</summary>
   <p>Use the keypad or type a fictional reply. No calls, bookings or changes to leads. Speech classification may use OpenAI.</p>
   <p class="vv-response" aria-live="polite"></p>
@@ -47,7 +56,35 @@ export function voicePanel(root,db,esc,leads,current){
   <p class="vv-msg" role="status"></p>`;
   get('#vv-lead').value=selected;
   get('#vv-lead').onchange=e=>{selected=e.target.value;get('[data-vform=consent]').reset();records();};
-  records();reset();
+  records();reset();showLessons();
+ }
+ const part=k=>get('[data-mic="'+k+'"]');
+ function showLessons(){
+  const list=state.lessons||[];
+  part('count').textContent=list.length;
+  part('saved').innerHTML=list.map((l,i)=>`<div style="overflow-wrap:anywhere"><b>${esc(l.topic)}</b><p>${esc(l.example)}</p><div class="vg-actions"><button data-v="editLesson" data-i="${i}">Edit</button><button data-v="forgetLesson" data-i="${i}">Remove</button></div></div>`).join('')||'<p>Save one example for each topic. Test AI uses your saved wording as a guide.</p>';
+ }
+ async function lesson(action,i){
+  if(busy||!current())return;
+  const old=state.lessons?.[i];
+  if(action==='editLesson'){
+   part('review').open=true;part('topic').value=old.topic;part('example').value=old.example;part('example').focus();return;
+  }
+  const saving=action==='saveLesson',topic=saving?part('topic').value:old.topic;
+  const example=saving?part('example').value.trim():undefined;
+  if(saving&&example.length<3){part('notice').textContent='Choose or enter a line first.';return;}
+  if(!saving&&!confirm('Remove the saved '+topic+' example?'))return;
+  if(saving&&state.lessons?.some(l=>l.topic===topic)&&!confirm('Replace the saved '+topic+' example?'))return;
+  busy=true;root.inert=true;
+  try{
+   const result=await invoke({action,topic,example,confirm:true});
+   if(!Array.isArray(result.lessons))throw Error('Could not verify your changes.');
+   state.lessons=result.lessons;showLessons();
+   if(saving)part('example').value='';
+   part('notice').textContent=saving?topic+' saved. Choose Test AI to try it.':topic+' removed.';
+  }catch(e){if(part('notice'))part('notice').textContent=e.message;}
+  finally{busy=false;root.inert=false;}
+
  }
  function records(){
   get('#vv-records').innerHTML=state.permissions.filter(r=>r.lead===selected).map(r=>{
@@ -88,7 +125,8 @@ export function voicePanel(root,db,esc,leads,current){
  root.onclick=e=>{
   const button=e.target.closest('[data-v]');if(!button)return;
   stop();const {v:action,id,time,phone}=button.dataset;
-  if(action==='talk')return mic.start();
+  if(action.endsWith('Lesson'))return lesson(action,button.dataset.i);
+  if(action==='talk'||action==='test')return mic.start(action==='talk');
   if(action==='end')return;
   if(action==='reset')return reset();
   if(action==='hear'){

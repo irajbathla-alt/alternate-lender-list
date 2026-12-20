@@ -11,16 +11,24 @@ export function conversationPractice(root,invoke,current){
   s.channel?.close();s.pc?.close();
   s.audio.pause();s.audio.srcObject=null;
   if(field('start')){
+   field('test').hidden=false;
+   if(s.teach&&s.connected&&current()){
+    field('review').open=true;
+    if(!field('lines').childElementCount)field('notice').textContent='No lines received. Type your example below or try again.';
+   }
    field('start').hidden=false;field('end').hidden=true;field('status').textContent=message;
   }
  }
- async function start(){
+ async function start(teach){
   if(active||!current())return;
   const status=field('status');
   if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection){
    status.textContent='Open the portal in a browser with microphone support.';return;
   }
-  const s={audio:new Audio()};active=s;
+  if((field('example').value.trim()||field('lines').childElementCount)&&!confirm('Clear the previous practice lines? Saved lessons will stay.'))return;
+  field('lines').replaceChildren();field('example').value='';field('notice').textContent='';
+  field('review').open=false;field('test').hidden=true;
+  const s={audio:new Audio(),teach};active=s;
   const alive=()=>active===s;
   const fail=msg=>{if(alive())stop(msg);};
   s.onHide=()=>{if(document.hidden||!root.isConnected)fail('Practice stopped. Microphone off.');};
@@ -49,12 +57,21 @@ export function conversationPractice(root,invoke,current){
     if(!alive())return;
     clearTimeout(s.timeout);
     s.timer=setTimeout(()=>fail('Three minutes complete. Microphone off.'),180000);
-    status.textContent='Connected · Microphone on';
+    s.connected=true;
+    status.textContent=teach?'Connected · You’re the advisor':'Connected · You’re the customer';
     dc.send(JSON.stringify({type:'response.create'}));
    };
    dc.onmessage=e=>{
     if(!alive())return;
-    const {type}=JSON.parse(e.data);
+    const {type,transcript}=JSON.parse(e.data);
+    if(teach&&type==='conversation.item.input_audio_transcription.completed'&&transcript?.trim()){
+     const line=document.createElement('button');
+     line.type='button';line.textContent=transcript.trim();
+     line.style.cssText='white-space:normal;height:auto;text-align:left;overflow-wrap:anywhere;min-width:0';
+     line.onclick=()=>{field('example').value=line.textContent.slice(0,320);field('example').focus();};
+     field('lines').append(line);
+    }
+    if(teach&&type==='conversation.item.input_audio_transcription.failed')field('notice').textContent='A line was missed. You can type it after practice.';
     if(type==='input_audio_buffer.speech_started')status.textContent='Listening…';
     if(type==='output_audio_buffer.started')status.textContent='Speaking · You can interrupt';
     if(type==='output_audio_buffer.stopped')status.textContent='Your turn · Microphone on';
@@ -62,7 +79,7 @@ export function conversationPractice(root,invoke,current){
    };
    const offer=await pc.createOffer();if(!alive())return;
    await pc.setLocalDescription(offer);if(!alive())return;
-   const {answer}=await invoke({action:'conversation',sdp:offer.sdp});
+   const {answer}=await invoke({action:'conversation',mode:teach?'teach':'test',sdp:offer.sdp});
    if(alive())await pc.setRemoteDescription({type:'answer',sdp:answer});
   }catch(e){fail(e.name==='NotAllowedError'?'Microphone permission is off.':e.message||'Could not start voice practice.');}
  }

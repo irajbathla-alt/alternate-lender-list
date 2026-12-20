@@ -96,7 +96,7 @@ async function registerGrowth(){
   try{
    if(!await permitted()){if(current())removeGrowth();return;}
    if(!growthPanel){
-    const {createGrowthPanel}=await import('./growth.js?v=8');
+    const {createGrowthPanel}=await import('./growth.js?v=train1');
     if(!current())return;
     growthPanel=createGrowthPanel({db,current,permitted,openMarketing:openBrokerMarketing,revoked:removeGrowth,
       startDeal:row=>{
