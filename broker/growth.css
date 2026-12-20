@@ -132,3 +132,16 @@ body:has(#vfc-growth[open]){overflow:hidden}
 #vfc-growth .vg-visual small{display:block;margin-top:6px}
 #vfc-growth .vg-visual button{margin:0 5px 6px 0}
 @media(max-width:540px){#vfc-growth .vg-visual{grid-template-columns:1fr;gap:10px}#vfc-growth .vg-visual canvas{max-width:225px;justify-self:center}}
+#vfc-growth .vv-card{display:grid;gap:12px;background:white;border:1px solid var(--vg-line);padding:16px;border-radius:14px;margin-bottom:12px;font-size:13px;overflow-wrap:anywhere}
+#vfc-growth .vv-card p{font-size:12px;color:#52564f}
+#vfc-growth .vv-card strong{font:600 19px Georgia,serif}
+#vfc-growth .vv-card summary{cursor:pointer;font-weight:600;padding:8px 0}
+#vfc-growth .vv-card form{display:grid;gap:10px;margin-top:10px}
+#vfc-growth .vv-card .vv-check{display:flex;gap:10px;align-items:flex-start;flex-direction:row}
+#vfc-growth .vv-card input[type=checkbox]{height:18px;width:18px;flex:none;accent-color:#222}
+#vfc-growth .vv-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+#vfc-growth .vv-response{padding:12px;background:#f4f5f3;border-radius:10px;margin:10px 0}
+#vfc-growth .vv-row{border-top:1px solid var(--vg-line);padding-top:10px}
+#vfc-growth .vv-msg:not(:empty){position:sticky;bottom:0;background:#242524;color:white;padding:12px;border-radius:10px}
+#vfc-growth [data-pane=voice][aria-busy=true]{opacity:.65}
+@media(max-width:370px){#vfc-growth nav button{font-size:10px;gap:2px}}

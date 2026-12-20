@@ -1,9 +1,10 @@
+import {voicePanel} from './voice.js?v=1';
 import {priority,photoUrl,drawGraphic} from './growth-tools.js?v=1';
 // Loaded only after vfc_growth_access returns true. Database access and AI
 // requests independently recheck the signed-in user on the server.
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
-styles.href = new URL('./growth.css?v=6',import.meta.url).href;
+styles.href = new URL('./growth.css?v=7',import.meta.url).href;
 document.head.append(styles);
 
 const provinces = ['BC','AB','SK','MB','ON','QC','NB','NS','PE','NL','YT','NT','NU'];
@@ -58,6 +59,7 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
       <button data-tab="find" aria-pressed="true">Find Leads</button>
       <button data-tab="saved" aria-pressed="false">Saved <span id="vg-count"></span></button>
       <button data-tab="campaign" aria-pressed="false">Marketing</button>
+      <button data-tab="voice" aria-pressed="false">Voice</button>
     </nav>
     <div class="vg-body">
       <form id="vg-market" autocomplete="off">
@@ -86,6 +88,7 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
         <button type="button" class="vg-refresh">Refresh</button></div>
         <div class="vg-tools"><span id="vg-total"></span><button class="vg-export" type="button">Export Filtered CSV</button></div><div id="vg-saved"></div>
       </section>
+      <section data-pane="voice" hidden></section>
       <section data-pane="campaign" hidden>
         <label class="vg-history" hidden>Recent Drafts<select aria-label="Recent campaigns"></select></label>
         <div id="vg-copy"></div>
@@ -145,11 +148,17 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
       ? 'Includes a downloadable graphic. AI photos use your API and have a public image link.'
       : (fields.signal.value==='operating'?'Search public business pages.':'Search for recent openings or expansions within six months.')+' Review the linked evidence before outreach.';
   }
+  let voiceId='';
+  const voice=voicePanel(q('[data-pane=voice]'),db,esc,()=>library,current);
   function switchPage(name) {
     page=name;
     dialog.querySelectorAll('[data-tab]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.tab===name)));
     dialog.querySelectorAll('[data-pane]').forEach(el=>el.hidden=el.dataset.pane!==name);
-    form.hidden=name==='saved';
+    form.hidden=name==='saved'||name==='voice';
+    voice.stop();
+    q('footer').textContent=name==='voice'?'Practice uses fictional replies. Live callbacks require express permission and confirmation.':'Research only. Saving a business does not subscribe it. Review consent before outreach.';
+    if(name==='voice')voice.open(voiceId);
+    voiceId='';
     q('#vg-signal').hidden=name!=='find';
     q('.vg-art').hidden=name!=='campaign';
     q('.vg-limit').hidden=name!=='find';
@@ -309,7 +318,7 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
         <label class="${due(row)?'vg-due':''}">Follow-Up Date${due(row)?' · Due':''}<input type="date" name="follow_up_on" value="${esc(note.follow_up_on)}"></label>
         <label>Private Note<textarea name="note" maxlength="500" rows="2" placeholder="Add a next step">${esc(note.note)}</textarea></label>
         <div class="vg-actions"><button type="submit" class="vg-primary">Update</button>
-        <button type="button" data-market="${esc(row.id)}">Draft Campaign</button>
+        <button type="button" data-market="${esc(row.id)}">Draft Campaign</button><button type="button" data-voice="${esc(row.id)}">Voice</button>
         ${row.stage==='interested'?'<button type="button" data-deal="'+esc(row.id)+'">Start Deal</button>':''}</div></form>`);
     }).join('')+'</div>':empty(library.length?'No Matching Leads':'Your Saved Leads Will Appear Here',library.length?'Change the search or stage.':'Save a business from Find Leads to track it here.');
   }
@@ -417,7 +426,7 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
   let stopping=false;
   const stop=q('#vg-stop');
   stop.onclick=()=>{stopping=true;stop.disabled=true;setStatus('Finishing the current batch…');};
-  dialog.addEventListener('close',()=>{stopping=true;});
+  dialog.addEventListener('close',()=>{stopping=true;voice.stop();});
   function search(target,signal,more=false){
     const previous=more?lastSearch.rows:[];
     const limit=more?50:Number(fields.businessLimit.value);
@@ -516,6 +525,7 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
     void run('Updating lead…',()=>updateLead(id,values));
   };
   saved.onclick=event=>{
+    const vb=event.target.closest('[data-voice]');if(vb){voiceId=vb.dataset.voice;switchPage('voice');return;}
     const deal=event.target.closest('[data-deal]');
     if(deal){
       const row=library.find(r=>r.id===deal.dataset.deal&&r.stage==='interested');
