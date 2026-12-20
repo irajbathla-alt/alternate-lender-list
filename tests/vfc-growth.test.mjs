@@ -72,3 +72,26 @@ test('Further searches omit earlier businesses and do not pass notes or emails',
   assert.equal(r.data.leads.length,0);
   assert.deepEqual(JSON.parse(JSON.parse(r.calls[1].init.body).input).exclude,['Test COFFEE']);
 });
+test('A missing model retries once on the working model without reasoning options',async()=>{
+ const requests=[];
+ const req=new Request('https://db.invalid',{method:'POST',headers:{authorization:'Bearer demo'},body:JSON.stringify(search)});
+ const response=await handle(req,cfg,async(url,init)=>{
+   if(url.includes('/rpc/'))return json(true);
+   requests.push(JSON.parse(init.body));
+   if(requests.length===1)return json({error:{code:'model_not_found'}},404);
+   return json({status:'completed',output:[{type:'web_search_call',status:'completed',action:{sources:[{url:result.source}]}},{type:'message',content:[{type:'output_text',text:JSON.stringify({leads:[result]})}]}]});
+ },now);
+ assert.equal(requests.length,2);assert.equal(requests[1].model,'gpt-4.1-mini');
+ assert.equal(requests[1].reasoning,undefined);assert.equal((await response.json()).leads.length,1);
+});
+test('Upcoming openings do not count as completed',async()=>{
+ const r=await simulation(search,{result:{leads:[{...result,evidence:'The bakery is opening next week.'}]}});
+ assert.equal(r.data.leads.length,0);
+});
+test('Inline source citations still require an exact retrieved URL',async()=>{
+ const r=await simulation(search,{result:{leads:[
+   {...result,source:'([news.sample.ca](https://news.sample.ca/story?utm_source=openai))'},
+   {...result,business:'Other Cafe',source:'[news.sample.ca](https://wrong.sample.ca/)'}
+ ]}});
+ assert.equal(r.data.leads.length,1);assert.equal(r.data.leads[0].source,result.source);
+});
