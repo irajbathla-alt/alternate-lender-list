@@ -30,28 +30,18 @@ const intelDesk = (() => {
   let active='search', focused=null, connected=false, workflow=null, filter='all', shown=12;
   let workSeq=0, alertSeq=0, fileSeq=0, aiSeq=0, aiBusy=false, reviewCount=0;
   const current = owner => owner && uid===owner && modal.open;
-  let savedLatest=null, briefSeq=0, nextCheck=0, workChecked=0, workError='';
-  function resetBrief() {
-    briefSeq++; nextCheck=0;
-    $('vfcBriefTime').textContent='';
-    $('vfcBriefText').textContent='Review files in Intelligence';
-  }
-  async function loadBrief() {
-    const owner=uid, request=++briefSeq;
-    nextCheck=Date.now()+5*60000;
-    let summary;
+  let savedLatest=null, workChecked=0, workError='';
+  async function showCheckTime(live) {
+    const checkTime=$('ixBotCheck');
+    checkTime.textContent='';
     try {
-      const data=check(await db.rpc('vfc_admin_operations_brief'));
-      summary=vfcOperations.summary(data);
-    } catch { /* The live file list is independent of the scheduled summary. */ }
-    if(uid!==owner || request!==briefSeq)return;
-    if(!summary)nextCheck=Date.now()+60000;
-    $('vfcBriefTime').textContent=summary?'Checked '+summary.time:'Summary unavailable';
-    $('vfcBriefText').textContent=summary?.text||'Open Intelligence for the live file list';
+      const snapshot=check(await db.rpc('vfc_admin_operations_brief'));
+      const summary=vfcOperations.summary(snapshot);
+      if(live() && summary)checkTime.textContent='Last bot check '+summary.time;
+    } catch { /* The live queue is independent of scheduled counts. */ }
   }
   function tick() {
-    if(!uid || document.hidden)return;
-    if(Date.now()>=nextCheck)void loadBrief();
+    if(!uid||document.hidden)return;
     if(!modal.open||active!=='search'||focused||search.value||$('workflowRefresh').disabled)return;
     if(!workChecked||Date.now()-workChecked<5*60000)return;
     if(queue.contains(document.activeElement))return;
@@ -106,7 +96,7 @@ const intelDesk = (() => {
   }
   function invalidate() {
     aiSeq++; aiBusy=false; results.replaceChildren();
-    $('ixRun').textContent='Check lender updates';
+    $('ixRun').textContent='Full AI analysis';$('ixProgress').textContent='Check status';
   }
   function resetFile() {
     focused=null; savedLatest=null; fileSeq++; invalidate();
@@ -147,7 +137,8 @@ const intelDesk = (() => {
     const {manual}=queryState();
     const target=focused?.business_name?.trim();
     $('ixAnalyze').hidden=!connected || !(focused ? target?.length>=3 && target.length<=100 : manual);
-    $('ixRun').disabled=aiBusy||intelligenceBusy;
+    $('ixProgress').hidden=!focused;
+    $('ixProgress').disabled=$('ixRun').disabled=aiBusy||intelligenceBusy;
     $('ixTarget').textContent=focused?'Lender updates · '+reference(focused.application_number):'Search without a file';
     const days=$('intelligenceDays').selectedOptions[0]?.textContent;
     $('ixRange').textContent=[days,$('intelligenceSender').value.trim()||'All senders',$('intelligenceAliases').value.trim()?'Aliases included':null].filter(Boolean).join(' · ');
@@ -210,8 +201,8 @@ const intelDesk = (() => {
     try{
       await openDeal(id);
       if(uid!==owner||selected!==id)return;
-      if(entry && typeof $('dealIntelResults')?.reviewEntry==='function'){
-        $('dealIntelResults').reviewEntry(entry);
+      if(entry && typeof $('lenderDecisionDisclosure')?.reviewEntry==='function'){
+        $('lenderDecisionDisclosure').reviewEntry(entry);
         return;
       }
       const panel=$(panelId);
@@ -388,6 +379,8 @@ const intelDesk = (() => {
   }
   async function loadWork(quiet=false){
     const req=++workSeq, owner=uid, live=()=>current(owner)&&req===workSeq;
+    if(!live())return;
+    void showCheckTime(live);
     const b=$('workflowRefresh'), status=$('workflowStatus');
     b.disabled=true;if(!quiet)status.textContent='Checking alerts and saved records…';
     try{
@@ -422,7 +415,7 @@ const intelDesk = (() => {
     }
     renderIntelligenceReport(root,data.summary,data.business||business,draft,data.assisted!==false);
   }
-  async function analyze(e){
+  async function analyze(e,statusOnly=false){
     e.preventDefault();
     if(!uid||aiBusy||intelligenceBusy)return;
     const {manual,value,exact,found}=queryState();
@@ -435,16 +428,18 @@ const intelDesk = (() => {
     if(!connected || $('ixAnalyze').hidden)return;
     const owner=uid, app=focused, business=app?app.business_name.trim():value;
     const aliases=$('intelligenceAliases').value.split(',').map(s=>s.trim()).filter(Boolean);
-    if(aliases.length>8 || aliases.some(s=>s.length<3||s.length>100)){
+    if(statusOnly&&!app)return;
+    if(!statusOnly&&(aliases.length>8 || aliases.some(s=>s.length<3||s.length>100))){
       results.textContent='Enter up to eight aliases, each 3–100 characters long.';return;
     }
     const target=app?fileLabel(app):business+' (no linked file)';
-    if(!confirm('Analyze matching lender emails for '+target+' with OpenAI? Confirm VFC is authorized to process this correspondence. No status changes or messages will be sent.'))return;
+    if(!statusOnly&&!confirm('Analyze matching lender emails for '+target+' with OpenAI? Confirm VFC is authorized to process this correspondence. No status changes or messages will be sent.'))return;
     const request=++aiSeq, live=()=>current(owner)&&aiSeq===request;
-    aiBusy=true;syncAnalyze();$('ixRun').textContent='Analyzing…';
+    aiBusy=true;syncAnalyze();
+    if(statusOnly)$('ixProgress').textContent='Checking…';else $('ixRun').textContent='Analyzing…';
     results.textContent='Checking lender updates…';
     try{
-      const data=await intelligenceAction({action:'summarize',confirm_authorized:true,query:business,
+      const data=await intelligenceAction(statusOnly?{action:'lender_progress',application_id:app.id,days:Number($('intelligenceDays').value)}:{action:'summarize',confirm_authorized:true,query:business,
         ...(app?{application_id:app.id}:{}),aliases,sender:$('intelligenceSender').value.trim(),days:Number($('intelligenceDays').value)});
       if(!live())return;
       if(data.connected===false){connection(false);return;}
@@ -452,10 +447,10 @@ const intelDesk = (() => {
         throw Error('The analysis did not match this file. Check the borrower and try again.');
       }
       results.replaceChildren(el('p',intelCoverage(data),'ix-info'));
-      report(results,data,business,app?entry=>goToFile(app.id,'lenderDecisionDisclosure',entry):null);
+      report(results,data,business,app&&!statusOnly?entry=>goToFile(app.id,'lenderDecisionDisclosure',entry):null);
       if(active==='search')results.scrollIntoView({block:'nearest'});
     }catch(error){if(live())results.textContent=error.message;}
-    finally{if(live()){aiBusy=false;$('ixRun').textContent='Check lender updates';syncAnalyze();}}
+    finally{if(live()){aiBusy=false;$('ixRun').textContent='Full AI analysis';$('ixProgress').textContent='Check status';syncAnalyze();}}
   }
 
   // Never preselect or link an application. Rank exact name/reference evidence for manual verification.
@@ -544,8 +539,8 @@ const intelDesk = (() => {
   $('intelConnectShortcut').onclick=()=>{view('settings');modal.querySelector('.intel-connection-settings').open=true;};
   search.oninput=suggest;
   $('ixClear').onclick=clear;
-  $('vfcDailyBrief').onclick=()=>{if(uid)open();};
-  $('workflowRefresh').onclick=()=>{void loadBrief();void loadWork();};
+  $('workflowRefresh').onclick=()=>loadWork();
+  $('ixProgress').onclick=e=>analyze(e,true);
   $('reconcileRefresh').onclick=()=>loadUnmatched();
   $('intelligenceSearchForm').onsubmit=analyze;
   for (const id of ['intelligenceAliases','intelligenceSender','intelligenceDays']){
@@ -553,7 +548,7 @@ const intelDesk = (() => {
   }
   modal.addEventListener('close',()=>{
     active='search'; workSeq++;alertSeq++; workflow=null;filter='all';shown=12;connected=false;
-    workChecked=0;workError='';$('ixDailyLine').textContent='';$('ixRule').hidden=true;
+    workChecked=0;workError='';$('ixBotCheck').textContent='';$('ixDailyLine').textContent='';$('ixRule').hidden=true;
     $('workflowRefresh').disabled=false;
     resetFile();countAlerts(0);search.value='';$('ixClear').hidden=true;
     $('ixAnalyze').hidden=true;$('workflowPanel').hidden=false;$('intelligenceSearchForm').reset();
@@ -562,5 +557,5 @@ const intelDesk = (() => {
     $('intelDiagnosticResults').replaceChildren();$('intelWatchTop').removeAttribute('data-on');$('intelWatchTop').title='';
     modal.querySelectorAll('details[open]').forEach(el=>el.open=false);
   });
-  return {open,view,select,connection,watch,report,picker,norm,syncAnalyze,tick,resetBrief,refresh:refreshDesk,inboxOpen:()=>active==='inbox'};
+  return {open,view,select,connection,watch,report,picker,norm,syncAnalyze,tick,refresh:refreshDesk,inboxOpen:()=>active==='inbox'};
 })();
