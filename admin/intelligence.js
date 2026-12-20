@@ -400,7 +400,7 @@ const intelDesk = (() => {
     finally{if(live())b.disabled=false;}
   }
 
-  function report(root,data,business,draft) {
+  function report(root,data,business,draft,fileReview=false) {
     if(data.more || data.application_scope_limited){
       const reasons=data.analysis_unavailable?'Full analysis is temporarily unavailable. Try again to check the other lenders.':data.application_scope_limited?'Messages with missing or conflicting file references may have been excluded.':'Narrow the date range or select a lender to check the remaining correspondence.';
       root.append(el('p','Partial results. '+reasons,'ix-warning'));
@@ -410,10 +410,14 @@ const intelDesk = (() => {
       return;
     }
     if(data.analyzed_count===0){
+      if(fileReview){
+        renderIntelligenceReport(root,'REVIEW NOTES\nNo verified update matched this application. Check the file reference and date range.',business,null,false,true);
+        return;
+      }
       root.append(row('No verified lender update','Check the business name, file reference and date range.','ix-empty'));
       return;
     }
-    renderIntelligenceReport(root,data.summary,data.business||business,draft,data.assisted!==false);
+    renderIntelligenceReport(root,data.summary,data.business||business,draft,data.assisted!==false,fileReview);
   }
   async function analyze(e,statusOnly=false){
     e.preventDefault();

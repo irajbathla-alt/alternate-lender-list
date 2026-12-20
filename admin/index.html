@@ -307,6 +307,22 @@ input[type="search"]::-webkit-search-cancel-button{filter:grayscale(1)}
 #adminRail nav{display:flex;flex-direction:column;gap:5px}#adminRail button{position:relative;width:100%;min-height:65px;border:0;border-radius:8px;padding:8px 1px;background:transparent;color:#ddd;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font:500 10px/1.2 'DM Sans',Arial,sans-serif;text-align:center}#adminRail button[aria-current=page],#adminRail button:hover{background:#494949;color:white}#adminRail button:focus-visible{outline:2px solid white;outline-offset:-3px}#adminRail #brokerPendingCount{position:absolute;top:4px;right:5px;min-width:17px;background:#fff;color:#292929;border-radius:999px;padding:2px 4px;font-size:10px}body:has(#app:not([hidden])) main{max-width:calc(1320px + var(--admin-rail-width));padding-left:calc(var(--admin-rail-width) + 18px);padding-right:18px}#adminApplications{scroll-margin-top:calc(var(--admin-header-height) + 12px)}#app .metrics{grid-template-columns:repeat(5,minmax(0,1fr))}
 #intelligenceDialog{width:min(780px,94vw);max-height:88dvh;overflow:auto;border:1px solid #ddd;border-radius:16px;padding:16px;background:#fff;color:#292929}#intelligenceDialog::backdrop{background:#0007}.admin-overlay-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0 0 10px;border-bottom:1px solid #eee}.admin-overlay-head h2{margin:0;font-size:clamp(20px,3.5vw,29px);line-height:1.15}.admin-overlay-head form{margin:0;flex:none}#intelligenceDialog #vfcIntelligence{margin:0!important;padding:12px 0!important;border:0;box-shadow:none}#intelligenceDialog input{min-width:0!important}#intelligenceDialog label{overflow-wrap:anywhere}
 .admin-broker-filters{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.admin-broker-filters button{background:#fff;color:#292929;border:1px solid #ddd;border-radius:999px;font-size:11px;padding:7px 10px}.admin-broker-filters button[aria-pressed=true]{background:#292929;color:white;border-color:#292929}
+#dealIntelligence .deal-intel-actions{display:flex;gap:8px;flex-wrap:wrap}
+#dealIntelligence .deal-intel-actions .btn{font-size:13px;line-height:1.4;letter-spacing:normal;text-transform:none;min-height:40px;padding:9px 13px;white-space:normal}
+#dealIntelStatus{margin:10px 0 0;line-height:1.5;overflow-wrap:anywhere}
+#dealIntelResults .intel-update-heading{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px}
+#dealIntelResults .intel-update-date{font-size:12px;color:#666}
+#dealIntelResults .intel-report-note,#dealIntelResults .ix-warning{line-height:1.5}
+#dealIntelResults .ix-warning{padding:9px 12px;border-radius:8px;background:#faf5e8;color:#694a10}
+#dealIntelResults .intel-report-head{flex-wrap:wrap}
+#dealIntelResults .intel-empty p{margin:4px 0 0}
+#dealIntelFilterPanel .field{min-width:0}
+@media(max-width:480px){
+ #dealIntelligence .admin-section-summary{font-size:18px;overflow-wrap:anywhere}
+ #dealIntelligence .deal-intel-actions .btn{flex:1 1 auto;padding-inline:9px}
+ #dealIntelFilterPanel .form-grid{grid-template-columns:minmax(0,1fr)}
+ #dealIntelFilterPanel :is(input,select){font-size:16px}
+}
 #fileDrawer .admin-compact-section{padding:14px 18px}.admin-section-summary{display:flex;align-items:center;gap:9px;min-width:0;cursor:pointer;list-style:none;font-family:'Cormorant Garamond',Georgia,serif;font-size:clamp(19px,2.8vw,25px);text-transform:uppercase;line-height:1.2;color:#292929}.admin-section-summary::-webkit-details-marker{display:none}.admin-chevron{width:9px;height:9px;flex:none;border-top:1.5px solid #666;border-right:1.5px solid #666;transform:rotate(45deg);margin-right:4px;transition:transform .18s}details[open]>.admin-section-summary .admin-chevron{transform:rotate(135deg)}.admin-intel-header{display:flex;align-items:center;justify-content:space-between;gap:8px}.admin-intel-header details{min-width:0;flex:1}.admin-icon-actions{display:flex;gap:6px;flex:none}#fileDrawer .admin-icon-button{display:grid;place-items:center;background:#fff!important;color:#292929!important;border:1px solid #ccc;border-radius:8px;width:36px;height:36px;padding:0}#fileDrawer .admin-icon-button[aria-expanded=true]{background:#eee!important}#dealIntelBody{border-top:1px solid #eee;padding-top:12px;margin-top:12px}#dealIntelFilterPanel{padding-bottom:12px}#adminDocumentDisclosure[open] #files{margin-top:14px}.admin-doc-total{margin-left:auto;font:500 12px 'DM Sans',sans-serif;border-radius:999px;background:#eee;padding:4px 8px}
 @media(max-width:900px){#app .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:760px){:root{--admin-rail-width:53px}#adminRail{padding:4px 2px}#adminRail button{font-size:8px;min-height:56px;gap:5px}#adminRail svg{width:20px;height:20px}body:has(#app:not([hidden])) main{padding-left:calc(var(--admin-rail-width) + 8px);padding-right:8px}#app .workspace{padding:10px}#app .hero-row h1{font-size:clamp(23px,5vw,36px)}#app .admin-search-bar{gap:5px}#intelligenceDialog{padding:12px}#fileDrawer .admin-compact-section{padding:12px}.admin-icon-actions{gap:4px}}
 </style><style id="vfc-admin-application-overlay">#applicationsDialog{width:min(1180px,95vw);max-height:88dvh;overflow:auto;padding:16px;background:#fff;color:#292929;border:1px solid #ddd;border-radius:16px}#applicationsDialog::backdrop{background:#0007}#applicationsDialog .layout{display:block;margin:12px 0 0}#applicationsDialog .workspace{padding:12px;box-shadow:none;overflow:visible;min-width:0}#applicationsDialog .admin-search-bar{display:flex;align-items:center;gap:8px;position:relative;margin-bottom:12px;min-width:0}#applicationsDialog .admin-search-pill{display:flex;flex:1;min-width:0;align-items:center;border:1px solid #ddd;border-radius:30px;padding:5px 12px}#applicationsDialog .admin-search-pill input{width:100%;min-width:0;border:0;background:transparent;outline:none;padding:8px 2px}#applicationsDialog .tablewrap{overflow-x:auto}#applicationsDialog #adminSearchFilters{position:relative;flex:none}#applicationsDialog #adminSearchFilters summary{cursor:pointer;list-style:none;border:1px solid #ddd;border-radius:30px;padding:10px;font-size:12px}#applicationsDialog .admin-filter-panel{position:absolute;z-index:3;right:0;top:100%;width:min(240px,72vw);padding:12px;background:#fff;border:1px solid #ddd;border-radius:10px;box-shadow:0 4px 14px #0002}#applicationsDialog .admin-filter-panel select{width:100%;margin:6px 0}#fileDrawer .admin-disclosure-body{margin-top:14px;border-top:1px solid #eee;padding-top:12px}#fileDrawer #advisorConversationDisclosure .admin-section-summary{overflow-wrap:anywhere}@media(max-width:600px){#applicationsDialog{padding:10px}#applicationsDialog .workspace{padding:5px}#applicationsDialog .admin-search-pill{padding:3px 7px}#applicationsDialog .admin-search-pill input{font-size:12px}}</style><style id="vfc-admin-overview-popup">#applicationsDialog{width:min(680px,94vw)}#applicationsDialog .metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 4px}#applicationsDialog .metric{min-width:0;padding:14px;margin:0;border:1px solid #ddd;border-radius:10px;box-shadow:none}#applicationsDialog .metric small{display:block;font-size:12px;color:#666}#applicationsDialog .metric strong{display:block;margin-top:8px;font-size:26px;font-weight:500}#applicationsDialog .metric:last-child:nth-child(odd){grid-column:1/-1}.admin-overview-toolbar{display:flex;justify-content:flex-end;padding-top:12px}#app #adminApplications{margin-top:12px}@media(max-width:350px){#applicationsDialog .metrics{grid-template-columns:1fr}}</style><style id="vfc-intel-modal-refinement">#intelligenceDialog{width:min(660px,94vw);max-height:88dvh;padding:0;border:1px solid #ddd;border-radius:15px;box-sizing:border-box}#intelligenceDialog .intel-modal-head{position:sticky;top:0;z-index:2;background:#fff;padding:18px 20px 14px;align-items:center;gap:10px}#intelligenceDialog .intel-modal-head h2{font-size:clamp(20px,4vw,28px);line-height:1.13;margin:4px 0 0}#intelligenceDialog .intel-modal-head .eyebrow{font-size:10px}#intelligenceDialog .intel-close{display:grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid #ddd;border-radius:50%;background:#fff;color:#292929;font:24px/1 Arial}#intelligenceDialog #vfcIntelligence{padding:16px 20px 18px!important}#intelligenceDialog .intel-connection{padding:12px;border:1px solid #e1e1e1;border-radius:10px;background:#fafafa}#intelligenceDialog .intel-connection-main{display:flex;align-items:flex-start;gap:9px;min-width:0}#intelligenceDialog .intel-connection-main>div{min-width:0}#intelligenceDialog .intel-connection-dot{width:8px;height:8px;border-radius:50%;background:#888;margin-top:6px;flex:none}#intelligenceDialog .intel-connection[data-connected=true] .intel-connection-dot{background:#39714b}#intelligenceDialog .intel-connection-main strong{font-size:13px}#intelligenceDialog #intelligenceStatus{font-size:11px;margin:3px 0 0;color:#666;overflow-wrap:anywhere;line-height:1.4}#intelligenceDialog details>summary{cursor:pointer;font-size:12px;font-weight:600;color:#444}#intelligenceDialog .intel-connection-settings{margin-top:10px}#intelligenceDialog .intel-connection-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}#intelligenceDialog .btn{font-size:11px;letter-spacing:.035em;min-height:37px;padding:9px 13px}#intelligenceDialog #intelligenceSearchForm{margin:16px 0 0}#intelligenceDialog .intel-form-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:14px}#intelligenceDialog .intel-form-heading>span{font-size:10px;color:#777;letter-spacing:.06em;text-transform:uppercase}#intelligenceDialog .intel-form-field{display:flex;flex-direction:column;gap:5px;min-width:0;margin:0;font-size:12px;line-height:1.3}#intelligenceDialog .intel-form-field>span{font-weight:500}#intelligenceDialog .intel-form-field input,#intelligenceDialog .intel-form-field select{display:block;width:100%;height:40px;padding:9px 10px;border:1px solid #d4d4d4;border-radius:8px;background:white;color:#222;box-sizing:border-box;font-size:13px;margin:0}#intelligenceDialog .intel-filter-details{border:1px solid #e2e2e2;border-radius:8px;padding:10px 12px;margin:10px 0}#intelligenceDialog .intel-filter-details>summary{display:flex;align-items:center;justify-content:space-between;list-style:none}#intelligenceDialog .intel-filter-details>summary::-webkit-details-marker{display:none}#intelligenceDialog .intel-filter-chevron{width:8px;height:8px;border-right:1.5px solid #666;border-top:1.5px solid #666;transform:rotate(45deg);margin-right:3px}#intelligenceDialog .intel-filter-details[open] .intel-filter-chevron{transform:rotate(135deg)}#intelligenceDialog .intel-filter-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}#intelligenceDialog .intel-filter-grid>label:first-child{grid-column:1/-1}#intelligenceDialog .intel-analyze{display:block;width:100%;min-height:42px}#intelligenceDialog .intel-helper,#intelligenceDialog .intel-footer{font-size:11px;color:#666;line-height:1.5;margin:8px 0 0}#intelligenceDialog .intel-diagnostics{margin-top:12px;border-top:1px solid #eee;padding-top:10px}#intelligenceDialog #intelligenceResults:not(:empty){margin-top:16px;border-top:1px solid #eee;padding-top:12px}#intelligenceDialog .intel-footer{margin-top:14px}#intelligenceDialog [hidden]{display:none!important}@media(max-width:480px){#intelligenceDialog .intel-modal-head{padding:14px}#intelligenceDialog #vfcIntelligence{padding:12px 14px 16px!important}#intelligenceDialog .intel-filter-grid{grid-template-columns:1fr}}</style><style id="intel-compact-v13">.intel-report-business{padding:10px 12px;border:1px solid #ddd;border-radius:8px;margin:8px 0;display:flex;flex-direction:column;gap:4px;overflow-wrap:anywhere}.intel-report-business span{font-size:10px;color:#666;letter-spacing:.08em}.intel-report-business strong{font-size:15px;color:#292929}.intel-report .intel-collapsible>.intel-report-head,.intel-history>summary{cursor:pointer;list-style:none}.intel-report .intel-collapsible>.intel-report-head::-webkit-details-marker{display:none}.intel-report .intel-collapsible>.intel-report-head:after{content:'›';font-size:19px;line-height:1;color:#666;margin-left:auto}.intel-report .intel-collapsible[open]>.intel-report-head:after{transform:rotate(90deg)}.intel-report .intel-collapsible:not([open])>.intel-report-head{margin-bottom:0;border-bottom:0}.intel-report .intel-history{margin-top:10px;border-top:1px solid #ddd;padding-top:8px}.intel-history>summary{font-size:12px;font-weight:600}.intel-history>summary:before{content:'› ';}.intel-history[open]>summary:before{content:'⌄ ';}.intel-report .intel-empty p{font-size:12px;color:#666;margin:4px 0}.intel-report .intel-empty h4{font-size:14px;margin:0 0 6px}.intel-report .intel-fields{gap:1px}.intel-report .intel-field{min-width:0;overflow-wrap:anywhere}.intel-report .intel-offer-top{gap:8px}.intel-report .intel-offer-amount{max-width:55%;overflow-wrap:anywhere}.intel-report .intel-report-note{font-size:11px}</style><style id="vfc-watch-css">#intelWatchBadge{font:500 10px Arial,sans-serif;margin-left:7px;border:1px solid #ddd;border-radius:12px;padding:2px 7px;color:#444}#intelWatchPanel{margin-top:10px}#intelWatchPanel .intel-watch-body{margin-top:10px}#intelWatchSenders{font:13px/1.5 Arial,sans-serif;width:100%;min-height:75px;border:1px solid #ccc;border-radius:8px;padding:9px;resize:vertical;box-sizing:border-box}#intelWatchPanel .intel-form-field{margin-top:10px}</style><style id="vfc-reconcile-css">.ld-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px 0}.ld-counts div{border:1px solid #ddd;padding:8px;border-radius:8px;display:flex;flex-direction:column;gap:3px}.ld-counts small{font-size:10px;color:#666}.ld-counts strong{font-size:20px}.ld-past{padding:8px 0;border-top:1px solid #eee}.ld-past strong{font-size:12px}#ldEdit{margin-top:12px}#ldEdit summary{cursor:pointer;font-size:13px;font-weight:600}#ldForm{margin-top:12px}#ldForm .btn{margin-top:10px}#reconcileRows .intel-offer{display:flex;flex-direction:column;gap:8px;margin-top:10px;padding:10px}#reconcileRows .intel-offer select{width:100%;margin:6px 0}#reconcileRows .btn{align-self:flex-start}#reconcileCount{font-size:11px;margin-left:6px}@media(max-width:430px){.ld-counts{grid-template-columns:repeat(2,minmax(0,1fr))}}</style><style id="vfc-ultimate-intel-css">.intel-watch-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}.intel-watch-tools small{font-size:11px;color:#666}.intel-watch-tools label{cursor:pointer}.intel-draft{margin-top:10px;align-self:flex-start}#reconcileRows a{display:inline-block;margin:5px 0;font-size:12px;text-decoration:underline}#ldReason{resize:vertical;width:100%;box-sizing:border-box}#intelWatchPanel .intel-connection-actions{flex-wrap:wrap}</style><style id="vfc-discover-css">
@@ -423,6 +439,34 @@ input[type="search"]::-webkit-search-cancel-button{filter:grayscale(1)}
     </div>
   </section>
 </dialog>
+<template id="dealIntelTemplate">
+  <section class="section card admin-compact-section" id="dealIntelligence">
+    <div class="admin-intel-header">
+      <details id="dealIntelDisclosure" open><summary class="admin-section-summary" aria-controls="dealIntelBody"><span class="admin-chevron" aria-hidden="true"></span><span>AI Lender Intelligence</span></summary></details>
+      <div class="admin-icon-actions">
+        <button type="button" id="dealIntelRefresh" class="admin-icon-button" title="Refresh Lender Intelligence" aria-label="Refresh Lender Intelligence"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.4 8a7.5 7.5 0 0 1 12.4-2L20 9M4 15l2.2 3A7.5 7.5 0 0 0 18.6 16"/></svg></button>
+        <button type="button" id="dealIntelFilter" class="admin-icon-button" title="Intelligence filters" aria-label="Intelligence filters" aria-expanded="false" aria-controls="dealIntelFilterPanel"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="white"/><circle cx="15" cy="12" r="2" fill="white"/><circle cx="10" cy="17" r="2" fill="white"/></svg></button>
+      </div>
+    </div>
+    <div id="dealIntelBody">
+      <div id="dealIntelFilterPanel" hidden>
+        <div class="form-grid">
+          <div class="field full"><label for="dealIntelName">Business name</label><input id="dealIntelName" readonly></div>
+          <div class="field full"><label for="dealIntelAliases">Verified trading names</label><input id="dealIntelAliases" maxlength="500" placeholder="Separate names with commas"></div>
+          <div class="field"><label for="dealIntelSender">Lender email or domain</label><input id="dealIntelSender" maxlength="150" placeholder="All lenders"></div>
+          <div class="field"><label for="dealIntelDays">Date range</label><select id="dealIntelDays"></select></div>
+        </div>
+        <p class="subtle">The date range applies to both checks. Trading names and lender filters apply only to full AI analysis.</p>
+      </div>
+      <div class="deal-intel-actions">
+        <button type="button" class="btn secondary" id="dealIntelProgress">Check status</button>
+        <button type="button" class="btn" id="dealIntelAnalyze">Full AI analysis</button>
+      </div>
+      <p class="subtle" id="dealIntelStatus" role="status">Check status looks for updates from submitted lenders without using AI.</p>
+      <div id="dealIntelResults" aria-live="polite"></div>
+    </div>
+  </section>
+</template>
 <div class="backdrop" id="fileBackdrop"></div><aside class="drawer" id="fileDrawer" inert aria-label="Application file"><div class="drawer-head"><div><div class="eyebrow">Application File</div><h2 id="fileTitle">Application</h2></div><button id="fileClose" class="close" aria-label="Close application">×</button></div><div class="drawer-body"><article id="detail"></article></div></aside><dialog id="draftChatDialog" aria-labelledby="draftChatTitle" style="width:min(520px,94vw);max-height:85dvh;border:1px solid #ccc;border-radius:12px;padding:18px"><div class="line"><h3 id="draftChatTitle" style="margin:0">Broker conversation</h3><form method="dialog"><button type="submit" class="btn secondary">Close</button></form></div><p class="subtle">Pre-submission conversation only. Client details remain private until the broker submits the application.</p><div id="draftChatRows" class="vfc-chat" style="max-height:40vh;overflow:auto"></div><form id="draftChatForm"><label for="draftChatMessage">Reply to broker</label><textarea id="draftChatMessage" required maxlength="10000" rows="3"></textarea><button type="submit" class="btn" style="margin-top:8px">Send Reply</button></form><p id="draftChatStatus" role="status" class="subtle"></p></dialog><dialog id="brokerDirectoryDialog" aria-labelledby="brokerDirectoryTitle"><div class="broker-directory-head"><h2 id="brokerDirectoryTitle">Brokers &amp; Advisors</h2><form method="dialog"><button type="submit" class="btn secondary" autofocus>Close</button></form></div><div class="admin-broker-filters" role="group" aria-label="Broker status"><button type="button" data-broker-filter="all" aria-pressed="true">All</button><button type="button" data-broker-filter="pending" aria-pressed="false">New</button><button type="button" data-broker-filter="approved" aria-pressed="false">Active</button><button type="button" data-broker-filter="inactive" aria-pressed="false">Inactive</button><button type="button" data-broker-filter="rejected" aria-pressed="false">Rejected</button></div><p id="brokerDirectoryStatus" role="status"></p><ul id="brokerDirectoryRows"></ul></dialog><dialog id="vfcEligibilityDialog" aria-labelledby="vfcEligibilityTitle"><div class="elg-head"><div><div class="eyebrow">New Business Inquiries</div><h2 id="vfcEligibilityTitle">Eligibility Inquiries</h2><p>Submitted checks, newest first. Estimates are preliminary, not financing approvals.</p></div><button type="button" id="vfcEligibilityClose" class="btn secondary" aria-label="Close eligibility inquiries">Close ×</button></div><div class="elg-bar"><div class="elg-filters"><button type="button" data-elg-filter="new" aria-pressed="true">New <span id="elgCount">–</span></button><button type="button" data-elg-filter="all" aria-pressed="false">All Inquiries</button></div><button type="button" class="btn secondary" id="elgRefresh">Refresh</button></div><div id="elgNotice" role="status" aria-live="polite"></div><div id="elgRows"></div><div class="elg-pagination"><button type="button" class="btn secondary" id="elgPrev">Previous</button><span id="elgPage"></span><button type="button" class="btn secondary" id="elgNext">Next</button></div></dialog><dialog id="adminFolderDialog" aria-labelledby="adminFolderTitle"><div class="admin-folder-heading"><h3 id="adminFolderTitle"></h3><form method="dialog"><button autofocus>Close</button></form></div><div id="adminFolderContents"></div><p id="adminFolderStatus" role="status"></p></dialog><dialog id="previewDialog"><div class="preview-head"><strong id="previewTitle"></strong><a id="previewDownload" target="_blank" rel="noopener noreferrer">Open / Download</a><button id="previewClose">Close</button></div><div id="previewPages" aria-live="polite" hidden></div><img id="previewImage" alt="Document preview" hidden></dialog><script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script><script>const db=supabase.createClient('https://wyejyzxecvvspdruryzh.supabase.co','sb_publishable_JAC4bzslO4RRdlgmGdD_Gg_ywwkuXGC',{auth:{storageKey:'vfc-admin-auth-v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}),$=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),label=v=>String(v||'').replaceAll('_',' ');let uid=null,apps=[],selected=null,seq=0;
 let previewGeneration=0,previewTask=null,previewAbort=null,previewObjectUrl=null;
 function resetAdminPreview(){if(previewObjectUrl){window.URL.revokeObjectURL(previewObjectUrl);previewObjectUrl=null;}previewGeneration++;if(previewAbort)previewAbort.abort();previewAbort=null;if(previewTask){Promise.resolve(previewTask.destroy()).catch(()=>{});previewTask=null;} $('previewPages').replaceChildren();$('previewPages').hidden=true;$('previewImage').removeAttribute('src');$('previewImage').hidden=true;$('previewDownload').removeAttribute('href');}
@@ -774,6 +818,9 @@ function draftApprovalUpdate(offer){
 }
 
 $('lenderDecisionDisclosure').reviewEntry=draftLenderFromReport;
+// Keep the file panel independent of the main Intelligence workspace and its active search.
+$('lenderDecisionDisclosure').closest('section').before($('dealIntelTemplate').content.cloneNode(true));
+bindDealIntelligence(a,lenderCurrent,draftLenderFromReport);
 
 if($('checkStorage'))$('checkStorage').onclick=()=>run(()=>openDeal(id));const chosen=new Set(),eligibleFiles=files.filter(d=>d.isPnw||(d.storage_path&&d.scan_status==='clean'&&d.category!=='signed_application'));function syncSelection(){document.querySelectorAll('[data-doc-choice]').forEach(el=>el.checked=chosen.has(el.value));$('lenderPackageMeta').textContent=chosen.size+' documents selected';$('documentPickerLabel').textContent=chosen.size?chosen.size+' documents selected':'Select documents'}async function accessDocument(i,download=false){const d=files[i];if(!d||request!==seq)return;if(d.isPnw){
  const {data}=await db.auth.getSession();
@@ -1183,10 +1230,79 @@ function intelSummaryLine(value){
    /^(?:[-•]\s*|\d+[.)]\s*)?(?:sources?|evidence|references?|from|to|cc|bcc|subject|sender|email|thread|message id)\s*[:—-]/i.test(line))return '';
  return intelFullName(line).replace(/\s*[(\[](?=[^)\]]*#\d)[^)\]]*[)\]]/g,'').replace(/(?:\b(?:sources?|messages?|emails?|references?)\s*:?\s*)?#\d+\b/gi,'').replace(/\s+([.,])/g,'$1').trim();
 }
-function renderIntelligenceReport(root,report,business,onDraft,assisted=true){
+function bindDealIntelligence(app,isCurrent,onDraft){
+ const disclosure=$('dealIntelDisclosure'),body=$('dealIntelBody'),filters=$('dealIntelFilterPanel');
+ const filter=$('dealIntelFilter'),refresh=$('dealIntelRefresh'),progress=$('dealIntelProgress'),analyze=$('dealIntelAnalyze');
+ const results=$('dealIntelResults'),status=$('dealIntelStatus'),days=$('dealIntelDays');
+ const names=$('dealIntelAliases'),sender=$('dealIntelSender');
+ const business=String(app.business_name||'').trim();
+ $('dealIntelName').value=business;
+ for(const option of $('intelligenceDays').options)days.add(option.cloneNode(true));
+ let busy=false,revision=0;
+ function expand(){disclosure.open=true;body.hidden=false;}
+ disclosure.ontoggle=()=>{body.hidden=!disclosure.open;};
+ filter.onclick=()=>{
+  expand();
+  filters.hidden=!filters.hidden;
+  filter.setAttribute('aria-expanded',String(!filters.hidden));
+ };
+ for(const input of [days,names,sender])input.oninput=()=>{
+  revision++;
+  results.replaceChildren();
+  status.textContent='Filters changed. Run a new check to update the results.';
+ };
+ async function checkUpdates(full){
+  if(busy||!isCurrent())return;
+  expand();
+  if(business.length<3){status.textContent='A valid business name is required.';return;}
+  const aliases=names.value.split(',').map(s=>s.trim()).filter(Boolean);
+  if(full&&(aliases.length>8||aliases.some(s=>s.length<3||s.length>100))){
+   status.textContent='Enter up to eight trading names, each 3–100 characters long.';return;
+  }
+  if(full&&!confirm('Analyze matching lender emails for '+business+' (VFC-'+String(app.application_number).padStart(4,'0')+') with OpenAI? Confirm VFC is authorized to process this correspondence. No status changes or messages will be sent.'))return;
+  const version=revision,current=()=>isCurrent()&&results.isConnected&&revision===version;
+  busy=refresh.disabled=progress.disabled=analyze.disabled=true;
+  results.setAttribute('aria-busy','true');
+  results.replaceChildren();
+  status.textContent=full?'Analyzing lender updates…':'Checking lender status…';
+  try{
+   const scope={application_id:app.id,days:Number(days.value)};
+   const data=await intelligenceAction(full
+    ?{...scope,action:'summarize',confirm_authorized:true,query:business,aliases,sender:sender.value.trim()}
+    :{...scope,action:'lender_progress'});
+   if(!current())return;
+   if(data.connected===false){status.textContent='Connect the Admin Inbox in VFC Intelligence settings, then try again.';return;}
+   if(data.application_id!==app.id||String(data.business||'').trim()!==business){
+    status.textContent='The result did not match this application. Reopen the file and try again.';return;
+   }
+   const checked=new Date().toLocaleString('en-CA',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+   const stats=['Checked '+checked];
+   if(full&&Number.isInteger(data.analyzed_count))stats.push(data.analyzed_count+(data.analyzed_count===1?' email reviewed':' emails reviewed'));
+   if(full&&Number.isInteger(data.excluded_count)&&data.excluded_count>0)stats.push(data.excluded_count+' excluded by matching checks');
+   status.textContent=stats.join(' · ');
+   if(!full&&data.analyzed_count===0){
+    status.textContent+=' · No matching submitted lenders. Try full AI analysis or check Lender Decisions.';return;
+   }
+   intelDesk.report(results,data,business,full?onDraft:null,full);
+  }catch{
+   if(current())status.textContent='Could not check lender updates. Check the filters and Admin Inbox connection, then try again.';
+  }finally{
+   busy=refresh.disabled=progress.disabled=analyze.disabled=false;
+   results.removeAttribute('aria-busy');
+  }
+ }
+ refresh.onclick=progress.onclick=()=>checkUpdates(false);
+ analyze.onclick=()=>checkUpdates(true);
+}
+
+function renderIntelligenceReport(root,report,business,onDraft,assisted=true,fileReview=false){
  const wrap=document.createElement('section');wrap.className='intel-report';
  const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
  const labels={'EXECUTIVE SUMMARY':'Lender updates','ALL APPROVALS AND OFFERS':'Approvals & Offers','OTHER LENDER DECISIONS':'Declines & changes','OUTSTANDING CONDITIONS':'Outstanding Conditions','FUNDING AND COMMISSIONS':'Funding & Commissions','REVIEW NOTES':'Items to verify'};
+ if(fileReview){
+  labels['OTHER LENDER DECISIONS']='Declines & Other Decisions';
+  labels['REVIEW NOTES']='Review Notes';
+ }
  const groups=[];let group=null,entry=null;
  for(const raw of String(report).split(/\r?\n/)){
  const line=intelSummaryLine(raw);if(!line)continue;
@@ -1227,8 +1343,16 @@ function renderIntelligenceReport(root,report,business,onDraft,assisted=true){
  for(const key of order){
  const entries=groups.filter(g=>g.key===key).flatMap(g=>g.entries).filter(e=>!empty(e.title))
   .filter(e=>key!=='OTHER LENDER DECISIONS'||!/\b(?:pending|in review|under review|received|acknowledg\w+)\b/i.test(e.title)||/\b(?:declin\w*|denied|withdrawn|expired|revision)\b/i.test(e.title));
- if(!entries.length)continue;
- const collapsible=['OUTSTANDING CONDITIONS','FUNDING AND COMMISSIONS'].includes(key);
+ if(!entries.length){
+  if(fileReview&&(key==='ALL APPROVALS AND OFFERS'||key==='OTHER LENDER DECISIONS')){
+   const section=el('section','intel-report-section intel-empty');
+   section.append(el('h4','',labels[key]),el('p','',key==='ALL APPROVALS AND OFFERS'?'No verified offers found.':'No verified additional decisions found.'));
+   wrap.append(section);
+  }
+  if(!fileReview||key!=='REVIEW NOTES')continue;
+  entries.push({title:'No additional review notes.',details:[]});
+ }
+ const collapsible=['OUTSTANDING CONDITIONS','FUNDING AND COMMISSIONS'].includes(key)||(fileReview&&key==='REVIEW NOTES');
  const section=el(collapsible?'details':'section','intel-report-section'+(collapsible?' intel-collapsible':''));
  const header=el(collapsible?'summary':'div','intel-report-head');header.append(el('h4','',labels[key]));
  if(key==='ALL APPROVALS AND OFFERS'){
@@ -1467,5 +1591,5 @@ $('railMarketing').onclick=()=>run(async()=>{
  }});
 });
 $('railIntelligence').onclick=()=>{if(uid)intelDesk.open();};
-</script><script src="operations.js?v=1"></script><script src="intelligence.js?v=4"></script><script>run(identity);setInterval(pollAdmin,5000);window.addEventListener('focus',resumeAdmin);window.addEventListener('online',resumeAdmin);document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeAdmin();});
+</script><script src="operations.js?v=1"></script><script src="intelligence.js?v=5"></script><script>run(identity);setInterval(pollAdmin,5000);window.addEventListener('focus',resumeAdmin);window.addEventListener('online',resumeAdmin);document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeAdmin();});
 </script><script src="admin-eligibility.js?v=2"></script></body></html>
