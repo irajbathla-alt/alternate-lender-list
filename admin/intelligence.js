@@ -16,7 +16,7 @@ const intelDesk = (() => {
     if (/^\d{4}-\d\d-\d\d$/.test(value)) options.timeZone='UTC';
     return new Date(value).toLocaleDateString('en-CA',options);
   };
-  const when = v => time(v) ? new Date(v).toLocaleString('en-CA',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : '';
+  const when = v => time(v) ? new Date(v).toLocaleString('en-CA',{timeZone:'America/Vancouver',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : '';
   function button(text, fn, style = 'ix-link') {
     const b = el('button',text,style); b.type = 'button'; b.onclick = fn; return b;
   }
@@ -26,10 +26,37 @@ const intelDesk = (() => {
     return n;
   }
   const views = {search:'intelViewSearch',operations:'intelViewOperations',inbox:'intelViewInbox',settings:'intelViewSettings'};
-  const filters = {all:'All files',review:'Alerts',documents:'Documents',followup:'Follow-ups',offers:'Offers',funding:'Funding'};
+  const filters = {all:'All files',today:'Needs attention',review:'Alerts',documents:'Documents',followup:'Follow-ups due',upcoming:'Upcoming',offers:'Offers',funding:'Funding',verify:'Check date'};
   let active='search', focused=null, connected=false, workflow=null, filter='all', shown=12;
   let workSeq=0, alertSeq=0, fileSeq=0, aiSeq=0, aiBusy=false, reviewCount=0;
   const current = owner => owner && uid===owner && modal.open;
+  let savedLatest=null, briefSeq=0, nextCheck=0, workChecked=0, workError='';
+  function resetBrief() {
+    briefSeq++; nextCheck=0;
+    $('vfcBriefTime').textContent='';
+    $('vfcBriefText').textContent='Review files in Intelligence';
+  }
+  async function loadBrief() {
+    const owner=uid, request=++briefSeq;
+    nextCheck=Date.now()+5*60000;
+    let summary;
+    try {
+      const data=check(await db.rpc('vfc_admin_operations_brief'));
+      summary=vfcOperations.summary(data);
+    } catch { /* The live file list is independent of the scheduled summary. */ }
+    if(uid!==owner || request!==briefSeq)return;
+    if(!summary)nextCheck=Date.now()+60000;
+    $('vfcBriefTime').textContent=summary?'Checked '+summary.time:'Summary unavailable';
+    $('vfcBriefText').textContent=summary?.text||'Open Intelligence for the live file list';
+  }
+  function tick() {
+    if(!uid || document.hidden)return;
+    if(Date.now()>=nextCheck)void loadBrief();
+    if(!modal.open||active!=='search'||focused||search.value||$('workflowRefresh').disabled)return;
+    if(!workChecked||Date.now()-workChecked<5*60000)return;
+    if(queue.contains(document.activeElement))return;
+    void loadWork(true);
+  }
 
   function view(next, focusId) {
     if (!Object.hasOwn(views,next)) return;
@@ -82,7 +109,7 @@ const intelDesk = (() => {
     $('ixRun').textContent='Check lender updates';
   }
   function resetFile() {
-    focused=null; fileSeq++; invalidate();
+    focused=null; savedLatest=null; fileSeq++; invalidate();
     $('ixFile').hidden=true; $('ixFile').replaceChildren();
     snapshot.replaceChildren(); matches.replaceChildren();
     $('intelligenceAliases').value='';
@@ -212,10 +239,10 @@ const intelDesk = (() => {
   function showFileTasks() {
     $('ixFile').querySelector('.ix-file-tasks')?.remove();
     if(!focused)return;
-    const tasks=workflow?.tasks.filter(t=>t.application.id===focused.id && t.kind!=='offers')||[];
+    const tasks=vfcOperations.plan(workflow?.tasks||[],apps).list.filter(t=>t.application.id===focused.id && t.kind!=='offers');
     if(!tasks.length)return;
     const box=el('div',null,'ix-file-tasks');
-    for(const t of orderTasks(tasks)){
+    for(const t of tasks){
       const item=el('div',null,'ix-task');
       const copy=row(taskName(t),taskDetail(t));
       item.append(copy);
@@ -232,12 +259,36 @@ const intelDesk = (() => {
           }catch{b.disabled=false;b.textContent='Retry review';}
         }));
       }else if(t.kind==='documents')item.append(button('Documents',()=>goToFile(t.application.id,'adminDocumentDisclosure')));
+      else if(t.bucket==='followup'&&t.action&&!workflow.limited&&!workError){
+        if(!vfcOperations.stillPending(t,savedLatest))copy.append(el('p',savedLatest?'Check the updated lender history before following up.':'Confirm the latest lender status below.'));
+        else if(tasks.some(other=>other.kind==='review'))copy.append(el('p','Review the new lender alert before following up.'));
+        else item.append(button('Draft follow-up',e=>toggleDraft(e.currentTarget,t,item)));
+      }
       box.append(item);
     }
     $('ixFile').append(box);
   }
+  // Local template only. No mailbox access, recipient, send action or draft storage.
+  function toggleDraft(b,t,item) {
+    if(item.nextElementSibling?.classList.contains('ix-followup-draft')){
+      item.nextElementSibling.remove();b.textContent='Draft follow-up';b.setAttribute('aria-expanded','false');return;
+    }
+    const box=el('div',null,'ix-followup-draft'), area=el('textarea');
+    const lender=intelFullName(t.title);
+    area.setAttribute('aria-label','Follow-up draft for '+lender);
+    area.value=['Hello '+lender+' team,','Could you please share a status update on the financing application for '+t.application.business+'? Please let us know if you need anything further from us.','Thank you,\nVancouver Finance Company Inc.'].join('\n\n');
+    const bar=el('div',null,'ix-bar'), msg=el('p','Review the latest correspondence before using this draft.','ix-info');
+    msg.setAttribute('role','status');
+    bar.append(msg,button('Copy draft',async()=>{
+      try {await navigator.clipboard.writeText(area.value);msg.textContent='Draft copied.';}
+      catch {area.select();msg.textContent='Text selected. Use Copy on your device.';}
+    }));
+    box.append(area,bar);item.after(box);
+    b.textContent='Close draft';b.setAttribute('aria-expanded','true');
+  }
   async function loadSaved(app) {
     const request=++fileSeq, owner=uid;
+    savedLatest=null;showFileTasks();
     const live=()=>current(owner)&&request===fileSeq&&focused?.id===app.id;
     snapshot.textContent='Loading saved decisions…';
     try{
@@ -245,6 +296,7 @@ const intelDesk = (() => {
       if(!live())return;
       if(data.application_id!==app.id)throw Error('The saved records did not match this file.');
       const rows=[...latestLenderRecords(data.events||[]).values()].map(list=>list[0]);
+      savedLatest=rows;showFileTasks();
       const head=el('div',null,'ix-bar');
       head.append(el('h3','Saved lender decisions'),button('Refresh',()=>loadSaved(app)));
       snapshot.replaceChildren(head);
@@ -267,44 +319,41 @@ const intelDesk = (() => {
     }catch(error){if(live())snapshot.replaceChildren(el('p',error.message,'ix-warning'),button('Retry saved decisions',()=>loadSaved(app)));}
   }
   function taskName(t) {
+    if(t.bucket==='verify')return 'Verify date · '+intelFullName(t.title);
     if(t.kind==='review')return t.title||'Lender alert';
     if(t.kind==='documents')return t.checklist?'Collect '+t.title:'Documents requested by '+intelFullName(t.title);
     if(t.kind==='funding')return 'Check funding with '+intelFullName(t.title);
-    if(t.kind==='followup')return 'Follow up with '+intelFullName(t.title);
+    if(t.kind==='followup')return (t.bucket==='upcoming'?'Waiting for ':'Follow up with ')+intelFullName(t.title);
     return intelFullName(t.title)+' · '+t.detail.replace(/^Saved offer [—–-] /i,'');
-  }
-  function dueLabel(t) {
-    if(!time(t.due_at))return '';
-    const day=v=>new Date(v).toLocaleDateString('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',...(/^\d{4}-\d\d-\d\d$/.test(v)?{timeZone:'UTC'}:{})});
-    return day(t.due_at)===day(Date.now())?'Due today':(time(t.due_at)<Date.now()?'Overdue · ':'Due ')+fmtDate(t.due_at);
   }
   function taskDetail(t) {
     if(t.kind==='review')return when(t.date);
-    if(t.due_at)return dueLabel(t);
-    if(t.kind==='followup')return [t.detail.replace(/^Latest saved status: /i,''),fmtDate(t.date)].filter(Boolean).join(' · ');
+    if(t.bucket==='verify')return 'Date missing or invalid';
+    if(t.due){
+      const due=vfcOperations.dueLabel(t.due,vfcOperations.day(Date.now()));
+      if(t.kind==='followup'){
+        const status=t.detail?.includes('underwriting')?'Underwriting':'Submitted';
+        return [status+' '+fmtDate(t.date),due].join(' · ');
+      }
+      return due;
+    }
     return fmtDate(t.date);
   }
-  function priority(t) {
-    if(t.kind==='review')return 0;
-    if(t.due_at&&(time(t.due_at)<Date.now()||dueLabel(t)==='Due today'))return 1;
-    return {documents:2,funding:3,followup:4,offers:5}[t.kind]??6;
-  }
-  function compare(a,b){
-    const direction=['review','offers'].includes(a.kind)?-1:1;
-    return priority(a)-priority(b)||direction*(time(a.date)-time(b.date));
-  }
-  const orderTasks=tasks=>[...tasks].sort(compare);
   function renderWork(){
     const filtersRoot=$('ixFilters');
     if(!workflow)return;
     filtersRoot.replaceChildren();queue.replaceChildren();
     const group=new Map(), counts=new Map();
-    for(const t of orderTasks(workflow.tasks)){
-      for(const k of ['all',t.kind]){
+    const {list,today}=vfcOperations.plan(workflow.tasks,apps);
+    for(const t of list){
+      const categories=['all'];
+      if(!t.test || t.kind==='review')categories.push(t.bucket);
+      if(t.action)categories.push('today');
+      for(const k of categories){
         if(!counts.has(k))counts.set(k,new Set());
         counts.get(k).add(t.application.id);
       }
-      if(filter!=='all'&&filter!==t.kind)continue;
+      if(!categories.includes(filter))continue;
       if(!group.has(t.application.id))group.set(t.application.id,[]);
       group.get(t.application.id).push(t);
     }
@@ -315,17 +364,21 @@ const intelDesk = (() => {
       b.append(el('span',String(n)));b.setAttribute('aria-pressed',String(id===filter));
       filtersRoot.append(b);
     }
-    $('workflowStatus').textContent=workflow.limited?'Recent records only. Search by file number to check other files.':'';
+    const dueCount=counts.get('today')?.size||0;
+    const dayText=new Date(today).toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
+    $('ixDailyLine').textContent=dayText+' · '+dueCount+' '+(dueCount===1?'file needs':'files need')+' attention'+(reviewCount?' · '+reviewCount+' unmatched alert'+(reviewCount===1?'':'s'):'');
+    $('ixRule').hidden=!list.some(t=>t.kind==='followup'&&(filter==='all'||filter===t.bucket||filter==='today'&&t.action));
+    $('workflowStatus').textContent=[workError,workflow.limited?'Recent records only. Search by file number to check other files.':''].filter(Boolean).join(' ');
     for(const tasks of [...group.values()].slice(0,shown)){
       const t=tasks[0], a=t.application;
       const b=button('',()=>select(a.id),'ix-work');
       const meta=el('div',null,'ix-meta');
-      const tag=el('span',t.kind==='review'?'Lender alert':t.kind==='offers'?'Saved offer':filters[t.kind],'ix-tag');
-      tag.dataset.kind=t.kind;
+      const tag=el('span',({review:'Lender alert',offers:'Saved offer',followup:'Follow-up due'})[t.bucket]||filters[t.bucket],'ix-tag');
+      tag.dataset.kind=t.bucket;
       meta.append(tag,el('span',reference(a.number)+(a.test?' · TEST':'')));
       const copy=row(a.business,taskName(t));
       const end=el('div',null,'ix-date');
-      end.append(el('span',taskDetail(t)));
+      end.append(el('span',t.kind==='followup'&&t.due?vfcOperations.dueLabel(t.due,today):taskDetail(t)));
       if(tasks.length>1)end.append(el('strong','+'+(tasks.length-1)+' more'));
       b.append(meta,copy,end,el('span','›','ix-arrow'));
       queue.append(b);
@@ -333,18 +386,24 @@ const intelDesk = (() => {
     if(group.size>shown)queue.append(button('Show more files ('+(group.size-shown)+')',()=>{shown+=12;renderWork();}));
     if(!group.size)queue.append(row(filter==='all'?'No files waiting for review':'No files in this view',reviewCount?'Check Unmatched for lender alerts without a file.':'You can still look up a submitted file above.','ix-empty'));
   }
-  async function loadWork(){
+  async function loadWork(quiet=false){
     const req=++workSeq, owner=uid, live=()=>current(owner)&&req===workSeq;
     const b=$('workflowRefresh'), status=$('workflowStatus');
-    b.disabled=true;status.textContent='Checking alerts and saved records…';
+    b.disabled=true;if(!quiet)status.textContent='Checking alerts and saved records…';
     try{
       const data=await intelligenceAction({action:'workflow_actions'});
       if(!live())return;
       if(!Array.isArray(data.tasks))throw Error('Review queue unavailable.');
+      workChecked=Date.now();workError='';
       workflow=data;
       if(active!=='operations')countAlerts(data.counts?.reconcile);
       renderWork();showFileTasks();
-    }catch(error){if(live())status.textContent=error.message+(workflow?' Showing the last loaded records.':' Try Refresh.');}
+    }catch(error){if(live()){
+      workChecked=Date.now();
+      workError=error.message+(workflow?' Showing the last loaded records.':' Try Refresh.');
+      status.textContent=workError;
+      if(workflow)showFileTasks();
+    }}
     finally{if(live())b.disabled=false;}
   }
 
@@ -485,7 +544,8 @@ const intelDesk = (() => {
   $('intelConnectShortcut').onclick=()=>{view('settings');modal.querySelector('.intel-connection-settings').open=true;};
   search.oninput=suggest;
   $('ixClear').onclick=clear;
-  $('workflowRefresh').onclick=()=>loadWork();
+  $('vfcDailyBrief').onclick=()=>{if(uid)open();};
+  $('workflowRefresh').onclick=()=>{void loadBrief();void loadWork();};
   $('reconcileRefresh').onclick=()=>loadUnmatched();
   $('intelligenceSearchForm').onsubmit=analyze;
   for (const id of ['intelligenceAliases','intelligenceSender','intelligenceDays']){
@@ -493,6 +553,8 @@ const intelDesk = (() => {
   }
   modal.addEventListener('close',()=>{
     active='search'; workSeq++;alertSeq++; workflow=null;filter='all';shown=12;connected=false;
+    workChecked=0;workError='';$('ixDailyLine').textContent='';$('ixRule').hidden=true;
+    $('workflowRefresh').disabled=false;
     resetFile();countAlerts(0);search.value='';$('ixClear').hidden=true;
     $('ixAnalyze').hidden=true;$('workflowPanel').hidden=false;$('intelligenceSearchForm').reset();
     queue.replaceChildren();$('ixFilters').replaceChildren();$('workflowStatus').textContent='';
@@ -500,5 +562,5 @@ const intelDesk = (() => {
     $('intelDiagnosticResults').replaceChildren();$('intelWatchTop').removeAttribute('data-on');$('intelWatchTop').title='';
     modal.querySelectorAll('details[open]').forEach(el=>el.open=false);
   });
-  return {open,view,select,connection,watch,report,picker,norm,syncAnalyze,refresh:refreshDesk,inboxOpen:()=>active==='inbox'};
+  return {open,view,select,connection,watch,report,picker,norm,syncAnalyze,tick,resetBrief,refresh:refreshDesk,inboxOpen:()=>active==='inbox'};
 })();
