@@ -2,19 +2,19 @@
 // requests independently recheck the signed-in user on the server.
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
-styles.href = new URL('./growth.css?v=3',import.meta.url).href;
+styles.href = new URL('./growth.css?v=4',import.meta.url).href;
 document.head.append(styles);
 
 const provinces = ['BC','AB','SK','MB','ON','QC','NB','NS','PE','NL','YT','NT','NU'];
-const industries = ['Restaurants','Construction','Trucking','Cafés & bakeries','Retail','Automotive repair','Manufacturing','Dental clinics','Beauty salons','Cleaning services','Landscaping','Physiotherapy clinics'];
-const signals = {opening:'New openings',expansion:'Expansions',operating:'All operating businesses'};
+const industries = ['Restaurants','Construction','Trucking','Cafés & Bakeries','Retail','Automotive Repair','Manufacturing','Dental Clinics','Beauty Salons','Cleaning Services','Landscaping','Physiotherapy Clinics'];
+const signals = {opening:'New Openings',expansion:'Expansions',operating:'All Operating Businesses'};
 const stages = {saved:'Saved',reviewed:'Reviewed',contacted:'Contacted',interested:'Interested',archived:'Archived'};
 const channels = {linkedin:'LinkedIn',instagram:'Instagram',newsletter:'Newsletter'};
 const products = ['Business financing','Equipment financing','Business line of credit','Term loan','Flex Funds Advance'];
 const esc = input => String(input ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const options = (rows,selected) => Object.entries(rows).map(([key,label])=>
   '<option value="'+esc(key)+'"'+(selected===key?' selected':'')+'>'+esc(label)+'</option>').join('');
-const choices = items => options(Object.fromEntries(items.map(item=>[item,item])));
+const choices = items => options(Object.fromEntries(items.map(item=>[item,item.replace(/\b(financing|line|credit|loan)\b/g,w=>w[0].toUpperCase()+w.slice(1))])));
 const title = row => row.industry+' · '+row.city+', '+row.province;
 const key = row => [row.province,row.city.trim().toLowerCase(),row.business.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')].join('|');
 const stamp = date => new Date(date).toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric',timeZone:'America/Vancouver'});
@@ -50,11 +50,11 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
   dialog.setAttribute('aria-labelledby','vg-heading');
   dialog.innerHTML = `
     <header><div><small>Vancouver Finance Company Inc.</small>
-      <h2 id="vg-heading">Leads &amp; marketing</h2></div>
+      <h2 id="vg-heading">Leads &amp; Marketing</h2></div>
       <button type="button" class="vg-close" aria-label="Close leads" autofocus>×</button>
     </header>
     <nav aria-label="Leads and marketing">
-      <button data-tab="find" aria-pressed="true">Find leads</button>
+      <button data-tab="find" aria-pressed="true">Find Leads</button>
       <button data-tab="saved" aria-pressed="false">Saved <span id="vg-count"></span></button>
       <button data-tab="campaign" aria-pressed="false">Marketing</button>
     </nav>
@@ -65,22 +65,23 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
           <datalist id="vg-industries">${choices(industries)}</datalist>
           <label>City<input name="city" required minlength="2" maxlength="72" value="Vancouver" placeholder="City"></label>
           <label>Province<select name="province">${choices(provinces)}</select></label>
-          <label id="vg-signal">Search for<select name="signal">${options(signals)}</select></label>
+          <label id="vg-signal">Search For<select name="signal">${options(signals)}</select></label>
           <label id="vg-product" hidden>Product<select name="product">${choices(products)}</select></label>
-          <button type="submit" class="vg-primary">Find leads</button>
+          <button type="submit" class="vg-primary">Find Leads</button>
         </div>
+        <div class="vg-limit"><label>Business Limit<select name="businessLimit"><option>10</option><option>25</option><option selected>50</option></select></label><button type="button" id="vg-stop" hidden>Stop Search</button></div>
         <p id="vg-hint"></p>
       </form>
       <div role="status" aria-live="polite" class="vg-status"></div>
-      <section data-pane="find"><label class="vg-recent" hidden>Recent searches<select aria-label="Recent searches"></select></label><div id="vg-results"></div></section>
+      <section data-pane="find"><label class="vg-recent" hidden>Recent Searches<select aria-label="Recent Searches"></select></label><div id="vg-results"></div></section>
       <section data-pane="saved" hidden>
-        <div class="vg-stats"></div><div class="vg-filter"><label>Search saved leads<input type="search" placeholder="Business, city or industry" maxlength="150"></label>
-        <label>Stage<select><option value="all">All active leads</option><option value="due">Due or overdue</option>${options(stages)}</select></label>
+        <div class="vg-stats"></div><div class="vg-filter"><label>Search Saved Leads<input type="search" placeholder="Business, city or industry" maxlength="150"></label>
+        <label>Stage<select><option value="all">All Active Leads</option><option value="due">Due or Overdue</option>${options(stages)}</select></label>
         <button type="button" class="vg-refresh">Refresh</button></div>
-        <div class="vg-tools"><span id="vg-total"></span><button class="vg-export" type="button">Export filtered CSV</button></div><div id="vg-saved"></div>
+        <div class="vg-tools"><span id="vg-total"></span><button class="vg-export" type="button">Export Filtered CSV</button></div><div id="vg-saved"></div>
       </section>
       <section data-pane="campaign" hidden>
-        <label class="vg-history" hidden>Recent drafts<select aria-label="Recent campaigns"></select></label>
+        <label class="vg-history" hidden>Recent Drafts<select aria-label="Recent campaigns"></select></label>
         <div id="vg-copy"></div>
       </section>
     </div>
@@ -124,6 +125,7 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
     dialog.querySelectorAll('[data-pane]').forEach(el=>el.hidden=el.dataset.pane!==name);
     form.hidden=name==='saved';
     q('#vg-signal').hidden=name!=='find';
+    q('.vg-limit').hidden=name!=='find';
     q('#vg-product').hidden=name!=='campaign';
     switchButton();
     q('.vg-body').scrollTop=0;
@@ -135,7 +137,7 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
   function lock(value) {
     working=value;
     dialog.setAttribute('aria-busy',String(value));
-    dialog.querySelectorAll('button:not(.vg-close),input,select,textarea').forEach(el=>el.disabled=value);
+    dialog.querySelectorAll('button:not(.vg-close):not(#vg-stop),input,select,textarea').forEach(el=>el.disabled=value);
   }
   async function run(message,fn) {
     if(working||!current())return;
@@ -149,7 +151,7 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
       if(current()){lock(false);switchButton();}
     }
   }
-  function switchButton(){submit.textContent=page==='campaign'?'Create drafts':'Find leads';}
+  function switchButton(){submit.textContent=page==='campaign'?'Create Drafts':'Find Leads';}
   async function invoke(body) {
     const {data,error}=await db.functions.invoke('vfc-growth',{body});
     if(!current())throw Error('Please sign in again.');
@@ -191,28 +193,28 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
       <h3>${esc(row.business)}</h3><p class="vg-industry-label">${esc(row.industry)}</p>
       <p class="vg-evidence">${esc(row.evidence)}</p>
       <div class="vg-links">Source ${sourceLink(row.source)}${row.website&&row.website!==row.source?sourceLink(row.website,'Website'):''}</div>
-      <details class="vg-idea"><summary>Conversation starter</summary><p>${esc(conversation(row))}</p></details>
+      <details class="vg-idea"><summary>Conversation Starter</summary><p>${esc(conversation(row))}</p></details>
       ${controls}
     </article>`;
   }
   function drawResults() {
     if(!lastSearch){
-      results.innerHTML=empty('Find businesses in your market','Choose an industry and city to research up to eight businesses. Each result includes a public source.');
+      results.innerHTML=empty('Find Businesses in Your Market','Choose an industry and city to research up to 50 businesses. Each result includes a public source.');
       return;
     }
     const {rows,target,signal}=lastSearch;
     const known=new Map(library.map(row=>[key(row),row]));
     const fresh=rows.filter(row=>!known.has(key(row))).length;
     results.innerHTML=`<div class="vg-summary"><div><strong>${esc(title(target))}</strong><p>${esc(signals[signal])} · ${fresh} unsaved of ${rows.length}</p></div>
-      ${fresh>1?'<button data-batch>Save all new ('+fresh+')</button>':''}
-      ${rows.length?'<button data-more>Find more</button>':''}
-      <button data-use-market>Draft campaign</button></div>`+
+      ${fresh>1?'<button data-batch>Save All New ('+fresh+')</button>':''}
+      ${rows.length&&rows.length<50?'<button data-more>Find More</button>':''}
+      <button data-use-market>Draft Campaign</button></div>`+
       (rows.length?'<div class="vg-grid">'+rows.map((row,index)=>{
         const existing=known.get(key(row));
         return leadCard(row,`<div class="vg-actions">${existing?
           '<button data-jump="'+index+'">'+esc(stages[existing.stage])+' · View</button>':
-          '<button data-save="'+index+'" class="vg-primary">Save lead</button>'}</div>`);
-      }).join('')+'</div>':empty('No matching sources found','Try another industry, a nearby city or all operating businesses.'));
+          '<button data-save="'+index+'" class="vg-primary">Save Lead</button>'}</div>`);
+      }).join('')+'</div>':empty('No Matching Sources Found','Try another industry, a nearby city or all operating businesses.'));
   }
   async function saveLead(row,batch=false) {
     const {business,city,province,industry,signal,event_date,evidence,source,website}=row;
@@ -226,7 +228,7 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
   function drawSaved(){
     const query=filter.value.trim().toLowerCase();
     const active=library.filter(r=>r.stage!=='archived');
-    const stats=[['all','Active',active.length],['due','Follow up',active.filter(due).length],['interested','Interested',active.filter(r=>r.stage==='interested').length]];
+    const stats=[['all','Active',active.length],['due','Follow Up',active.filter(due).length],['interested','Interested',active.filter(r=>r.stage==='interested').length]];
     q('.vg-stats').innerHTML=stats.map(([k,name,n])=>'<button data-stage="'+k+'" aria-pressed="'+(stage.value===k)+'">'+name+'<strong>'+n+'</strong></button>').join('');
     const rows=library.filter(r=>(stage.value==='due'?due(r):stage.value==='all'?r.stage!=='archived':r.stage===stage.value)&&
       (r.business+' '+title(r)).toLowerCase().includes(query));
@@ -237,12 +239,12 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
       const note=unsaved.get(row.id)||row;
       return leadCard(row,`<form class="vg-tracker" data-id="${esc(row.id)}">
         <label>Stage<select name="stage">${options(stages,note.stage)}</select></label>
-        <label class="${due(row)?'vg-due':''}">Follow-up date${due(row)?' · Due':''}<input type="date" name="follow_up_on" value="${esc(note.follow_up_on)}"></label>
-        <label>Private note<textarea name="note" maxlength="500" rows="2" placeholder="Add a next step">${esc(note.note)}</textarea></label>
+        <label class="${due(row)?'vg-due':''}">Follow-Up Date${due(row)?' · Due':''}<input type="date" name="follow_up_on" value="${esc(note.follow_up_on)}"></label>
+        <label>Private Note<textarea name="note" maxlength="500" rows="2" placeholder="Add a next step">${esc(note.note)}</textarea></label>
         <div class="vg-actions"><button type="submit" class="vg-primary">Update</button>
-        <button type="button" data-market="${esc(row.id)}">Draft campaign</button>
-        ${row.stage==='interested'?'<button type="button" data-deal="'+esc(row.id)+'">Start deal</button>':''}</div></form>`);
-    }).join('')+'</div>':empty(library.length?'No matching leads':'Your saved leads will appear here',library.length?'Change the search or stage.':'Save a business from Find leads to track it here.');
+        <button type="button" data-market="${esc(row.id)}">Draft Campaign</button>
+        ${row.stage==='interested'?'<button type="button" data-deal="'+esc(row.id)+'">Start Deal</button>':''}</div></form>`);
+    }).join('')+'</div>':empty(library.length?'No Matching Leads':'Your Saved Leads Will Appear Here',library.length?'Change the search or stage.':'Save a business from Find Leads to track it here.');
   }
   async function updateLead(id,values) {
     const row=library.find(r=>r.id===id);
@@ -264,7 +266,7 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
     history.replaceChildren(...campaigns.map(c=>new Option(stamp(c.created_at)+' · '+title(c)+' · '+c.product,c.id)));
     history.value=selected?.id||'';
     if(!selected){
-      copy.innerHTML=empty('Create a local campaign','Choose a market and product. You can edit the posts or open the email in Marketing for review.');return;
+      copy.innerHTML=empty('Create a Local Campaign','Choose a market and product. You can edit the posts or open the email in Marketing for review.');return;
     }
     const content=selected.content, n=content.newsletter;
     const post=postEdits.get(selected.id+':'+channel) ?? content[channel];
@@ -273,7 +275,7 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
       <div class="vg-summary"><div><strong>${esc(title(selected))}</strong><p>${esc(selected.product)} · Draft</p></div></div>
       <div class="vg-channels">${Object.entries(channels).map(([key,label])=>'<button data-channel="'+key+'" aria-pressed="'+(key===channel)+'">'+label+'</button>').join('')}</div>
       ${social?`<textarea rows="10" class="vg-post" aria-label="${channels[channel]} draft">${esc(post)}</textarea>
-      <div class="vg-actions"><button class="vg-primary" data-copy>Copy post</button><p>Your edits stay here until you close this page.</p></div>`:
+      <div class="vg-actions"><button class="vg-primary" data-copy>Copy Post</button><p>Your edits stay here until you close this page.</p></div>`:
       `<div class="vg-email"><small>Subject</small><strong>${esc(n.subject)}</strong><p>${esc(n.preheader)}</p>
         <h3>${esc(n.title)}</h3><p>${esc(n.intro)}</p><strong>${esc(n.firstTitle)}</strong><p>${esc(n.firstBody)}</p>
         <strong>${esc(n.secondTitle)}</strong><p>${esc(n.secondBody)}</p></div>
@@ -316,26 +318,50 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
     }
     search(target,signal);
   };
+  let stopping=false;
+  const stop=q('#vg-stop');
+  stop.onclick=()=>{stopping=true;stop.disabled=true;setStatus('Finishing the current batch…');};
+  dialog.addEventListener('close',()=>{stopping=true;});
   function search(target,signal,more=false){
+    const previous=more?lastSearch.rows:[];
+    const limit=more?50:Number(fields.businessLimit.value);
+    const unique=new Map(previous.map(row=>[key(row),row]));
     submit.textContent='Searching…';
-    void run('Checking public sources. This can take a minute.',async()=>{
-      // Send only previously returned public business names, never saved
-      // lead notes, application records, contact details or audience data.
-      const prior=more?[lastSearch.rows,...searches.filter(r=>r.signal===signal&&title(r.market)===title(target)).map(r=>r.matches)].flat():[];
-      const exclude=[...new Set(prior.map(r=>r.business))].slice(0,24);
-      const {leads}=await invoke({action:'research',...target,signal,...(more?{exclude}:{})});
-      if(!Array.isArray(leads))throw Error('No search response. Please try again.');
-      const pageRows=more?leads.filter(row=>!prior.some(r=>key(r)===key(row))):leads;
-      if(more&&!pageRows.length){setStatus('No additional matches found. Try another city or search type.');reveal(status);return;}
-      lastSearch={target,signal,rows:more?[...lastSearch.rows,...pageRows]:pageRows};
-      const stored=await db.from('vfc_growth_searches').insert({market:target,signal,matches:pageRows}).select('*').single();
+    void run('Checking public sources…',async()=>{
+      stopping=false;stop.hidden=false;stop.disabled=false;
+      let warning='';
+      try {
+        for(let batch=0;batch<7 && unique.size<limit && !stopping && current() && dialog.open;batch++){
+          setStatus('Searching public sources · '+unique.size+' of '+limit+' businesses found');
+          const exclude=Array.from(unique.values(),row=>row.business);
+          const {leads}=await invoke({action:'research',...target,signal,...(exclude.length?{exclude}:{})});
+          if(!Array.isArray(leads))throw Error('No search response. Please try again.');
+          const before=unique.size;
+          for(const row of leads){
+            if(!unique.has(key(row)))unique.set(key(row),row);
+            if(unique.size>=limit)break;
+          }
+          if(unique.size===before)break;
+          lastSearch={target,signal,rows:[...unique.values()]};
+          drawResults();lock(true);
+        }
+      }catch(e){
+        if(unique.size===previous.length)throw e;
+        warning='Search interrupted. '+e.message;
+      }finally{stop.hidden=true;}
+      if(!current())return;
+      if(more&&unique.size===previous.length){setStatus('No additional matches found. Try another city or search type.');reveal(status);return;}
+      const rows=[...unique.values()];
+      lastSearch={target,signal,rows};
+      const stored=await db.from('vfc_growth_searches').insert({market:target,signal,matches:rows}).select('*').single();
       if(stored.data&&!stored.error){
-        searches=[stored.data,...searches].slice(0,25);if(!more)lastSearch.id=stored.data.id;historyList();
+        searches=[stored.data,...searches].slice(0,25);lastSearch.id=stored.data.id;historyList();
       }
-      drawResults();setStatus(stored.error?'Could not save search history. Save individual leads now.':more?pageRows.length+' additional results added. Each search is saved separately.':'',!!stored.error);
-      reveal(more?results.querySelectorAll('.vg-lead')[lastSearch.rows.length-pageRows.length]:results);
+      drawResults();
+      setStatus(stored.error?'Could not save search history. Save individual leads now.':warning||((stopping?'Stopped. ':'')+rows.length+' unique businesses found.'),!!stored.error||!!warning);
+      reveal(warning||stored.error?status:results);
     });
-  };
+  }
   results.onclick=event=>{
     const button=event.target.closest('button');
     if(!button||!lastSearch)return;

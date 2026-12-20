@@ -116,3 +116,6 @@ body:has(#vfc-growth[open]){overflow:hidden}
 }
 /* Match the broker file's Business Information values. */
 #vfc-growth input,#vfc-growth select,#vfc-growth .vg-tracker textarea{font-size:clamp(10px,1.4vw,12px)}
+#vfc-growth .vg-limit{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
+#vfc-growth .vg-limit label{display:flex;align-items:center;gap:10px}
+#vfc-growth .vg-limit select{width:69px;min-height:36px;padding:6px 8px}
