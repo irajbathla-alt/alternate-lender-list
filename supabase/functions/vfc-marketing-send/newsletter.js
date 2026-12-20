@@ -199,6 +199,8 @@ export function brokerIssue(content, broker) {
     issue.ctaTarget='contact';
     issue.ctaLabel='';
   }
+  // Older contact drafts can store the former default as explicit button text.
+  if (issue.ctaTarget === 'contact' && issue.ctaLabel === 'Contact me') issue.ctaLabel = '';
   if (issue.ctaTarget!=='custom') issue.ctaUrl='';
   return issue;
 }
@@ -224,7 +226,7 @@ export function renderNewsletter(draft, broker, unsubscribe = "") {
     const preset = Object.hasOwn(buttonOptions, draft.ctaTarget) ? buttonOptions[draft.ctaTarget] : null;
     const buttonUrl = draft.ctaTarget === 'custom' ? newsletterImageUrl(draft.ctaUrl) || contact : preset?.url || contact;
     const buttonText = draft.ctaLabel || preset?.label || (draft.ctaTarget === 'custom' ? 'Learn More' :
-      broker ? 'Contact me' : 'Contact Human Advisor');
+      broker ? 'Contact Us' : 'Contact Human Advisor');
     const edition = escape(draft.edition || 'Business financing update');
     const picture = (value, alt, fullWidth = false, hero = false) => {
       const src = newsletterImageUrl(value);

@@ -1,4 +1,4 @@
-import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=13";
+import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, newsletterLayout, newsletterLayouts, renderNewsletter } from "../supabase/functions/vfc-marketing-send/newsletter.js?v=14";
 
 (() => {
   'use strict';
@@ -176,7 +176,7 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
           </details>
           <details class="mk-button-fields"><summary>Customize newsletter button</summary>
           <label>Main website link<select name="ctaTarget">
-            <option value="contact">${broker ? 'Contact me' : 'Contact Human Advisor'}</option>
+            <option value="contact">${broker ? 'Contact Us' : 'Contact Human Advisor'}</option>
             ${broker ? '' : `
             <option value="apply">Apply Now</option>
             <option value="eligibility">Check Eligibility</option>
@@ -379,7 +379,7 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
         for (const value of brokerPanel.querySelectorAll('[data-profile]')) {
           value.textContent = content[value.dataset.profile] || 'Not on file';
         }
-        ctaUrl.setCustomValidity(ctaTarget.value==='custom' && ctaUrl.value && content.ctaTarget!=='custom' ? 'Use your own HTTPS link or choose Contact me.' : '');
+        ctaUrl.setCustomValidity(ctaTarget.value==='custom' && ctaUrl.value && content.ctaTarget!=='custom' ? 'Use your own HTTPS link or choose Contact Us.' : '');
       }
       previewSubject.textContent = content.subject || 'Email subject';
       inboxSnippet(dialog.querySelector('.mk-preview .mk-inbox-snippet'), content);
