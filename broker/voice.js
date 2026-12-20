@@ -1,3 +1,4 @@
+import {conversationPractice} from './conversation.js?v=1';
 export function voicePanel(root,db,esc,leads,current){
  let state,selected='',demo={},busy=false;
  const get=s=>root.querySelector(s);
@@ -8,12 +9,18 @@ export function voicePanel(root,db,esc,leads,current){
   if(!current()||!data)throw Error('Please sign in again.');
   return data;
  }
+ const mic=conversationPractice(root,invoke,current);
  function render(){
   const list=leads().filter(r=>r.stage!=='archived');
   const s=state;
   root.innerHTML=`<div class="vv-card"><div class="vv-line"><strong>AI Receptionist</strong><button data-v="refresh">Refresh</button></div>
   <p>${s.live?'Inbound Enabled':'Phone Line Off'} · ${s.outbound?'Callbacks Enabled':'Callbacks Off'} · ${s.transfer&&s.live?'Transfer Configured':'Transfer Off'}</p>
   ${s.live?'':'<p>Connect a Twilio voice number to take calls. Practice works while the line is off.</p>'}
+  <div><strong>Live Voice Practice</strong>
+  <p>Speak Punjabi, English or both. Interrupt whenever you like. Use fictional examples only.</p>
+  <p>Starting shares microphone audio with OpenAI and uses paid API time. No phone calls or lead updates. Ends after three minutes.</p>
+  <div class="vg-actions"><button class="vg-primary" data-v="talk" data-mic="start">Start Mic Practice</button><button data-v="end" data-mic="end" hidden>End Practice</button>
+  <span role="status" data-mic="status"></span></div></div>
   <details><summary>Practice a Call</summary>
   <p>Use the keypad or type a fictional reply. No calls, bookings or changes to leads. Speech classification may use OpenAI.</p>
   <p class="vv-response" aria-live="polite"></p>
@@ -49,7 +56,7 @@ export function voicePanel(root,db,esc,leads,current){
   }).join('');
  }
  function reset(){demo={lang:'en',phase:'welcome',text:state.welcome};get('.vv-response').textContent=demo.text;get('[data-vform=practice]').hidden=false;}
- function stop(){if(window.speechSynthesis?.speaking)window.speechSynthesis.cancel();}
+ function stop(){mic.stop();if(window.speechSynthesis?.speaking)window.speechSynthesis.cancel();}
  async function perform(body){
   if(busy||!current())return;
   busy=true;root.setAttribute('aria-busy','true');root.inert=true;
@@ -81,6 +88,8 @@ export function voicePanel(root,db,esc,leads,current){
  root.onclick=e=>{
   const button=e.target.closest('[data-v]');if(!button)return;
   stop();const {v:action,id,time,phone}=button.dataset;
+  if(action==='talk')return mic.start();
+  if(action==='end')return;
   if(action==='reset')return reset();
   if(action==='hear'){
    if(!window.speechSynthesis){get('.vv-msg').textContent='Speech unavailable on this device.';return;}

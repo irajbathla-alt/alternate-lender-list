@@ -1,3 +1,4 @@
+import {conversation} from './conversation.mjs';
 import {office,validPhone,turn,messages} from './dialog.mjs';
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const xml=s=>new Response('<Response>'+s+'</Response>',{headers:{'content-type':'text/xml','cache-control':'no-store'}});
@@ -90,6 +91,7 @@ export async function handle(req,db,c){
  const check=await fetch(c.base+'/rest/v1/rpc/vfc_growth_access',{method:'POST',headers:{authorization,apikey:c.anon,'Content-Type':'application/json'},body:'{}'});
  if(!check.ok||await check.json()!==true)return fail('Private broker only',403);
  const b=await req.json();
+ if(b.action==='conversation')return json(await conversation(b.sdp,c.key));
  if(b.action==='practice'){
   const call={lang:b.lang==='pa'?'pa':'en',phase:['welcome','need','next','confirm'].includes(b.phase)?b.phase:'welcome',step:1,offer:future,topic:''};
   return json(await turn(call,String(b.key||''),String(b.speech||''),s=>classify(s,c.key),future,true));

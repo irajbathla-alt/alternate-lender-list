@@ -1,4 +1,4 @@
-import {voicePanel} from './voice.js?v=1';
+import {voicePanel} from './voice.js?v=2';
 import {priority,photoUrl,drawGraphic} from './growth-tools.js?v=1';
 // Loaded only after vfc_growth_access returns true. Database access and AI
 // requests independently recheck the signed-in user on the server.
@@ -585,6 +585,6 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
       dialog.showModal();
       if(!working){switchPage(page);await run('Loading your workspace…',refresh);}
     },
-    destroy(){close();dialog.remove();library=[];campaigns=[];searches=[];visible=[];selected=lastSearch=null;unsaved.clear();postEdits.clear();}
+    destroy(){voice.stop();close();dialog.remove();library=[];campaigns=[];searches=[];visible=[];selected=lastSearch=null;unsaved.clear();postEdits.clear();}
   };
 }
