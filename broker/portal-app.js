@@ -96,9 +96,24 @@ async function registerGrowth(){
   try{
    if(!await permitted()){if(current())removeGrowth();return;}
    if(!growthPanel){
-    const {createGrowthPanel}=await import('./growth.js?v=1');
+    const {createGrowthPanel}=await import('./growth.js?v=2');
     if(!current())return;
-    growthPanel=createGrowthPanel({db,current,permitted,openMarketing:openBrokerMarketing,revoked:removeGrowth});
+    growthPanel=createGrowthPanel({db,current,permitted,openMarketing:openBrokerMarketing,revoked:removeGrowth,
+      startDeal:row=>{
+        if(!current()||working||restoringWorkspace||isEditingInfo())throw Error('Finish your current work before starting a new deal.');
+        const form=$('application');
+        if(Array.from(form.elements).some(el=>el.matches('input,textarea,select')&&
+          (el.type==='checkbox'||el.type==='radio'?el.checked!==el.defaultChecked:
+           el.tagName==='SELECT'?el.selectedIndex>0:el.value!==el.defaultValue))){
+          throw Error('The New Deal form has unsaved information. Finish it first.');
+        }
+        const canonical=name=>String(name||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+        if(apps.some(a=>canonical(a.business_name)===canonical(row.business))&&!confirm('A deal already has this name. Open a new form anyway?'))return false;
+        navigateWorkspace('new');
+        form.elements.namedItem('business').value=row.business;
+        form.elements.namedItem('nature').value=row.industry;
+        notice('Confirm the registered legal name with the client. Nothing has been submitted.');
+      }});
    }
    await growthPanel.open();
   }catch{if(current())notice('Could not open Leads. Refresh the portal and try again.',true);}

@@ -67,3 +67,8 @@ test('Drafts are local marketing copy. No contact list, model-generated link or 
     assert.equal((await simulation(post,{result:{...company,linkedin}})).status,502);
   }
 });
+test('Further searches omit earlier businesses and do not pass notes or emails',async()=>{
+  const r=await simulation({...search,exclude:['Test COFFEE','a@example.ca'],note:'client file'});
+  assert.equal(r.data.leads.length,0);
+  assert.deepEqual(JSON.parse(JSON.parse(r.calls[1].init.body).input).exclude,['Test COFFEE']);
+});

@@ -60,7 +60,7 @@ const emailLimits = {subject:110,preheader:150,title:100,intro:900,firstTitle:90
 const campaignSchema = objectSchema({linkedin:{type:"string"},instagram:{type:"string"},newsletter:strings(Object.keys(emailLimits))});
 const format = (name,schema) => ({format:{type:"json_schema",name,schema,strict:true}});
 
-export function researchRequest(target,signal,dates,model) {
+export function researchRequest(target,signal,dates,model,exclude=[]) {
   return {
     model,store:false,max_output_tokens:4800,max_tool_calls:4,
     ...(/^gpt-5/.test(model) ? {reasoning:{effort:"low"}} : {}),
@@ -71,12 +71,13 @@ export function researchRequest(target,signal,dates,model) {
       "Find up to eight distinct real operating companies in exactly this city and industry. Exclude unrelated regions, closed businesses, planned openings and duplicates. Return fewer or none when evidence is missing.",
       "Prioritize company announcements, municipal data, business associations and local reporting. Use a specific page for each result that supports the name, place and selected event. Never infer financing needs, credit, revenues or interest.",
       "Use trading names. Never provide individual contacts, phone numbers or emails. Quote no source text. Write one short concrete sentence of evidence in plain language, at most 240 characters.",
+      "Search first for strong local evidence, then use a second search for official business websites and their public Contact pages. Give preference to independent businesses with a reachable official site. Never invent a site or use a directory as the official website. Omit businesses in the excluded list.",
       "Return the city as requested and the two-letter province code. Copy source exactly from a retrieved HTTPS URL. Website is the official business site only if separately retrieved, otherwise empty. No Markdown or inline citations inside fields.",
       "The business must have "+signals[signal]+".",
       signal==="operating" ? "Return an empty event_date." :
         "The event itself must have occurred from "+dates.start+" through "+dates.end+". Use YYYY-MM-DD, or YYYY-MM for month precision. Exclude undated or future events. Do not substitute the article date for an opening date."
     ].join(" "),
-    input:JSON.stringify({...target,country:"Canada"}),text:format("business_research",leadSchema)
+    input:JSON.stringify({...target,country:"Canada",exclude}),text:format("business_research",leadSchema)
   };
 }
 
@@ -161,11 +162,11 @@ export async function handle(req,config,request=fetch,now=new Date()) {
     if (check.status===401) return error("Sign in again.",401);
     if (!check.ok || await check.json()!==true) return error("Private broker access required.",403);
   } catch { return error("Unable to verify broker access. Please retry.",503); }
-  if (Number(req.headers.get("content-length"))>1600) return error("Request too large.",413);
+  if (Number(req.headers.get("content-length"))>6000) return error("Request too large.",413);
   let body;
   try {
     const raw = await req.text();
-    if (raw.length>1600) return error("Request too large.",413);
+    if (raw.length>6000) return error("Request too large.",413);
     body=JSON.parse(raw);
   } catch {return error("Invalid request.",400);}
   const target=market(body), research=body?.action==="research";
@@ -173,8 +174,10 @@ export async function handle(req,config,request=fetch,now=new Date()) {
     return error("Enter a Canadian city, province and industry, then choose a search type or product.",400);
   }
   if (!config.key) return error("AI is unavailable. Check the VFC OpenAI configuration.",503);
+  const exclude=research && Array.isArray(body.exclude) ? body.exclude.slice(0,24)
+    .map(name=>text(name,150)).filter(name=>name&&!/[@<>\r\n]|https?:|(?:\d[ ().-]*){10}/i.test(name)) : [];
   const dates=dateWindow(now);
-  const payload = research ? researchRequest(target,body.signal,dates,config.researchModel) : campaignRequest(target,body.product,config.copyModel);
+  const payload = research ? researchRequest(target,body.signal,dates,config.researchModel,exclude) : campaignRequest(target,body.product,config.copyModel);
   try {
     const run = () => request("https://api.openai.com/v1/responses",{
       method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+config.key},
@@ -197,7 +200,7 @@ export async function handle(req,config,request=fetch,now=new Date()) {
     const raw=result.output.filter(o=>o.type==="message").flatMap(o=>o.content||[])
       .filter(p=>p.type==="output_text").map(p=>p.text).join("").trim();
     const parsed=JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/gi,""));
-    if (research) return respond({leads:filterLeads(result,parsed,target,body.signal,dates),dates});
+    if (research) return respond({leads:filterLeads(result,parsed,target,body.signal,dates).filter(r=>!exclude.some(name=>normalize(name)===normalize(r.business))),dates});
     return respond({campaign:{...target,product:body.product,content:sanitizeCampaign(parsed)}});
   } catch (e) {
     if (e?.name==="TimeoutError") return error("The request timed out. Please try a narrower market.",504);

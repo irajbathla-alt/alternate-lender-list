@@ -98,3 +98,20 @@ body:has(#vfc-growth[open]){overflow:hidden}
   #vfc-growth input,#vfc-growth textarea,#vfc-growth select,#vfc-growth .vg-post{font-size:16px}
   #vfc-growth footer{padding:10px 16px max(10px,env(safe-area-inset-bottom));font-size:10px}
 }
+#vfc-growth .vg-recent{margin-top:14px}
+#vfc-growth .vg-recent select{background:white;text-overflow:ellipsis}
+#vfc-growth .vg-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:15px}
+#vfc-growth .vg-stats button{align-items:flex-start;flex-direction:column;gap:4px;padding:12px 16px;border-radius:12px}
+#vfc-growth .vg-stats button[aria-pressed=true]{background:#252625;color:white}
+#vfc-growth .vg-stats strong{font-size:24px;font-weight:500}
+#vfc-growth .vg-tools{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;font-size:12px}
+#vfc-growth .vg-due{color:#99452d}
+#vfc-growth .vg-idea{font-size:12px;margin-bottom:14px}
+#vfc-growth .vg-idea summary{cursor:pointer;font-weight:600}
+#vfc-growth .vg-idea p{padding:9px;background:#f5f6f3;margin-top:8px;border-radius:8px}
+#vfc-growth .vg-summary{scroll-margin-top:10px}
+@media(max-width:680px){
+ #vfc-growth .vg-stats button{padding:10px 7px;font-size:11px}
+ #vfc-growth .vg-stats strong{font-size:20px}
+ #vfc-growth .vg-recent select{font-size:14px}
+}
