@@ -95,7 +95,7 @@ body:has(#vfc-growth[open]){overflow:hidden}
   #vfc-growth .vg-empty strong{font-size:15px}
   #vfc-growth .vg-channels{gap:0;justify-content:space-between}
   #vfc-growth .vg-channels button{padding:8px 7px;font-size:11px}
-  #vfc-growth input,#vfc-growth textarea,#vfc-growth select,#vfc-growth .vg-post{font-size:16px}
+  #vfc-growth .vg-post{font-size:16px}
   #vfc-growth footer{padding:10px 16px max(10px,env(safe-area-inset-bottom));font-size:10px}
 }
 #vfc-growth .vg-recent{margin-top:14px}
@@ -113,5 +113,6 @@ body:has(#vfc-growth[open]){overflow:hidden}
 @media(max-width:680px){
  #vfc-growth .vg-stats button{padding:10px 7px;font-size:11px}
  #vfc-growth .vg-stats strong{font-size:20px}
- #vfc-growth .vg-recent select{font-size:14px}
 }
+/* Match the broker file's Business Information values. */
+#vfc-growth input,#vfc-growth select,#vfc-growth .vg-tracker textarea{font-size:clamp(10px,1.4vw,12px)}

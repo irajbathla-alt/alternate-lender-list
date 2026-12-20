@@ -2,7 +2,7 @@
 // requests independently recheck the signed-in user on the server.
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
-styles.href = new URL('./growth.css?v=2',import.meta.url).href;
+styles.href = new URL('./growth.css?v=3',import.meta.url).href;
 document.head.append(styles);
 
 const provinces = ['BC','AB','SK','MB','ON','QC','NB','NS','PE','NL','YT','NT','NU'];
