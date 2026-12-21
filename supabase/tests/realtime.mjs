@@ -4,6 +4,14 @@ import {handle} from '../functions/vfc-voice/voice.mjs';
 const sid='CA'+'1'.repeat(32), nonce=crypto.randomUUID(), streamSid='MZ'+'a'.repeat(32);
 const ai=settings(true,[]);
 assert.equal(ai.audio.output.voice,'marin');
+for(const mode of [true,false]){
+ const prompt=settings(mode,[]).instructions;
+ assert.match(prompt,/FIRST meaningful spoken reply/);
+ assert.match(prompt,/If they reply in English, speak English only/);
+ assert.match(prompt,/If they reply in Punjabi or naturally mix Punjabi and English/);
+ assert.match(prompt,/Never ask them to choose a language as a routine question/);
+ assert.match(prompt,/A stated preference always wins/);
+}
 assert.equal(ai.audio.input.format.type,'audio/pcmu');
 assert.equal(ai.audio.output.format.type,'audio/pcmu');
 assert.ok(!settings(false,[]).instructions.includes('fictional gross sales'));
