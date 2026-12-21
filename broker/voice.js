@@ -40,7 +40,8 @@ export function voicePanel(root,db,esc,leads,current){
   const s=state;
   root.innerHTML=`<div class="vv-card"><div class="vv-line"><strong>AI Receptionist</strong><button data-v="refresh">Refresh</button></div>
   <p>${s.live?'Inbound Enabled':'Phone Line Off'} · ${s.outbound?'Callbacks Enabled':'Callbacks Off'} · ${s.transfer&&s.live?'Transfer Configured':'Transfer Off'}</p>
-  ${s.live?'':'<p>Connect a Twilio voice number to take calls. Practice works while the line is off.</p>'}
+  ${s.live?'':'<p>Business calls remain off. Practice and personal test calls work independently.</p>'}
+  ${s.testAvailable?`<div class="vg-actions"><button class="vg-primary" data-v="testCall">Call Me</button></div><p>One Ruksar test call to your number ending ${esc(s.testLast4)}. Up to two minutes. Twilio and OpenAI usage applies.</p><p class="vv-test-msg" role="status"></p>`:''}
   <div style="display:grid;gap:10px;min-width:0"><strong>Voice Training</strong>
   <label>Training Scenario<select data-mic="scenario"><option>Restaurant</option><option>Trucking</option><option>Construction</option><option>Retail</option><option>Startup</option><option value="Random" selected>Random Dialogue</option></select></label>
   <p>You’re the advisor. The AI plays a customer and keeps asking new questions. Speak Punjabi, English or both. Use fictional details only.</p>
@@ -236,7 +237,8 @@ export function voicePanel(root,db,esc,leads,current){
    }
    if(body.action!=='refresh')await invoke(body);
    state=await invoke({action:'status'});render();
-   if(body.action!=='refresh')get('.vv-msg').textContent=body.action==='dial'?'Call requested. Refresh to check the outcome.':'Saved.';
+   if(body.action==='testCall'&&get('.vv-test-msg'))get('.vv-test-msg').textContent='Test call requested. Check your phone.';
+   if(body.action!=='refresh')get('.vv-msg').textContent=['dial','testCall'].includes(body.action)?'Call requested. Check your phone.':'Saved.';
   }catch(e){
    if(!get('.vv-msg'))root.innerHTML='<button data-v="refresh">Retry</button><p class="vv-msg"></p>';
    get('.vv-msg').textContent=e.message;
@@ -270,6 +272,10 @@ export function voicePanel(root,db,esc,leads,current){
   if(action==='hear'){
    if(!window.speechSynthesis){get('.vv-msg').textContent='Speech unavailable on this device.';return;}
    const u=new SpeechSynthesisUtterance(demo.text);u.lang=demo.lang==='pa'?'pa-IN':'en-CA';speechSynthesis.speak(u);return;
+  }
+  if(action==='testCall'){
+   if(!state.testAvailable||!confirm('Place one Ruksar test call to your phone ending '+state.testLast4+'? Up to two minutes of paid Twilio and OpenAI usage. No business calls.'))return;
+   return perform({action,confirm:true});
   }
   if(action==='dial'){
    const r=state.permissions.find(p=>p.id===id&&p.lead===selected);
