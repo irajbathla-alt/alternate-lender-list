@@ -82,6 +82,31 @@ export async function phoneStyle(result,lang,load,key){
   return {...result,text:fixed+options[index]+(need?source.slice(options[0].length):' '+source)};
  }catch{return result;}
 }
+async function testRecipient(db,c){
+ if(!c.key||!c.token||!c.realtime||!/^AC[0-9a-f]{32}$/i.test(c.sid)||!validPhone(c.number))return null;
+ const configured=await read(db.from('vfc_voice_test_settings').select('recipient').eq('singleton',true).maybeSingle());
+ return validPhone(configured?.recipient)&&configured.recipient!==c.number?configured.recipient:null;
+}
+async function dispatchTest(db,c,id,source){
+ if(!uuid(id))return {error:'Invalid test request.',status:403};
+ const requests=db.from('vfc_voice_test_requests');
+ const claimed=await read(requests.update({status:'claimed'}).eq('id',id).eq('source',source).eq('status','issued').gt('expires_at',new Date().toISOString()).select('id').maybeSingle());
+ if(!claimed)return {error:'Test request expired or already used.',status:403};
+ try{
+  const to=await testRecipient(db,c);
+  if(!to)throw Error('Unavailable');
+  const stream=await issue(db);
+  await read(requests.update({stream_id:stream}).eq('id',id));
+  const r=await fetch('https://api.twilio.com/2010-04-01/Accounts/'+c.sid+'/Calls.json',{method:'POST',headers:{Authorization:'Basic '+btoa(c.sid+':'+c.token)},body:new URLSearchParams({To:to,From:c.number,Url:c.base+'/functions/v1/vfc-voice-trial?test='+stream,Method:'POST',Timeout:'20',TimeLimit:'120',Record:'false'}),signal:AbortSignal.timeout(8000)});
+  const data=await r.json();
+  if(!r.ok||!/^CA[0-9a-f]{32}$/i.test(data.sid))throw Error('Rejected');
+  await read(requests.update({status:'queued',sid:data.sid}).eq('id',id));
+  return {ok:true};
+ }catch{
+  await requests.update({status:'failed'}).eq('id',id);
+  return {error:'Test call could not be confirmed. Check your phone before retrying.',status:502};
+ }
+}
 export async function handle(req,db,c){
  const origin=req.headers.get('origin')||'https://vancouverfinancecompany.com';
  const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization,apikey,x-client-info,content-type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store',Vary:'Origin'};
@@ -104,6 +129,12 @@ export async function handle(req,db,c){
  const slots=()=>read(table('slots').select('*').gte('starts',future).is('booked',null).order('starts').limit(1));
  const form=req.headers.get('content-type')?.includes('application/x-www-form-urlencoded');
  try{
+ if(new URL(req.url).searchParams.has('dispatchTest')){
+  if(form||!req.headers.get('content-type')?.includes('application/json')||Number(req.headers.get('content-length'))>1024)return fail('Invalid test request.',403);
+  const raw=await req.text();if(raw.length>1024)return fail('Invalid test request.',403);
+  const b=JSON.parse(raw),r=await dispatchTest(db,c,b.requestId,'chat');
+  return r.ok?json({ok:true}):fail(r.error,r.status);
+ }
  if(form){
   const u=new URL(req.url), raw=await req.text();
   if(raw.length>32768||!live)return fail('Unavailable',403);
@@ -175,6 +206,13 @@ export async function handle(req,db,c){
   return json({transcript});
  }
  const b=await req.json();
+ if(b.action==='testCall'){
+  if(b.confirm!==true||!await testRecipient(db,c))return fail('Confirm a test call to your configured number.',403);
+  const id=await read(db.rpc('vfc_voice_reserve_test',{p_source:'portal'}));
+  if(!id)return fail('Please wait at least 140 seconds between test calls. Maximum 10 tests per day.',429);
+  const r=await dispatchTest(db,c,id,'portal');
+  return r.ok?json({ok:true}):fail(r.error,r.status);
+ }
  if(b.action==='trialLink'){
   if(!c.key||!c.token||!c.realtime)return fail('Realtime requires a streaming-enabled Twilio account and verified configuration.');
   return json({url:c.base+'/functions/v1/vfc-voice-trial?test='+await issue(db)});
@@ -245,7 +283,8 @@ export async function handle(req,db,c){
    read(table('permissions').select('id,lead,phone,granted').order('created_at',{ascending:false}).limit(100)),
    read(table('blocks').select('phone').limit(1000)),
    read(table('slots').select('*,vfc_voice_calls(phone)').gte('starts',now.toISOString()).order('starts').limit(100))]);
-  return json({lessons:await lessons(),live,outbound,transfer:!!advisor,open:office(now),calls,permissions,blocks,times,welcome:messages.welcome[0]});
+  const personalTest=await testRecipient(db,c);
+  return json({lessons:await lessons(),testAvailable:!!personalTest,testLast4:personalTest?.slice(-4),live,outbound,transfer:!!advisor,open:office(now),calls,permissions,blocks,times,welcome:messages.welcome[0]});
  }
  if(b.action==='slot'||b.action==='remove'){
   const d=new Date(b.starts);
