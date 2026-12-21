@@ -48,6 +48,50 @@ const intelDesk = (() => {
     void loadWork(true);
   }
 
+  let deskBusy=false,deskState=null,deskSeq=0;
+  async function loadVoiceDesk(enable=null,number=null) {
+    const owner=uid;
+    if(!current(owner)||deskBusy)return;
+    const seq=++deskSeq;
+    deskBusy=true;
+    const status=$('ixVoiceDeskStatus'),toggle=$('ixVoiceDeskToggle'),save=$('ixVoiceDeskSave'),select=$('ixVoiceDeskBroker'),phone=$('ixVoiceDeskPhone');
+    toggle.disabled=save.disabled=true;
+    status.textContent='Checking broker voice desk…';
+    try {
+      const state=check(await db.rpc('vfc_admin_voice_desk',{p_enable:enable}));
+      const brokers=check(await db.rpc('vfc_admin_voice_desk_numbers',number||{p_broker:null,p_number:null}));
+      if(!current(owner)||seq!==deskSeq)return;
+      deskState=state;
+      $('ixVoiceDeskBadge').textContent=state.enabled?'Enabled':'Paused';
+      toggle.textContent=state.enabled?'Pause Broker Desk':'Enable Broker Desk';
+      const eligible=brokers.filter(b=>b.eligible).length;
+      status.textContent=eligible+' of '+brokers.length+' active brokers have unique registered numbers · '+state.requestsToday+' verification requests in the last 24 hours.';
+      const selected=select.value;
+      select.replaceChildren(new Option('Choose broker',''));
+      for(const b of brokers)select.add(new Option((b.name||'Broker')+' · '+(b.eligible?'Ready':'Verify number')+(b.last4?' · •••• '+b.last4:''),b.id));
+      if(brokers.some(b=>b.id===selected))select.value=selected;
+      if(number)phone.value='';
+    } catch(e) {
+      if(current(owner))status.textContent=e?.message||'Broker voice desk unavailable.';
+    } finally {
+      deskBusy=false;
+      if(current(owner)){toggle.disabled=!deskState;save.disabled=!deskState;}
+    }
+  }
+  $('ixVoiceDeskToggle').onclick=()=>{
+    if(!deskState||deskBusy)return;
+    const next=!deskState.enabled;
+    if(next&&!confirm('Enable the broker voice desk? Only broker-requested secure callbacks may access published file statuses; Twilio and OpenAI usage applies when the inbound line is active.'))return;
+    void loadVoiceDesk(next);
+  };
+  $('ixVoiceDeskRefresh').onclick=()=>void loadVoiceDesk();
+  $('ixVoiceDeskSave').onclick=()=>{
+    const id=$('ixVoiceDeskBroker').value,raw=$('ixVoiceDeskPhone').value.replace(/\D/g,'');
+    const phone=raw.length===10?'+1'+raw:'+'+raw;
+    if(!id||!/^\+1[2-9]\d{2}[2-9]\d{6}$/.test(phone)){$('ixVoiceDeskStatus').textContent='Choose a broker and enter a valid North American phone number.';return;}
+    if(!confirm('Confirm you verified this direct number belongs to the selected broker. A verification callback will go only to this number.'))return;
+    void loadVoiceDesk(null,{p_broker:id,p_number:phone});
+  };
   function view(next, focusId) {
     if (!Object.hasOwn(views,next)) return;
     const previous = active;
@@ -58,6 +102,7 @@ const intelDesk = (() => {
     if (previous==='inbox' && next!=='inbox') resetLenderInbox();
     if (next==='inbox' && !inboxLoaded && !inboxBusy) void loadLenderInbox();
     if (next==='operations') void loadUnmatched(focusId);
+    if (next==='settings') void loadVoiceDesk();
     if (next==='search' && !workflow) void loadWork();
   }
   function open() {
