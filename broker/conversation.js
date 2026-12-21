@@ -26,7 +26,7 @@ export function conversationPractice(root,invoke,current){
    status.textContent='Open the portal in a browser with microphone support.';return;
   }
   if((field('example').value.trim()||field('lines').childElementCount)&&!confirm('Clear the previous practice lines? Saved lessons will stay.'))return;
-  field('lines').replaceChildren();field('example').value='';field('notice').textContent='';
+  field('cancel').click();field('lines').replaceChildren();field('example').value='';field('notice').textContent='';
   field('review').open=false;field('test').hidden=true;
   const s={audio:new Audio(),teach};active=s;
   const alive=()=>active===s;
@@ -68,7 +68,7 @@ export function conversationPractice(root,invoke,current){
      const line=document.createElement('button');
      line.type='button';line.textContent=transcript.trim();
      line.style.cssText='white-space:normal;height:auto;text-align:left;overflow-wrap:anywhere;min-width:0';
-     line.onclick=()=>{field('example').value=line.textContent.slice(0,320);field('example').focus();};
+     line.onclick=()=>{field('cancel').click();field('example').value=line.textContent.slice(0,320);field('example').focus();};
      field('lines').append(line);
     }
     if(teach&&type==='conversation.item.input_audio_transcription.failed')field('notice').textContent='A line was missed. You can type it after practice.';
@@ -79,7 +79,7 @@ export function conversationPractice(root,invoke,current){
    };
    const offer=await pc.createOffer();if(!alive())return;
    await pc.setLocalDescription(offer);if(!alive())return;
-   const {answer}=await invoke({action:'conversation',mode:teach?'teach':'test',sdp:offer.sdp});
+   const {answer}=await invoke({action:'conversation',mode:teach?'teach':'test',scenario:field('scenario').value,sdp:offer.sdp});
    if(alive())await pc.setRemoteDescription({type:'answer',sdp:answer});
   }catch(e){fail(e.name==='NotAllowedError'?'Microphone permission is off.':e.message||'Could not start voice practice.');}
  }

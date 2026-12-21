@@ -90,23 +90,57 @@ export async function handle(req,db,c){
  if(!/^Bearer \S+$/.test(authorization||''))return fail('Sign in again',401);
  const check=await fetch(c.base+'/rest/v1/rpc/vfc_growth_access',{method:'POST',headers:{authorization,apikey:c.anon,'Content-Type':'application/json'},body:'{}'});
  if(!check.ok||await check.json()!==true)return fail('Private broker only',403);
+ if(req.headers.get('content-type')?.startsWith('multipart/form-data')){
+  const max=12_000_000;
+  if(Number(req.headers.get('content-length'))>max+8192)return fail('Choose a clip under 12 MB.');
+  const input=await req.formData(),audio=input.get('audio');
+  if(input.get('action')!=='transcribe'||input.get('consent')!=='yes')return fail('Confirm recording permissions first.',403);
+  const ext=audio?.name?.split('.').pop()?.toLowerCase();
+  if(!(audio instanceof Blob)||!audio.size||audio.size>max||!['mp3','mp4','m4a','wav','webm','ogg','flac','mpeg','mpga'].includes(ext))return fail('Choose a supported audio clip up to 12 MB.');
+  if(!c.key)return fail('Transcription unavailable.',503);
+  const data=new FormData();
+  data.set('model','gpt-transcribe');data.set('file',audio,'clip.'+ext);
+  const reply=await fetch('https://api.openai.com/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+c.key},body:data,signal:AbortSignal.timeout(90000)});
+  if(!reply.ok)return fail('Could not transcribe. Check audio format, model access and billing.',502);
+  const transcript=(await reply.json()).text;
+  if(typeof transcript!=='string'||!transcript.trim())return fail('No speech detected.');
+  return json({transcript});
+ }
  const b=await req.json();
- // Only the single verified VFC owner passes vfc_growth_access above.
- const lessons=()=>read(table('lessons').select('topic,example').order('topic'));
+ const lessons=async()=>{
+  const items=[];
+  for(let offset=0;;offset+=250){
+   const batch=await read(table('lessons').select('id,topic,example').order('updated_at',{ascending:false}).order('id').range(offset,offset+249));
+   items.push(...batch);
+   if(batch.length<250)return items;
+  }
+ };
  if(b.action==='conversation'){
   const teach=b.mode==='teach';
-  const session=await conversation(b.sdp,c.key,fetch,teach,teach?[]:await lessons());
+  const groups=new Map();
+  if(!teach)for(const {topic,example} of await lessons()){
+   if(!groups.has(topic))groups.set(topic,[]);
+   groups.get(topic).push(example);
+  }
+  const samples=Array.from(groups,([topic,lines])=>({topic,example:lines[Math.floor(Math.random()*lines.length)]}));
+  const session=await conversation(b.sdp,c.key,fetch,teach,samples,b.scenario);
   return session.error?fail(session.error):json(session);
  }
- if(b.action==='saveLesson'||b.action==='forgetLesson'){
-  const topic=b.topic;
-  if(!['Opening','Business History','Revenue','Credit','Funding Needs','Objections','Next Steps'].includes(topic)||b.confirm!==true)return fail('Confirm your topic.');
-  if(b.action==='forgetLesson')await read(table('lessons').delete().eq('topic',topic));
+ if(['saveLesson','updateLesson','forgetLesson'].includes(b.action)){
+  const {topic,id,action}=b;
+  if(!['Opening','Business History','Revenue','Credit','Funding Needs','Objections','Next Steps','Random Dialogue'].includes(topic)||b.confirm!==true)return fail('Confirm your topic.');
+  if(action!=='saveLesson'&&!uuid(id))return fail('Refresh the portal to select an individual example.');
+  let op;
+  if(action==='forgetLesson')op=table('lessons').delete().eq('id',id);
   else{
    const example=typeof b.example==='string'?b.example.trim().replace(/\s+/gu,' '):'';
    if(example.length<3||example.length>320||/@|https?:|(?:\d[ .()+-]*){7}/iu.test(example))return fail('Use 3–320 characters without contact details or identifiers.');
-   await read(table('lessons').upsert({topic,example,updated_at:now.toISOString()},{onConflict:'topic'}));
+   const row={topic,example,updated_at:now.toISOString()};
+   op=action==='saveLesson'?table('lessons').insert(row):table('lessons').update(row).eq('id',id);
   }
+  const result=await op.select('id');
+  if(result.error?.code==='23505')return fail('Already saved under this topic. Choose a different example.',409);
+  if(result.error||result.data?.length!==1)return fail('Could not change that example. Refresh your library.',409);
   return json({lessons:await lessons()});
  }
  if(b.action==='practice'){

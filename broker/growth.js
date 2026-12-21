@@ -1,4 +1,4 @@
-import {voicePanel} from './voice.js?v=train1';
+import {voicePanel} from './voice.js?v=library1';
 import {priority,photoUrl,drawGraphic} from './growth-tools.js?v=1';
 // Loaded only after vfc_growth_access returns true. Database access and AI
 // requests independently recheck the signed-in user on the server.
