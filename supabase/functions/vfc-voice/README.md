@@ -21,3 +21,25 @@ Use a dedicated Twilio account or subaccount with a Canadian voice number. Limit
 The workflow is guided and uses speech and keypad turns. It never quotes rates or makes lending decisions. OpenAI receives short replies for classification when local rules do not match. Recording is disabled on outbound requests. Review the provider's own logging and retention settings separately. The app stores call metadata, topics, outcomes, consent references, blocks and bookings. Keep original consent evidence separately. The suppression list is specific to this service. Apply opt-outs to other systems as well.
 
 Offer only free 30-minute times. Review the Voice tab for appointments, requests and blocked numbers before any manual follow-up. Availability is internal and has no external calendar sync. The portal displays recent calls and up to 100 upcoming slots. No automatic reminders or outbound follow-ups are scheduled.
+
+## Direct “Call Me” test (owner only)
+
+The private broker opens Leads & Marketing → Voice → Call Me and confirms one call. The saved personal test destination is held in `vfc_voice_test_settings`; only the service role can read it. Configure the same destination as the existing signed trial webhook. Test calls are separate from production inbound and outbound switches, use OpenAI Realtime (Marin), stop within two minutes of connecting, are not recorded by this app, and are limited to one request per 140 seconds and ten per 24 hours. A callback offer during a personal test cannot create a business follow-up.
+
+For a direct ChatGPT test, only after the owner explicitly requests one, use the project's privileged SQL connection to reserve one request and dispatch it immediately:
+
+```sql
+with request as materialized (
+  select public.vfc_voice_reserve_test('chat') as id
+)
+select id, net.http_post(
+  url := 'https://wyejyzxecvvspdruryzh.supabase.co/functions/v1/vfc-voice?dispatchTest=1',
+  headers := '{"Content-Type":"application/json"}'::jsonb,
+  body := jsonb_build_object('requestId',id)
+) as http_request_id
+from request where id is not null;
+```
+
+Check the matching `net._http_response` and the request status / linked stream in `vfc_voice_test_requests`. A queued request is not proof of an answered call. Do not retry automatically if the response is ambiguous. This is a one-time request, not a schedule. On migration, use the new project's canonical URL and reconfigure the private destination. Reject unissued, expired, reused or wrong-source requests.
+
+Ruksar uses the same lesson library and English/Punjabi preference in training and phone tests. She requests time before explaining services, offers Raj’s personal follow-up, and records “Advisor requested” only after clear agreement in an actual call. Keep production outreach disabled until the owner chooses a market and verifies express automated-call permission; public listings are not permission.
