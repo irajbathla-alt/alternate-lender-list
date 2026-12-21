@@ -18,4 +18,7 @@ for(const lang of ['pa','en'])for(const step of ['','business','age','type','fin
  assert.doesNotMatch(value,/ਅੱਛਾ|ਭਾਈ|bhai|sat sri akal|ਸਤਿ ਸ੍ਰੀ/i);
  if(step&&answer==='stop')assert.doesNotMatch(value,/<Gather/);
 }
+assert.match(say('',''),/ਕਿਸ ਚੀਜ਼ ਦਾ ਹੈ[?]/);
+assert.match(say('business','restaurant two years'),/ਰੈਵਨਿਊ ਆਉਂਦਾ ਹੈ[?]/);
+assert.match(say('finance','monthly 15000'),/ਕਿੰਨਾ ਕੁ ਹੈ[?]/);
 console.log('Bilingual phone scenarios passed');
