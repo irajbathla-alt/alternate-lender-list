@@ -1,4 +1,4 @@
-import {conversation} from './conversation.mjs';
+import {conversation,neutralWording} from './conversation.mjs';
 import {office,validPhone,turn,messages} from './dialog.mjs';
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const xml=s=>new Response('<Response>'+s+'</Response>',{headers:{'content-type':'text/xml','cache-control':'no-store'}});
@@ -12,7 +12,7 @@ export async function signed(url,params,token,signature){
  try{return await crypto.subtle.verify('HMAC',key,Uint8Array.from(atob(signature),c=>c.charCodeAt(0)),bytes.encode(data));}catch{return false;}
 }
 export function prompt(url,call,text,advisor){
- const say=call.lang==='pa'?'<Say voice="Google.pa-IN-Standard-A" language="pa-IN">':'<Say voice="Polly.Joanna" language="en-US">';
+ const say=call.lang==='pa'?'<Say voice="Google.pa-IN-Wavenet-C" language="pa-IN">':'<Say voice="Google.en-US-Chirp3-HD-Aoede" language="en-US">';
  const line=say+esc(text)+'</Say>';
  if(call.phase==='end')return xml(line+(call.outcome==='Transfer requested'&&advisor?
   '<Dial timeout="20" timeLimit="1800">'+advisor+'</Dial>':'')+'<Hangup/>');
@@ -63,7 +63,7 @@ export async function phoneStyle(result,lang,load,key){
   const pa=lang==='pa',need=result.phase==='need';
   const source=need?messages.need[+pa]:messages.next[+pa];
   if(!result.text.endsWith(source))return result;
-  const examples=await load();
+  const examples=(await load()).map(l=>({...l,example:neutralWording(l.example)})).filter(l=>l.example);
   if(!examples.length)return result;
   const options=need?(pa?
    ['ਤੁਹਾਨੂੰ ਕਿਸ ਲਈ ਪੈਸੇ ਚਾਹੀਦੇ ਹਨ?', 'ਅੱਛਾ ਜੀ, ਫੰਡ ਕਿਸ ਕੰਮ ਲਈ ਚਾਹੀਦੇ ਨੇ?', 'ਤੁਸੀਂ ਆਪਣੇ ਬਿਜ਼ਨਸ ਲਈ ਕਿਹੜੀ ਫਾਇਨੈਂਸਿੰਗ ਦੇਖ ਰਹੇ ਹੋ ਜੀ?', 'ਤੁਸੀਂ ਪੈਸੇ ਕਿੱਥੇ ਵਰਤਣੇ ਚਾਹੁੰਦੇ ਹੋ?']:

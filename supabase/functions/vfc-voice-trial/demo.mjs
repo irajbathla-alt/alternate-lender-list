@@ -31,16 +31,16 @@ export function script(base,step,lang,key,speech,turn=0){
  const s=speech.toLowerCase().trim();
  const p=lang!=='en'&&key!=='1'&&!/english|ਇੰਗਲਿਸ਼|ਅੰਗਰੇਜ਼ੀ/.test(s)||key==='2'||/ਪੰਜਾਬੀ|punjabi/.test(s);
  const pick=(e,a)=>p?a:e;
- const say=t=>pick('<Say voice="Polly.Joanna-Generative" language="en-US">','<Say voice="Google.pa-IN-Wavenet-A" language="pa-IN">')+t+'</Say>';
+ const say=t=>pick('<Say voice="Google.en-US-Chirp3-HD-Aoede" language="en-US">','<Say voice="Google.pa-IN-Wavenet-C" language="pa-IN">')+t+'</Say>';
  const end=t=>'<Response>'+say(t)+'</Response>';
- const bye=pick('Thanks for trying the demo. Take care.','ਚੰਗਾ ਭਾਈ ਜੀ, ਬਹੁਤ ਧੰਨਵਾਦ।');
+ const bye=pick('Thanks for trying the demo. Take care.','ਬਹੁਤ ਧੰਨਵਾਦ। ਤੁਹਾਡਾ ਦਿਨ ਵਧੀਆ ਲੰਘੇ।');
  const n=Number(turn)||0;
  function ask(next,t){
   const url=base+'?step='+next+'&amp;lang='+(p?'pa':'en')+'&amp;turn='+(n+1);
   return '<Response><Gather input="speech dtmf" language="'+pick('en-US','pa-guru-IN')+'" speechTimeout="1" timeout="7" numDigits="1" action="'+url+'" method="POST">'+say(t)+'</Gather>'+say(bye)+'</Response>';
  }
- const opening=pick('What kind of business do you run?','ਭਾਈ ਜੀ, ਕੰਮ ਕਾਹਦਾ ਕਰਦੇ ਹੋ?');
- if(!step)return ask('business',pick('Hi, this is Vancouver Finance Company’s AI demo. Twilio processes speech. Please use made-up details. ','ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ ਭਾਈ ਜੀ। ਇਹ ਵੈਨਕੂਵਰ ਫਾਇਨੈਂਸ ਕੰਪਨੀ ਦਾ ਏ ਆਈ ਡੈਮੋ ਹੈ। ਟਵਿਲੀਓ ਤੁਹਾਡੀ ਆਵਾਜ਼ ਪ੍ਰੋਸੈੱਸ ਕਰਦਾ ਹੈ। ਸਿਰਫ਼ ਮਿਸਾਲ ਦਿਓ ਜੀ। ')+opening.replace(/^ਭਾਈ ਜੀ, /,''));
+ const opening=pick('What kind of business do you run?','ਤੁਸੀਂ ਕਿਹੜਾ ਬਿਜ਼ਨਸ ਕਰਦੇ ਹੋ?');
+ if(!step)return ask('business',pick('Hello, Sat Sri Akal Ji. My name is Ruksar, Raj’s personal AI assistant. This is a VFC demo. Twilio processes speech. Please use fictional details. ', 'ਹੈਲੋ, ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ ਜੀ। ਮਾਈ ਨੇਮ ਇਜ਼ ਰੁਖ਼ਸਾਰ, ਰਾਜ ਦੀ ਪਰਸਨਲ ਏ ਆਈ ਅਸਿਸਟੈਂਟ। ਇਹ ਵੀ ਐੱਫ ਸੀ ਦਾ ਡੈਮੋ ਹੈ। ਟਵਿਲੀਓ ਤੁਹਾਡੀ ਆਵਾਜ਼ ਪ੍ਰੋਸੈੱਸ ਕਰਦਾ ਹੈ। ਸਿਰਫ਼ ਮਿਸਾਲ ਦਿਓ। ')+opening);
  if(key==='9'||n>=8||['block','decline'].includes(intent(s))||/goodbye|hang up|ਬੱਸ/.test(s))return end(bye);
  if(key==='1'||key==='2'||/^(english|punjabi|ਪੰਜਾਬੀ|ਅੰਗਰੇਜ਼ੀ|ਇੰਗਲਿਸ਼)[ .!]*$/.test(s))return ask('business',opening);
  const correction=/(?:actually|i meant|sorry,? i mean|correction|ਮੇਰਾ ਮਤਲਬ|ਸੌਰੀ)[ ,:]+/;
@@ -51,8 +51,8 @@ export function script(base,step,lang,key,speech,turn=0){
  const skip=/skip|rather not|prefer not|don.t know|not sure|ਪਤਾ ਨਹੀਂ|ਨਹੀਂ ਦੱਸ|ਛੱਡ|ਸਕਿੱਪ/.test(s);
  const age=/years?\b|months?\b|weeks?\b|ਸਾਲ|\d+\s*ਮਹੀਨ|ਵਰ੍ਹ|ਯੀਅਰ|ਮੰਥ|since \d{4}|new business|ਹੁਣੇ ਸ਼ੁਰੂ/.test(v);
  const trade=[[/truck|transport|logistic|ਟਰੱਕ|ਟਰਾਂਸਪੋਰਟ|ਟਰਾਂਸਪੋਰਟੇਸ਼ਨ|ਟ੍ਰਕ/,'trucking','ਟਰੱਕਿੰਗ'],[/pizza|ਪੀਜ਼ਾ|ਪੀਜ਼ਾ/,'pizza','ਪੀਜ਼ੇ'],[/restaurant|cafe|ਰੈਸਟੋਰੈਂਟ|ਰੈਸਟੋਰੰਟ|ਰੈਸਟੋਰਾਂ|ਕੈਫੇ/,'restaurant','ਰੈਸਟੋਰੈਂਟ'],[/construction|ਕੰਸਟਰਕਸ਼ਨ/,'construction','ਕੰਸਟਰਕਸ਼ਨ'],[/salon|ਸੈਲੂਨ/,'salon','ਸੈਲੂਨ'],[/store|retail|shop|ਸਟੋਰ|ਦੁਕਾਨ/,'retail','ਦੁਕਾਨ']].find(r=>r[0].test(s));
- const finance=pick('Before expenses, what’s a typical month in sales?','ਮਹੀਨੇ ਦੀ ਸੇਲ ਕਿੰਨੀ ਕੁ ਹੋ ਜਾਂਦੀ ਆ ਜੀ?');
- const question=pick('Roughly where’s your personal credit score? You can skip this.','ਤੇ ਪਰਸਨਲ ਕ੍ਰੈਡਿਟ ਸਕੋਰ ਕਿੰਨੇ ਕੁ ਦੇ ਨੇੜੇ ਆ? ਚਾਹੋ ਤਾਂ ਛੱਡ ਦਿਓ।');
+ const finance=pick('Before expenses, what’s a typical month in sales?','ਆਮ ਤੌਰ ਤੇ ਮਹੀਨੇ ਦੀ ਸੇਲ ਕਿੰਨੀ ਕੁ ਹੋ ਜਾਂਦੀ ਆ?');
+ const question=pick('Roughly where’s your personal credit score? You can skip this.','ਤੇ ਤੁਹਾਡਾ ਪਰਸਨਲ ਕ੍ਰੈਡਿਟ ਸਕੋਰ ਲਗਭਗ ਕਿੰਨਾ ਆ? ਜੇ ਨਾ ਦੱਸਣਾ ਚਾਹੋ ਤਾਂ ਕੋਈ ਗੱਲ ਨਹੀਂ।');
  const {amounts,score}=numbers(corrected);
  const sales=/revenue|sales|bring in|per month|a month|monthly|ਸੇਲ|ਰੈਵਨਿਊ|ਮਹੀਨੇ ਦੇ/.test(s);
  const early=amounts.length&&sales;
@@ -63,8 +63,8 @@ export function script(base,step,lang,key,speech,turn=0){
  if(step==='ageDone'||step==='ageCredit')return ask('use',pick('What do you need the money for?','ਤੇ ਫੰਡ ਕਿਸ ਕੰਮ ਲਈ ਚਾਹੀਦੇ ਨੇ ਜੀ?'));
  if(step==='ageSales')return ask('revonly',finance);
  if(['business','age','type'].includes(step)){
-  const ack=trade?pick('Got it, you’re in the '+trade[1]+' business. ','ਅੱਛਾ ਜੀ, '+trade[2]+' ਦਾ ਕੰਮ ਹੈ। '):pick('Okay, thanks. ','ਅੱਛਾ ਜੀ। ');
-  if(!age&&step==='business'&&!skip)return ask(early?(score?'ageDone':'ageCredit'):score?'ageSales':'age',ack+pick('And how long have you been running it?','ਤੇ ਇਹ ਕੰਮ ਕਰਦੇ ਤੁਹਾਨੂੰ ਕਿੰਨਾ ਟਾਈਮ ਹੋ ਗਿਆ ਜੀ?'));
+  const ack=trade?pick('Got it, you’re in the '+trade[1]+' business. ','ਅੱਛਾ, '+trade[2]+' ਦਾ ਕੰਮ ਹੈ। '):pick('Okay, thanks. ','ਅੱਛਾ ਜੀ। ');
+  if(!age&&step==='business'&&!skip)return ask(early?(score?'ageDone':'ageCredit'):score?'ageSales':'age',ack+pick('And how long have you been running it?','ਤੇ ਕਿੰਨਾ ਚਿਰ ਹੋ ਗਿਆ ਤੁਹਾਨੂੰ ਇਹ ਕੰਮ ਕਰਦਿਆਂ?'));
   if(age&&step==='business'&&!trade&&v.replace(/\b(i|we|have|been|it|for|about|around|years?|months?|now|since|in|business)\b|[0-9., ]|ਸਾਲ|ਮਹੀਨੇ|ਹੋ|ਗਏ|ਜੀ|ਨੂੰ|ਮੈਨੂੰ|ਹਨ/g,'').length<3)return ask('type',pick('And what does the business do?','ਤੇ ਕੰਮ ਕਾਹਦਾ ਕਰਦੇ ਹੋ ਜੀ?'));
   return ask(score?'revonly':'finance',ack+finance);
  }
@@ -75,7 +75,7 @@ export function script(base,step,lang,key,speech,turn=0){
  if(step==='use'&&/oven|ਓਵਨ|equipment|ਮਸ਼ੀਨ/.test(s))return ask('quote',pick('Have you got a price from the supplier yet?','ਸਪਲਾਇਰ ਤੋਂ ਰੇਟ ਲੈ ਲਿਆ ਜੀ?'));
  if(step==='quote')return end(pick('Check whether delivery and installation are included. ','ਡਿਲੀਵਰੀ ਤੇ ਲਗਾਉਣ ਦਾ ਖਰਚਾ ਵੀ ਪੁੱਛ ਲਿਓ ਜੀ। ')+bye);
  if(step==='use'){
-  const idea=/truck|equipment|machine|ਟਰੱਕ|ਮਸ਼ੀਨ|ਇਕੁਇਪਮੈਂਟ/.test(s)?pick('For equipment, I’d start with the supplier’s quote and check what’s included.','ਫਿਰ ਭਾਈ ਜੀ, ਪਹਿਲਾਂ ਡੀਲਰ ਤੋਂ ਕੋਟ ਲੈ ਕੇ ਦੇਖੀਏ, ਉਸ ਵਿੱਚ ਕੀ ਕੁਝ ਸ਼ਾਮਲ ਹੈ।'):
+  const idea=/truck|equipment|machine|ਟਰੱਕ|ਮਸ਼ੀਨ|ਇਕੁਇਪਮੈਂਟ/.test(s)?pick('For equipment, I’d start with the supplier’s quote and check what’s included.','ਪਹਿਲਾਂ ਡੀਲਰ ਤੋਂ ਕੋਟ ਲੈ ਕੇ ਦੇਖੀਏ, ਉਸ ਵਿੱਚ ਕੀ ਕੁਝ ਸ਼ਾਮਲ ਹੈ।'):
   /payroll|inventory|cash flow|ਤਨਖਾਹ|ਸਟਾਕ|ਕੈਸ਼/.test(s)?pick('For cash flow, I’d compare when your bills are due with when your customers pay.','ਫਿਰ ਪਹਿਲਾਂ ਦੇਖੀਏ ਜੀ ਕਿ ਬਿੱਲ ਕਦੋਂ ਦੇਣੇ ਨੇ ਤੇ ਪੇਮੈਂਟ ਕਦੋਂ ਆਉਣੀ ਹੈ।'):
   pick('An advisor would review your bank statements and existing payments before discussing options.','ਅੱਗੇ ਆਪਾਂ ਬੈਂਕ ਸਟੇਟਮੈਂਟਾਂ ਤੇ ਚੱਲ ਰਹੀਆਂ ਕਿਸ਼ਤਾਂ ਦੇਖ ਕੇ ਹੀ ਆਪਸ਼ਨ ਦੱਸ ਸਕਾਂਗੇ।');
   return end(idea+' '+bye);
