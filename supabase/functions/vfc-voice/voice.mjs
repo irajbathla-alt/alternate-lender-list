@@ -107,6 +107,46 @@ async function dispatchTest(db,c,id,source){
   return {error:'Test call could not be confirmed. Check your phone before retrying.',status:502};
  }
 }
+export async function deskRpc(db,action,data={}){
+ const r=await db.rpc('vfc_voice_broker_desk',{p_action:action,p_data:data});
+ if(r.error)throw Error('Broker desk unavailable');
+ return r.data;
+}
+async function deskEnabled(db){try{return await deskRpc(db,'enabled')===true}catch{return false}}
+const deskHang=()=>xml('<Say>Thank you. Please use your broker portal for file updates.</Say><Hangup/>');
+const streamXml=x=>new Response(x,{headers:{'content-type':'text/xml','cache-control':'no-store'}});
+async function startDeskCallback(db,c,url,sid){
+ const r=await deskRpc(db,'reserve',{sid});
+ if(!r?.id||!validPhone(r.to)||r.to===c.number)return deskHang();
+ const run=async()=>{
+  try{
+   if(!await deskEnabled(db)||(await db.from('vfc_voice_blocks').select('phone').eq('phone',r.to).maybeSingle()).data)throw Error();
+   const response=await fetch('https://api.twilio.com/2010-04-01/Accounts/'+c.sid+'/Calls.json',{
+    method:'POST',headers:{Authorization:'Basic '+btoa(c.sid+':'+c.token)},
+    body:new URLSearchParams({To:r.to,From:c.number,Url:url+'?desk='+r.id,Method:'POST',Timeout:'20',TimeLimit:'150',Record:'false'}),signal:AbortSignal.timeout(8000)});
+   if(!response.ok)throw Error();
+  }catch{await deskRpc(db,'cancel',{sid,id:r.id}).catch(()=>{});}
+ };
+ // The inbound call must end before the immediate verification callback rings.
+ if(typeof EdgeRuntime!=='undefined')EdgeRuntime.waitUntil(new Promise(resolve=>setTimeout(resolve,7000)).then(run));
+ else await run(); // Used by the local mocked tests.
+ await db.from('vfc_voice_calls').update({phase:'end',outcome:'Broker verification requested',status:'Answered'}).eq('sid',sid);
+ return xml('<Say>Thank you. I will call back on the registered number shortly.</Say><Hangup/>');
+}
+async function brokerDeskWebhook(db,c,url,q,f){
+ if(!c.realtime||!c.key||f.Direction!=='outbound-api'||f.From!==c.number||!validPhone(f.To))return xml('<Hangup/>');
+ const sid=f.CallSid,id=q.get('desk')||q.get('deskConfirm'),to=f.To;
+ if(!uuid(id))return xml('<Hangup/>');
+ if(q.has('desk')){
+  if(await deskRpc(db,'offer',{id,sid,to})!==true)return xml('<Hangup/>');
+  return xml('<Gather input="dtmf" numDigits="1" timeout="8" method="POST" action="'+esc(url+'?deskConfirm='+id)+'"><Say>This is Ruksar from Vancouver Finance Company. For private broker file updates, make sure you are somewhere private. Speech and the limited file details are processed by OpenAI. Press 1 to continue or 9 to stop calls.</Say></Gather><Hangup/>');
+ }
+ if(f.Digits!=='1'){await deskRpc(db,'close',{sid,optOut:f.Digits==='9'});return xml('<Hangup/>');}
+ if(await deskRpc(db,'confirm',{id,sid,to})!==true)return xml('<Hangup/>');
+ const response=await connect(db,c.base,sid);
+ if(!response){await deskRpc(db,'close',{sid});return deskHang();}
+ return streamXml(response);
+}
 export async function handle(req,db,c){
  const origin=req.headers.get('origin')||'https://vancouverfinancecompany.com';
  const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization,apikey,x-client-info,content-type','Access-Control-Allow-Methods':'POST, OPTIONS','Cache-Control':'no-store',Vary:'Origin'};
@@ -143,6 +183,7 @@ export async function handle(req,db,c){
   const sid=f.CallSid;
   const hang=()=>xml('<Hangup/>');
   const q=u.searchParams;
+  if(q.has('desk')||q.has('deskConfirm'))return await brokerDeskWebhook(db,c,url,q,f);
   if(q.has('status')){
    if(['completed','no-answer','failed','busy','canceled'].includes(f.CallStatus))await read(table('calls').update({status:f.CallStatus}).eq('sid',sid));
    return new Response(null,{status:204});
@@ -165,13 +206,15 @@ export async function handle(req,db,c){
     call=await read(table('calls').update({sid}).eq('id',q.get('ref')).eq('inbound',false).eq('phone',f.To).is('sid',null).select().maybeSingle());
    }
    if(!call||(!call.inbound&&(!outbound||await blocked(call.phone))))return hang();
-   return prompt(url,call,messages.welcome[0]);
+   const brokerOption=call.inbound&&c.realtime&&c.key&&await deskEnabled(db)?' For broker file updates, press 7 for a secure callback.':'';
+   return prompt(url,call,messages.welcome[0]+brokerOption);
   }
   if(!call||call.phase==='end'||String(call.step)!==q.get('step')||+now-Date.parse(call.created_at)>900000)return hang();
+  if(call.inbound&&call.phase==='welcome'&&digit==='7'&&c.realtime&&c.key&&f.From===call.phone&&f.To===c.number)return await startDeskCallback(db,c,url,sid);
   const slot=(await slots())[0]?.starts;
   if(c.realtime&&c.key&&!q.has('resume')&&call.phase==='welcome'&&digit==='1'&&(call.inbound||(outbound&&!await blocked(call.phone)))){
    const response=await connect(db,c.base,sid);
-   if(response)return xml(response);
+   if(response)return streamXml(response);
   }
   let result=await turn(call,digit,f.SpeechResult||'',s=>classify(s,c.key),slot,advisor&&office(now));
   if(q.has('resume')&&digit==='4')result=await turn({...call,phase:'need'},'4','',async()=>'',slot,advisor&&office(now));
@@ -182,8 +225,9 @@ export async function handle(req,db,c){
    if(!booked)result={phase:'end',text:messages.unavailable[call.lang==='pa'?1:0],outcome:'Slot unavailable'};
   }
   const {text,...changes}=await style(result,call.lang);
+  const brokerOption=result.phase==='welcome'&&call.inbound&&c.realtime&&c.key&&await deskEnabled(db)?(result.lang==='pa'?' Broker file update ਲਈ ਸੱਤ ਦਬਾਓ।':' For broker file updates, press 7 for a secure callback.'):'';
   const updated=await read(table('calls').update({...changes,step:call.step+1,status:'Answered'}).eq('sid',sid).eq('step',call.step).select().maybeSingle());
-  return updated?prompt(url,updated,text,advisor):hang();
+  return updated?prompt(url,updated,text+brokerOption,advisor):hang();
  }
  const authorization=req.headers.get('authorization');
  if(!/^Bearer \S+$/.test(authorization||''))return fail('Sign in again',401);
