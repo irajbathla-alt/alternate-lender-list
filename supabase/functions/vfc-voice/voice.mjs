@@ -89,21 +89,25 @@ async function testRecipient(db,c){
 }
 async function dispatchTest(db,c,id,source){
  if(!uuid(id))return {error:'Invalid test request.',status:403};
- const requests=db.from('vfc_voice_test_requests');
- const claimed=await read(requests.update({status:'claimed'}).eq('id',id).eq('source',source).eq('status','issued').gt('expires_at',new Date().toISOString()).select('id').maybeSingle());
+ // PostgREST builders are mutable. Every write needs a fresh builder so
+ // the claim's status=issued filter cannot leak into later writes.
+ const requests=()=>db.from('vfc_voice_test_requests');
+ const claimed=await read(requests().update({status:'claimed'}).eq('id',id).eq('source',source).eq('status','issued').gt('expires_at',new Date().toISOString()).select('id').maybeSingle());
  if(!claimed)return {error:'Test request expired or already used.',status:403};
  try{
   const to=await testRecipient(db,c);
   if(!to)throw Error('Unavailable');
   const stream=await issue(db);
-  await read(requests.update({stream_id:stream}).eq('id',id));
+  const linked=await read(requests().update({stream_id:stream}).eq('id',id).eq('status','claimed').select('id').maybeSingle());
+  if(!linked)throw Error('Could not link test stream');
   const r=await fetch('https://api.twilio.com/2010-04-01/Accounts/'+c.sid+'/Calls.json',{method:'POST',headers:{Authorization:'Basic '+btoa(c.sid+':'+c.token)},body:new URLSearchParams({To:to,From:c.number,Url:c.base+'/functions/v1/vfc-voice-trial?test='+stream,Method:'POST',Timeout:'20',TimeLimit:'120',Record:'false'}),signal:AbortSignal.timeout(8000)});
   const data=await r.json();
   if(!r.ok||!/^CA[0-9a-f]{32}$/i.test(data.sid))throw Error('Rejected');
-  await read(requests.update({status:'queued',sid:data.sid}).eq('id',id));
+  const queued=await read(requests().update({status:'queued',sid:data.sid}).eq('id',id).eq('status','claimed').select('id').maybeSingle());
+  if(!queued)throw Error('Could not record queued call');
   return {ok:true};
  }catch{
-  await requests.update({status:'failed'}).eq('id',id);
+  await requests().update({status:'failed'}).eq('id',id).eq('status','claimed');
   return {error:'Test call could not be confirmed. Check your phone before retrying.',status:502};
  }
 }
