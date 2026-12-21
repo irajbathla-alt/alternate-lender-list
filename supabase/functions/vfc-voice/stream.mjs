@@ -79,12 +79,19 @@ export function bridge(tel,db,env,open=key=>new WebSocket('wss://api.openai.com/
   }
   if(closed)return;
   send(ai,{type:'conversation.item.create',item:{type:'function_call_output',call_id:m.call_id,output:JSON.stringify({result})}});
-  send(ai,{type:'response.create',response:{instructions:'Acknowledge the callback result warmly and briefly. Do not ask additional questions or promise a time.'}});
+  callbackReplyReady=true;replyToCallback();
+ }
+ function replyToCallback(){
+  if(!closed&&!responseActive&&callbackReplyReady){
+   callbackReplyReady=false;
+   send(ai,{type:'response.create',response:{instructions:'Acknowledge the callback result warmly and briefly. Do not ask additional questions or promise a time.'}});
+  }
  }
  function receive(e){
   if(closed)return;
   try{
    const m=JSON.parse(e.data);
+   if(m.type==='response.created')responseActive=true;
    if(m.type==='session.created')return send(ai,{type:'session.update',session:settings(row.kind!=='live',examples,outbound)});
    if(m.type==='session.updated'&&!ready){
     ready=true;stats.ready=Date.now()-begin;clearTimeout(timer);
@@ -104,10 +111,14 @@ export function bridge(tel,db,env,open=key=>new WebSocket('wss://api.openai.com/
     const name=String(++seq);marks.set(name,{item,bytes});send(tel,{event:'mark',streamSid:stream,mark:{name}});
    }
    if(m.type==='error'){stats.error=String(m.error?.code||'unknown').slice(0,50);return finish('fallback');}
-   if(m.type==='response.done'&&m.response?.status==='failed')return finish('fallback');
+   if(m.type==='response.done'){
+    responseActive=false;
+    if(m.response?.status==='failed')return finish('fallback');
+    replyToCallback();
+   }
   }catch{return finish('fallback')}
  }
- let examples=[],language='English',outbound=false,callbackPending=false;
+ let examples=[],language='English',outbound=false,callbackPending=false,callbackReplyReady=false,responseActive=false;
  tel.onmessage=async e=>{
   if(closed)return;
   try{
