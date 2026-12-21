@@ -1,4 +1,4 @@
-export function conversationPractice(root,invoke,current){
+export function conversationPractice(root,invoke,current,onLine){
  let active=null;
  const field=id=>root.querySelector('[data-mic="'+id+'"]');
  function stop(message='Practice ended. Microphone off.'){
@@ -69,7 +69,7 @@ export function conversationPractice(root,invoke,current){
      line.type='button';line.textContent=transcript.trim();
      line.style.cssText='white-space:normal;height:auto;text-align:left;overflow-wrap:anywhere;min-width:0';
      line.onclick=()=>{field('cancel').click();field('example').value=line.textContent.slice(0,320);field('example').focus();};
-     field('lines').append(line);
+     field('lines').append(line);onLine(line.textContent,line);
     }
     if(teach&&type==='conversation.item.input_audio_transcription.failed')field('notice').textContent='A line was missed. You can type it after practice.';
     if(type==='input_audio_buffer.speech_started')status.textContent='Listening…';

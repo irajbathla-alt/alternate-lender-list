@@ -1,4 +1,4 @@
-import {conversationPractice} from './conversation.js?v=library1';
+import {conversationPractice} from './conversation.js?v=ruksar1';
 export function voicePanel(root,db,esc,leads,current){
  const topics=['Opening','Business History','Revenue','Credit','Funding Needs','Objections','Next Steps','Random Dialogue'];
  const choices=topics.map(t=>'<option>'+t+'</option>').join('');
@@ -12,7 +12,29 @@ export function voicePanel(root,db,esc,leads,current){
   if(!current()||!data)throw Error('Please sign in again.');
   return data;
  }
- const mic=conversationPractice(root,invoke,current);
+ let pending=0;
+ const mic=conversationPractice(root,invoke,current,async(text,line)=>{
+  const progress=part('auto'),stamp=epoch;
+  pending++;
+  progress.textContent='Sorting and saving your answer…';
+  let message='Review this line manually.';
+  try{
+   const result=await invoke({action:'learnTurn',mode:'teach',text});
+   if(stamp!==epoch||!progress.isConnected)return;
+   const added=result.added||[];
+   const known=new Set((state.lessons||[]).map(l=>l.id));
+   state.lessons=[...added.filter(l=>!known.has(l.id)),...(state.lessons||[])];
+   showLessons();
+   message=added.length?'Saved · '+added.map(l=>l.topic).join(', '):result.duplicates?'Already saved.':'No suitable example. Review the line if needed.';
+  }catch{message='Auto-save failed. Choose this line to save manually.';}
+  finally{
+   pending--;
+   if(stamp===epoch&&line.isConnected){
+    const note=document.createElement('small');note.textContent=message;line.after(note);
+    progress.textContent=message+(pending?' · Saving more…':'');
+   }
+  }
+ });
  function render(){
   const list=leads().filter(r=>r.stage!=='archived');
   const s=state;
@@ -20,14 +42,15 @@ export function voicePanel(root,db,esc,leads,current){
   <p>${s.live?'Inbound Enabled':'Phone Line Off'} · ${s.outbound?'Callbacks Enabled':'Callbacks Off'} · ${s.transfer&&s.live?'Transfer Configured':'Transfer Off'}</p>
   ${s.live?'':'<p>Connect a Twilio voice number to take calls. Practice works while the line is off.</p>'}
   <div style="display:grid;gap:10px;min-width:0"><strong>Voice Training</strong>
-  <label>Training Scenario<select data-mic="scenario"><option>Restaurant</option><option>Trucking</option><option>Construction</option><option>Retail</option><option>Startup</option><option value="Random">Random Dialogue</option></select></label>
-  <p>You’re the advisor. The AI plays a customer. Speak Punjabi, English or both. Use fictional details only.</p>
-  <p>Both modes send audio to OpenAI and use paid API time for up to three minutes. Train Voice also transcribes your lines. VFC saves only examples you approve. No calls or lead updates.</p>
+  <label>Training Scenario<select data-mic="scenario"><option>Restaurant</option><option>Trucking</option><option>Construction</option><option>Retail</option><option>Startup</option><option value="Random" selected>Random Dialogue</option></select></label>
+  <p>You’re the advisor. The AI plays a customer and keeps asking new questions. Speak Punjabi, English or both. Use fictional details only.</p>
+  <p>Both modes send audio to OpenAI and use paid API time for up to three minutes. Train Voice automatically transcribes, sorts and saves suitable advisor lines to your private library as you speak. They guide Test AI and phone wording. Uploaded clips still require review. No calls or lead updates.</p>
   <div class="vg-actions"><button class="vg-primary" data-v="talk" data-mic="start">Train Voice</button><button data-v="test" data-mic="test">Test AI</button><button data-v="end" data-mic="end" hidden>End Session</button></div>
-  <p role="status" data-mic="status">Choose Test AI to play the customer and hear your saved lessons.</p>
+  <p role="status" data-mic="auto"></p>
+  <p role="status" data-mic="status">Choose Test AI to speak with Ruksar, Raj’s personal AI assistant.</p>
   <details data-mic="import"><summary>Add a Conversation Recording</summary>
   <div style="display:grid;gap:10px;min-width:0">
-  <p>Choose a de-identified clip up to 12 MB (MP3, M4A, MP4, WAV, OGG, FLAC or WebM). Transcribing sends it through VFC to OpenAI and uses paid API time. VFC does not store the audio or full transcript.</p>
+  <p>Choose a de-identified clip up to 12 MB (MP3, M4A, MP4, WAV, OGG, FLAC or WebM). Transcription and automatic topic suggestions send the clip and transcript through VFC to OpenAI and use paid API time. VFC does not store the audio or full transcript.</p>
   <input aria-label="Conversation recording" style="min-width:0;max-width:100%" type="file" data-mic="file" accept=".mp3,.m4a,.mp4,.wav,.webm,.ogg,.flac,.mpga,.mpeg">
   <label class="vv-check"><input type="checkbox" data-mic="permit">Everyone agreed to recording, AI processing and training. I removed identifying details.</label>
   <div class="vg-actions"><button data-v="transcribe">Transcribe Clip</button><button data-v="clearClip">Clear Clip</button></div>
@@ -35,6 +58,15 @@ export function voicePanel(root,db,esc,leads,current){
   <div hidden data-mic="clip"><label>Transcript<textarea rows="6" data-mic="transcript" readonly></textarea></label>
   <p>Select only your words, up to 320 characters. Review for accuracy and privacy before saving.</p>
   <button data-v="excerpt">Use Selected Text</button></div></div></details>
+  <details><summary>Paste a Conversation</summary>
+  <p>Paste an authorized, de-identified transcript. Label speakers Advisor and Customer when possible. Finding examples sends text to OpenAI and uses paid API time.</p>
+  <textarea data-mic="paste" aria-label="Conversation transcript" rows="5" maxlength="48000" placeholder="Advisor: How long have you been in business?"></textarea>
+  <div class="vg-actions"><button data-v="sortText">Find Examples</button><button data-v="clearText">Clear Text</button></div></details>
+  <section data-mic="suggest" hidden style="min-width:0">
+  <b>Suggested Examples</b>
+  <p data-mic="feedback" role="status"></p>
+  <div data-mic="cards" style="max-height:300px;overflow:auto;overflow-wrap:anywhere"></div>
+  <div class="vg-actions"><button data-v="clearSuggestions">Dismiss All</button></div></section>
   <details data-mic="review"><summary>Review Your Lines</summary>
   <div style="display:grid;gap:10px">
   <p>Choose a line or type one. Correct the wording and remove personal details before saving. Unsaved lines clear when you leave or start again.</p>
@@ -80,14 +112,50 @@ export function voicePanel(root,db,esc,leads,current){
   part('file').onchange=()=>clearClip(false);
  }
  const part=k=>get('[data-mic="'+k+'"]');
+ let generation=0,chosen=null;
+ function dismiss(){
+  generation++;chosen=null;
+  if(part('cards')){part('cards').replaceChildren();part('suggest').hidden=true;}
+ }
+ async function suggest(text){
+  dismiss();
+  const token=generation;
+  const feedback=part('feedback'),box=part('cards');
+  part('suggest').hidden=false;
+  if(!text||text.trim().length<3){feedback.textContent='Enter a conversation first.';return;}
+  feedback.textContent='Finding advisor lines and matching topics…';
+  try{
+   const result=await invoke({action:'suggestLessons',text});
+   if(token!==generation||!current()||!box.isConnected)return;
+   if(!Array.isArray(result.suggestions))throw Error('Refresh to enable suggestions.');
+   const normalize=s=>s.trim().replace(/\s+/gu,' ').toLowerCase();
+   for(const {topic,example} of result.suggestions){
+    if(!topics.includes(topic)||(state.lessons||[]).some(l=>l.topic===topic&&normalize(l.example)===normalize(example)))continue;
+    const row=document.createElement('div');
+    row.style.cssText='padding:10px 0;border-bottom:1px solid #ddd';
+    row.innerHTML='<b></b><p></p><div class="vg-actions"><button type="button">Review</button><button type="button">Skip</button></div>';
+    row.querySelector('b').textContent=topic;
+    row.querySelector('p').textContent=example;
+    const [review,skip]=row.querySelectorAll('button');
+    review.onclick=()=>{
+     if(part('example').value.trim()&&!confirm('Discard your unsaved draft?'))return;
+     part('topic').value=topic;draft(example);chosen=row;
+    };
+    skip.onclick=()=>{if(chosen===row)draft();row.remove();if(!box.childElementCount)dismiss();};
+    box.append(row);
+   }
+   feedback.textContent=box.childElementCount?'Check the speaker and topic. Save only your own de-identified lines. Up to 20 suggestions per conversation.':'No new advisor examples found. You can still choose a line manually.';
+  }catch(e){if(generation===token)feedback.textContent=e.message;}
+ }
  function draft(example='',id=null){
-  editing=id;
+  chosen=null;editing=id;
   part('save').textContent=id?'Update This Example':'Approve & Add Example';
   part('cancel').hidden=!id;part('example').value=example;
   if(example){part('review').open=true;part('example').focus();}
  }
  function clearClip(clearFile=true){
   if(!part('file'))return;
+  dismiss();
   if(clearFile)part('file').value='';
   part('permit').checked=false;part('clip').hidden=true;
   part('transcript').value='';part('progress').textContent='';
@@ -112,7 +180,7 @@ export function voicePanel(root,db,esc,leads,current){
    if(stamp!==epoch)return;
    if(!result.transcript)throw Error('No speech detected.');
    clearClip();field.value=result.transcript;part('clip').hidden=false;
-   status.textContent='Select a line to review.';
+   status.textContent='Review suggestions below or select your own line.';suggest(result.transcript);
   }catch(e){status.textContent=e.message;}
   finally{busy=false;root.inert=false;}
  }
@@ -140,6 +208,9 @@ export function voicePanel(root,db,esc,leads,current){
    state.lessons=result.lessons;
    if(saving)part('filter').value='';
    showLessons();
+   if(saving&&chosen){
+    chosen.remove();if(!part('cards').childElementCount)dismiss();
+   }
    if(saving||editing===id)draft();
    part('notice').textContent=saving?topic+(id?' updated.':' added. Choose Test AI to try it.'):'Example removed.';
   }catch(e){if(part('notice'))part('notice').textContent=e.message;}
@@ -184,10 +255,14 @@ export function voicePanel(root,db,esc,leads,current){
  root.onclick=e=>{
   const button=e.target.closest('[data-v]');if(!button)return;
   stop();const {v:action,id,time,phone}=button.dataset;
+  if(action==='sortText')return suggest(part('paste').value);
+  if(action==='clearText')part('paste').value='';
+  if(action==='clearText'||action==='clearSuggestions')return dismiss();
   if(['clearClip','transcribe','excerpt'].includes(action))return recording(action);
   if(action.endsWith('Lesson'))return lesson(action,button.dataset.i);
   if(action==='talk'||action==='test'){
-   return mic.start(action==='talk');
+   if(pending){part('auto').textContent='Finishing the last answer. Try again shortly.';return;}
+   part('auto').textContent='';dismiss();return mic.start(action==='talk');
 
   }
   if(action==='end')return;
@@ -204,5 +279,5 @@ export function voicePanel(root,db,esc,leads,current){
   if(action==='block'&&!confirm('Block all voice callbacks to '+phone+'?'))return;
   perform({action,starts:time,phone});
  };
- return {stop(){epoch++;stop();clearClip();if(part('example')){draft();part('lines').replaceChildren();}},open(id=''){if(busy)return;selected=id;root.textContent='Loading Voice…';return perform({action:'refresh'});}};
+ return {stop(){epoch++;stop();clearClip();if(part('example')){draft();part('paste').value='';part('lines').replaceChildren();}},open(id=''){if(busy)return;selected=id;root.textContent='Loading Voice…';return perform({action:'refresh'});}};
 }
