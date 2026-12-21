@@ -18,10 +18,10 @@ export function intent(s){
  if(/interest rate|fees|approval|qualify|ਵਿਆਜ/.test(v))return 'terms';
  return '';
 }
-export const greeting="Hello, Sat Sri Akal Ji. My name is Ruksar, Raj’s personal AI assistant.";
+export const greeting="Hello, Satsrikal. My name is Ruksar, Raj’s personal AI assistant.";
 export const messages={
  welcome:[greeting+' I help with business financing at Vancouver Finance Company Inc. Speech is processed by Twilio and OpenAI. We save a short summary. Please do not share private details. For Punjabi press 2. To stop calls press 9. To continue press 1, or press 0 for an advisor.',
- 'ਹੈਲੋ, ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ ਜੀ। ਮੇਰਾ ਨਾਮ ਰੁਖ਼ਸਾਰ ਹੈ। ਮੈਂ ਰਾਜ ਦੀ ਪਰਸਨਲ ਏ ਆਈ ਅਸਿਸਟੈਂਟ ਹਾਂ। ਮੈਂ ਵੈਨਕੂਵਰ ਫਾਇਨੈਂਸ ਕੰਪਨੀ ਤੋਂ ਬੋਲ ਰਹੀ ਹਾਂ। ਟਵਿਲੀਓ ਅਤੇ ਓਪਨ ਏ ਆਈ ਤੁਹਾਡੀ ਆਵਾਜ਼ ਤੇ ਕਾਰਵਾਈ ਕਰਦੇ ਹਨ। ਅਸੀਂ ਛੋਟਾ ਸਾਰ ਰੱਖਦੇ ਹਾਂ। ਨਿੱਜੀ ਜਾਣਕਾਰੀ ਨਾ ਦਿਓ। ਅੱਗੇ ਵਧਣ ਲਈ ਇੱਕ, ਸਲਾਹਕਾਰ ਲਈ ਸਿਫਰ, ਕਾਲਾਂ ਬੰਦ ਕਰਨ ਲਈ ਨੌਂ ਦਬਾਓ।'],
+ 'ਹੈਲੋ, ਸਤਸ੍ਰੀਕਾਲ। ਮਾਈ ਨੇਮ ਇਜ਼ ਰੁਖ਼ਸਾਰ, ਰਾਜ ਦੀ ਪਰਸਨਲ ਏ ਆਈ ਅਸਿਸਟੈਂਟ। ਮੈਂ ਵੈਨਕੂਵਰ ਫਾਇਨੈਂਸ ਕੰਪਨੀ ਤੋਂ ਬੋਲ ਰਹੀ ਹਾਂ। ਟਵਿਲੀਓ ਅਤੇ ਓਪਨ ਏ ਆਈ ਤੁਹਾਡੀ ਆਵਾਜ਼ ਤੇ ਕਾਰਵਾਈ ਕਰਦੇ ਹਨ। ਅਸੀਂ ਛੋਟਾ ਸਾਰ ਰੱਖਦੇ ਹਾਂ। ਨਿੱਜੀ ਜਾਣਕਾਰੀ ਨਾ ਦਿਓ। ਅੱਗੇ ਵਧਣ ਲਈ ਇੱਕ, ਸਲਾਹਕਾਰ ਲਈ ਸਿਫਰ, ਕਾਲਾਂ ਬੰਦ ਕਰਨ ਲਈ ਨੌਂ ਦਬਾਓ।'],
  need:['What are you financing? Say equipment, working capital or expansion, or press 1, 2 or 3. Press 4 to book, 0 for an advisor or 9 to stop calls.',
  'ਤੁਹਾਨੂੰ ਕਿਸ ਲਈ ਪੈਸੇ ਚਾਹੀਦੇ ਹਨ? ਮਸ਼ੀਨਾਂ ਲਈ ਇੱਕ, ਕਾਰੋਬਾਰੀ ਖਰਚਿਆਂ ਲਈ ਦੋ, ਵਾਧੇ ਲਈ ਤਿੰਨ, ਮੁਲਾਕਾਤ ਲਈ ਚਾਰ, ਸਲਾਹਕਾਰ ਲਈ ਸਿਫਰ ਜਾਂ ਕਾਲਾਂ ਬੰਦ ਕਰਨ ਲਈ ਨੌਂ ਦਬਾਓ।'],
  equipment:['A supplier quote helps an advisor review equipment financing.','ਮਸ਼ੀਨ ਦੀ ਕੀਮਤ ਦਾ ਕੋਟ ਸਲਾਹਕਾਰ ਦੀ ਮਦਦ ਕਰਦਾ ਹੈ।'],
@@ -37,7 +37,7 @@ export const messages={
  advisor:['Your request for an advisor call at this number has been saved.','ਸਲਾਹਕਾਰ ਦੀ ਕਾਲ ਲਈ ਬੇਨਤੀ ਦਰਜ ਹੋ ਗਈ ਹੈ।'],
  transfer:['Connecting you to an advisor.','ਤੁਹਾਨੂੰ ਸਲਾਹਕਾਰ ਨਾਲ ਜੋੜ ਰਹੇ ਹਾਂ।'],
  block:['This number is on our do not call list.','ਇਸ ਨੰਬਰ ਤੇ ਹੋਰ ਕਾਲਾਂ ਨਹੀਂ ਆਉਣਗੀਆਂ।'],
- end:['Thank you. Goodbye.','ਧੰਨਵਾਦ। ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ।']
+ end:['Thank you. Goodbye.','ਥੈਂਕ ਯੂ। ਟੇਕ ਕੇਅਰ।']
 };
 export async function turn(call,key,speech,ai,slot,transfer){
  const p=call.phase;

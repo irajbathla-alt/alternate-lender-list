@@ -1,3 +1,4 @@
+import {issue,connect,resume} from './stream.mjs';
 import {conversation,neutralWording} from './conversation.mjs';
 import {office,validPhone,turn,messages} from './dialog.mjs';
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -66,9 +67,9 @@ export async function phoneStyle(result,lang,load,key){
   const examples=(await load()).map(l=>({...l,example:neutralWording(l.example)})).filter(l=>l.example);
   if(!examples.length)return result;
   const options=need?(pa?
-   ['ਤੁਹਾਨੂੰ ਕਿਸ ਲਈ ਪੈਸੇ ਚਾਹੀਦੇ ਹਨ?', 'ਅੱਛਾ ਜੀ, ਫੰਡ ਕਿਸ ਕੰਮ ਲਈ ਚਾਹੀਦੇ ਨੇ?', 'ਤੁਸੀਂ ਆਪਣੇ ਬਿਜ਼ਨਸ ਲਈ ਕਿਹੜੀ ਫਾਇਨੈਂਸਿੰਗ ਦੇਖ ਰਹੇ ਹੋ ਜੀ?', 'ਤੁਸੀਂ ਪੈਸੇ ਕਿੱਥੇ ਵਰਤਣੇ ਚਾਹੁੰਦੇ ਹੋ?']:
+   ['ਤੁਹਾਨੂੰ ਕਿਸ ਲਈ ਪੈਸੇ ਚਾਹੀਦੇ ਹਨ?', 'ਥੈਂਕ ਯੂ। ਫੰਡ ਕਿਸ ਕੰਮ ਲਈ ਚਾਹੀਦੇ ਨੇ?', 'ਤੁਸੀਂ ਆਪਣੇ ਬਿਜ਼ਨਸ ਲਈ ਕਿਹੜੀ ਫਾਇਨੈਂਸਿੰਗ ਦੇਖ ਰਹੇ ਹੋ ਜੀ?', 'ਤੁਸੀਂ ਪੈਸੇ ਕਿੱਥੇ ਵਰਤਣੇ ਚਾਹੁੰਦੇ ਹੋ?']:
    ['What are you financing?', 'What would you like the funds for?', 'Could you tell me a little about what you’re looking to finance?', 'What do you need the money for?']):
-   (pa?['','ਚੰਗਾ ਜੀ, ਅੱਗੇ ਕਿਵੇਂ ਗੱਲ ਕਰਨੀ ਚਾਹੋਗੇ?', 'ਤੁਸੀਂ ਸਲਾਹਕਾਰ ਨਾਲ ਗੱਲ ਕਰਨੀ ਚਾਹੋਗੇ ਜੀ?', 'ਤੁਹਾਡੇ ਲਈ ਕਿਹੜਾ ਤਰੀਕਾ ਸੌਖਾ ਰਹੇਗਾ?']:
+   (pa?['','ਥੈਂਕ ਯੂ। ਅੱਗੇ ਕਿਵੇਂ ਗੱਲ ਕਰਨੀ ਚਾਹੋਗੇ?', 'ਤੁਸੀਂ ਸਲਾਹਕਾਰ ਨਾਲ ਗੱਲ ਕਰਨੀ ਚਾਹੋਗੇ ਜੀ?', 'ਤੁਹਾਡੇ ਲਈ ਕਿਹੜਾ ਤਰੀਕਾ ਸੌਖਾ ਰਹੇਗਾ?']:
    ['','How would you like to follow up?', 'Would you like to talk this through with an advisor?', 'What works best for you?']);
   const response=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},signal:AbortSignal.timeout(1900),
    body:JSON.stringify({model:'gpt-4.1-mini',store:false,max_completion_tokens:4,messages:[
@@ -116,6 +117,15 @@ export async function handle(req,db,c){
    return new Response(null,{status:204});
   }
   let call=await read(table('calls').select('*').eq('sid',sid).maybeSingle());
+  let digit=f.Digits||'';
+  if(q.has('resume')){
+   if(!call||call.phase==='end')return hang();
+   const result=await resume(db,q.get('resume'),sid,'live');
+   if(['stop','finish','invalid','hangup','limit'].includes(result))return hang();
+   digit=({human:'0',opt_out:'9',book:'4',fallback:'1'})[result];
+   if(!digit)return hang();
+   q.set('step',String(call.step));
+  }
   if(!q.has('step')){
    if(call&&call.step!==0)return hang();
    if(!call&&f.Direction==='inbound'&&f.To===c.number&&validPhone(f.From)){
@@ -128,7 +138,12 @@ export async function handle(req,db,c){
   }
   if(!call||call.phase==='end'||String(call.step)!==q.get('step')||+now-Date.parse(call.created_at)>900000)return hang();
   const slot=(await slots())[0]?.starts;
-  let result=await turn(call,f.Digits||'',f.SpeechResult||'',s=>classify(s,c.key),slot,advisor&&office(now));
+  if(c.realtime&&c.key&&!q.has('resume')&&call.phase==='welcome'&&digit==='1'&&(call.inbound||(outbound&&!await blocked(call.phone)))){
+   const response=await connect(db,c.base,sid);
+   if(response)return xml(response);
+  }
+  let result=await turn(call,digit,f.SpeechResult||'',s=>classify(s,c.key),slot,advisor&&office(now));
+  if(q.has('resume')&&digit==='4')result=await turn({...call,phase:'need'},'4','',async()=>'',slot,advisor&&office(now));
   if(result.outcome==='Do not call')await block(call.phone,'Call opt-out');
   else if(await blocked(call.phone)&&(!call.inbound||['Appointment booked','Advisor requested'].includes(result.outcome)))return hang();
   if(result.outcome==='Appointment booked'){
@@ -160,6 +175,10 @@ export async function handle(req,db,c){
   return json({transcript});
  }
  const b=await req.json();
+ if(b.action==='trialLink'){
+  if(!c.key||!c.token||!c.realtime)return fail('Realtime requires a streaming-enabled Twilio account and verified configuration.');
+  return json({url:c.base+'/functions/v1/vfc-voice-trial?test='+await issue(db)});
+ }
  if(b.action==='learnTurn'){
   if(b.mode!=='teach'||typeof b.text!=='string'||b.text.length>4000)return fail('Invalid training turn.');
   const text=cleanLine(b.text);

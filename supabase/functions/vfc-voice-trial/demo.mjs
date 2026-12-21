@@ -33,50 +33,52 @@ export function script(base,step,lang,key,speech,turn=0){
  const pick=(e,a)=>p?a:e;
  const say=t=>pick('<Say voice="Google.en-US-Chirp3-HD-Aoede" language="en-US">','<Say voice="Google.pa-IN-Wavenet-C" language="pa-IN">')+t+'</Say>';
  const end=t=>'<Response>'+say(t)+'</Response>';
- const bye=pick('Thanks for trying the demo. Take care.','ਬਹੁਤ ਧੰਨਵਾਦ। ਤੁਹਾਡਾ ਦਿਨ ਵਧੀਆ ਲੰਘੇ।');
+ const bye=pick('Thanks for your time. Take care.','ਥੈਂਕ ਯੂ। ਟੇਕ ਕੇਅਰ।');
  const n=Number(turn)||0;
  function ask(next,t){
   const url=base+'?step='+next+'&amp;lang='+(p?'pa':'en')+'&amp;turn='+(n+1);
   return '<Response><Gather input="speech dtmf" language="'+pick('en-US','pa-guru-IN')+'" speechTimeout="1" timeout="7" numDigits="1" action="'+url+'" method="POST">'+say(t)+'</Gather>'+say(bye)+'</Response>';
  }
- const opening=pick('What kind of business do you run?','ਤੁਸੀਂ ਕਿਹੜਾ ਬਿਜ਼ਨਸ ਕਰਦੇ ਹੋ?');
- if(!step)return ask('business',pick('Hello, Sat Sri Akal Ji. My name is Ruksar, Raj’s personal AI assistant. This is a VFC demo. Twilio processes speech. Please use fictional details. ', 'ਹੈਲੋ, ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ ਜੀ। ਮਾਈ ਨੇਮ ਇਜ਼ ਰੁਖ਼ਸਾਰ, ਰਾਜ ਦੀ ਪਰਸਨਲ ਏ ਆਈ ਅਸਿਸਟੈਂਟ। ਇਹ ਵੀ ਐੱਫ ਸੀ ਦਾ ਡੈਮੋ ਹੈ। ਟਵਿਲੀਓ ਤੁਹਾਡੀ ਆਵਾਜ਼ ਪ੍ਰੋਸੈੱਸ ਕਰਦਾ ਹੈ। ਸਿਰਫ਼ ਮਿਸਾਲ ਦਿਓ। ')+opening);
+ const opening=pick('Can you tell me a little about your business?','ਕੈਨ ਯੂ ਟੈੱਲ ਮੀ, ਤੁਹਾਡਾ ਬਿਜ਼ਨਸ ਕਿਸ ਚੀਜ਼ ਦਾ ਆ?');
+ if(!step)return ask('business',pick('Hello, Satsrikal. My name is Ruksar, Raj’s personal AI assistant. Twilio processes speech for this demo. Please use made-up details. ', 'ਹੈਲੋ, ਸਤਸ੍ਰੀਕਾਲ। ਮਾਈ ਨੇਮ ਇਜ਼ ਰੁਖ਼ਸਾਰ, ਰਾਜ ਦੀ ਪਰਸਨਲ ਏ ਆਈ ਅਸਿਸਟੈਂਟ। ਟਵਿਲੀਓ ਇਸ ਡੈਮੋ ਦੀ ਸਪੀਚ ਪ੍ਰੋਸੈੱਸ ਕਰਦਾ ਹੈ। ਪਲੀਜ਼ ਯੂਜ਼ ਮੇਡ ਅੱਪ ਡੀਟੇਲਜ਼। ')+opening);
  if(key==='9'||n>=8||['block','decline'].includes(intent(s))||/goodbye|hang up|ਬੱਸ/.test(s))return end(bye);
  if(key==='1'||key==='2'||/^(english|punjabi|ਪੰਜਾਬੀ|ਅੰਗਰੇਜ਼ੀ|ਇੰਗਲਿਸ਼)[ .!]*$/.test(s))return ask('business',opening);
  const correction=/(?:actually|i meant|sorry,? i mean|correction|ਮੇਰਾ ਮਤਲਬ|ਸੌਰੀ)[ ,:]+/;
  const corrected=s.split(correction).pop();
  const v=normal(corrected);
  if(/what.*rate|interest rate|what.*qualify|how much can i get|guarantee|ਰੇਟ ਕੀ|ਵਿਆਜ|ਕਿੰਨਾ ਮਿਲ/.test(s)&&!/\d/.test(s))
-  return ask('use',pick('Only a lender can confirm terms after reviewing the file. What were you planning to use the money for?','ਰੇਟ ਤੇ ਰਕਮ ਤਾਂ ਲੈਂਡਰ ਫਾਈਲ ਦੇਖ ਕੇ ਦੱਸੇਗਾ ਜੀ। ਤੁਹਾਨੂੰ ਪੈਸੇ ਕਿਸ ਕੰਮ ਲਈ ਚਾਹੀਦੇ ਨੇ?'));
+  return ask('use',pick('Only a lender can confirm terms after reviewing the file. What were you planning to use the money for?','ਰੇਟ ਤੇ ਅਮਾਊਂਟ ਲੈਂਡਰ ਹੀ ਕਨਫਰਮ ਕਰੇਗਾ। ਤੁਹਾਨੂੰ ਪੈਸੇ ਕਿਸ ਕੰਮ ਲਈ ਚਾਹੀਦੇ ਨੇ?'));
  const skip=/skip|rather not|prefer not|don.t know|not sure|ਪਤਾ ਨਹੀਂ|ਨਹੀਂ ਦੱਸ|ਛੱਡ|ਸਕਿੱਪ/.test(s);
  const age=/years?\b|months?\b|weeks?\b|ਸਾਲ|\d+\s*ਮਹੀਨ|ਵਰ੍ਹ|ਯੀਅਰ|ਮੰਥ|since \d{4}|new business|ਹੁਣੇ ਸ਼ੁਰੂ/.test(v);
  const trade=[[/truck|transport|logistic|ਟਰੱਕ|ਟਰਾਂਸਪੋਰਟ|ਟਰਾਂਸਪੋਰਟੇਸ਼ਨ|ਟ੍ਰਕ/,'trucking','ਟਰੱਕਿੰਗ'],[/pizza|ਪੀਜ਼ਾ|ਪੀਜ਼ਾ/,'pizza','ਪੀਜ਼ੇ'],[/restaurant|cafe|ਰੈਸਟੋਰੈਂਟ|ਰੈਸਟੋਰੰਟ|ਰੈਸਟੋਰਾਂ|ਕੈਫੇ/,'restaurant','ਰੈਸਟੋਰੈਂਟ'],[/construction|ਕੰਸਟਰਕਸ਼ਨ/,'construction','ਕੰਸਟਰਕਸ਼ਨ'],[/salon|ਸੈਲੂਨ/,'salon','ਸੈਲੂਨ'],[/store|retail|shop|ਸਟੋਰ|ਦੁਕਾਨ/,'retail','ਦੁਕਾਨ']].find(r=>r[0].test(s));
- const finance=pick('Before expenses, what’s a typical month in sales?','ਆਮ ਤੌਰ ਤੇ ਮਹੀਨੇ ਦੀ ਸੇਲ ਕਿੰਨੀ ਕੁ ਹੋ ਜਾਂਦੀ ਆ?');
- const question=pick('Roughly where’s your personal credit score? You can skip this.','ਤੇ ਤੁਹਾਡਾ ਪਰਸਨਲ ਕ੍ਰੈਡਿਟ ਸਕੋਰ ਲਗਭਗ ਕਿੰਨਾ ਆ? ਜੇ ਨਾ ਦੱਸਣਾ ਚਾਹੋ ਤਾਂ ਕੋਈ ਗੱਲ ਨਹੀਂ।');
+ const finance=pick('Can you also tell me roughly how much revenue you bring in each month?', 'ਕੈਨ ਯੂ ਆਲਸੋ ਟੈੱਲ ਮੀ, ਹਰ ਮਹੀਨੇ ਕਿੰਨਾ ਰੈਵਨਿਊ ਆ ਜਾਂਦਾ?');
+ const question=pick('Roughly where’s your personal credit score? You can skip this.', 'ਐਂਡ ਤੁਹਾਡਾ ਪਰਸਨਲ ਕ੍ਰੈਡਿਟ ਸਕੋਰ ਕਿੰਨਾ ਕੁ ਆ? ਯੂ ਕੈਨ ਸਕਿੱਪ ਦਿਸ।');
  const {amounts,score}=numbers(corrected);
- const sales=/revenue|sales|bring in|per month|a month|monthly|ਸੇਲ|ਰੈਵਨਿਊ|ਮਹੀਨੇ ਦੇ/.test(s);
+ const sales=/revenue|sales|bring in|per month|a month|monthly|ਸੇਲ|ਰੈਵਨਿਊ|ਰੇਵੇਨਿਊ|ਮੰਥਲੀ|ਹਰ ਮਹੀਨੇ|ਮਹੀਨੇ ਦੇ/.test(s);
  const early=amounts.length&&sales;
  if(step==='use'&&correction.test(s)&&amounts.length)step='revonly';
  if(['business','age','type'].includes(step)&&early&&(age||step!=='business'))step='finance';
- if(step==='finance'&&amounts.length&&!sales&&/need|borrow|looking for|ਚਾਹੀਦੇ/.test(s))return ask('revenue',pick('Okay, that’s the amount you need. '+finance,'ਅੱਛਾ, ਇਹ ਰਕਮ ਚਾਹੀਦੀ ਆ। '+finance));
+ if(step==='finance'&&amounts.length&&!/truck\b|ਓਵਨ|oven|equipment|ਮਸ਼ੀਨ|ਟਰੱਕ/.test(s)&&!sales&&/need|borrow|looking for|ਚਾਹੀਦੇ/.test(s))return ask('revenue',pick('Okay, that’s the amount you need. '+finance,'ਥੈਂਕ ਯੂ। ਇਹ ਤੁਹਾਡੀ ਫੰਡਿੰਗ ਅਮਾਊਂਟ ਆ। '+finance));
  if(step==='ageCredit'&&!score)return ask('credit',question);
- if(step==='ageDone'||step==='ageCredit')return ask('use',pick('What do you need the money for?','ਤੇ ਫੰਡ ਕਿਸ ਕੰਮ ਲਈ ਚਾਹੀਦੇ ਨੇ ਜੀ?'));
+ if(step==='ageDone'||step==='ageCredit')return ask('use',pick('What do you need the money for?','ਤੇ ਫੰਡਿੰਗ ਕਿਸ ਲਈ ਚਾਹੀਦੀ ਆ?'));
  if(step==='ageSales')return ask('revonly',finance);
+ if(['business','age','finance','credit','revonly'].includes(step)&&/need|buy|replace|adding|ਖਰੀਦ|ਲੈਣਾ|ਚਾਹੀਦ|ਰਿਪਲੇਸ/.test(s)&&/truck\b|ਓਵਨ|oven|equipment|ਮਸ਼ੀਨ|ਟਰੱਕ(?!ਿੰਗ)/.test(s))step='use';
  if(['business','age','type'].includes(step)){
-  const ack=trade?pick('Got it, you’re in the '+trade[1]+' business. ','ਅੱਛਾ, '+trade[2]+' ਦਾ ਕੰਮ ਹੈ। '):pick('Okay, thanks. ','ਅੱਛਾ ਜੀ। ');
-  if(!age&&step==='business'&&!skip)return ask(early?(score?'ageDone':'ageCredit'):score?'ageSales':'age',ack+pick('And how long have you been running it?','ਤੇ ਕਿੰਨਾ ਚਿਰ ਹੋ ਗਿਆ ਤੁਹਾਨੂੰ ਇਹ ਕੰਮ ਕਰਦਿਆਂ?'));
-  if(age&&step==='business'&&!trade&&v.replace(/\b(i|we|have|been|it|for|about|around|years?|months?|now|since|in|business)\b|[0-9., ]|ਸਾਲ|ਮਹੀਨੇ|ਹੋ|ਗਏ|ਜੀ|ਨੂੰ|ਮੈਨੂੰ|ਹਨ/g,'').length<3)return ask('type',pick('And what does the business do?','ਤੇ ਕੰਮ ਕਾਹਦਾ ਕਰਦੇ ਹੋ ਜੀ?'));
+  const ack=pick('Thank you. ','ਥੈਂਕ ਯੂ। ');
+  if(!age&&step==='business'&&!skip)return ask(early?(score?'ageDone':'ageCredit'):score?'ageSales':'age',ack+pick('And how long have you been running it?','ਤੇ ਬਿਜ਼ਨਸ ਸਟਾਰਟ ਕੀਤੇ ਕਿੰਨਾ ਟਾਈਮ ਹੋ ਗਿਆ?'));
+  if(age&&step==='business'&&!trade&&v.replace(/\b(i|we|have|been|it|for|about|around|years?|months?|now|since|in|business)\b|[0-9., ]|ਸਾਲ|ਮਹੀਨੇ|ਹੋ|ਗਏ|ਜੀ|ਨੂੰ|ਮੈਨੂੰ|ਹਨ/g,'').length<3)return ask('type',pick('And what does the business do?','ਐਂਡ ਵੱਟ ਟਾਈਪ ਆਫ਼ ਬਿਜ਼ਨਸ ਆ?'));
   return ask(score?'revonly':'finance',ack+finance);
  }
- const illustration=pick('One month’s sales is just a planning example. Approval depends on lender review. ','ਇੱਕ ਮਹੀਨੇ ਦੀ ਸੇਲ ਸਿਰਫ਼ ਮਿਸਾਲ ਆ ਜੀ। ਅਪਰੂਵਲ ਲੈਂਡਰ ਫਾਈਲ ਦੇਖ ਕੇ ਦੱਸੇਗਾ। ');
- const purpose=pick('What would you use the money for?','ਕਿਸ ਕੰਮ ਲਈ ਫੰਡ ਚਾਹੀਦੇ ਨੇ ਜੀ?');
- if(step==='use'&&/truck|ਟਰੱਕ/.test(s))return ask('truck',pick('Are you adding a truck or replacing one?','ਹੋਰ ਟਰੱਕ ਪਾਉਣਾ ਆ ਜਾਂ ਪੁਰਾਣਾ ਬਦਲਣਾ ਆ ਜੀ?'));
- if(step==='truck')return end(pick('I’d start with the dealer quote and mileage. ','ਪਹਿਲਾਂ ਡੀਲਰ ਦਾ ਕੋਟ ਤੇ ਮਾਈਲੇਜ ਦੇਖ ਲੈਂਦੇ ਆਂ ਜੀ। ')+bye);
- if(step==='use'&&/oven|ਓਵਨ|equipment|ਮਸ਼ੀਨ/.test(s))return ask('quote',pick('Have you got a price from the supplier yet?','ਸਪਲਾਇਰ ਤੋਂ ਰੇਟ ਲੈ ਲਿਆ ਜੀ?'));
- if(step==='quote')return end(pick('Check whether delivery and installation are included. ','ਡਿਲੀਵਰੀ ਤੇ ਲਗਾਉਣ ਦਾ ਖਰਚਾ ਵੀ ਪੁੱਛ ਲਿਓ ਜੀ। ')+bye);
+ const illustration=pick('Only the lender can confirm an offer. ', 'ਫਾਈਨਲ ਆਫਰ ਲੈਂਡਰ ਹੀ ਕਨਫਰਮ ਕਰੇਗਾ। ');
+ const purpose=pick('What would you like the funds for?', 'ਫੰਡਿੰਗ ਤੁਹਾਨੂੰ ਕਾਹਦੇ ਲਈ ਚਾਹੀਦੀ ਆ?');
+
+ if(step==='use'&&/truck|ਟਰੱਕ/.test(s))return ask('truck',pick('Are you adding a truck or replacing one?','ਟਰੱਕ ਰਿਪਲੇਸ ਕਰਨਾ ਆ ਜਾਂ ਇੱਕ ਹੋਰ ਐਡ ਕਰਨਾ ਆ?'));
+ if(step==='truck')return end(pick('I’d start with the dealer quote and mileage. ','ਨੈਕਸਟ ਸਟੈੱਪ, ਡੀਲਰ ਦਾ ਕੋਟ ਤੇ ਮਾਈਲੇਜ ਚੈੱਕ ਕਰ ਲਓ। ')+bye);
+ if(step==='use'&&/oven|ਓਵਨ|equipment|ਮਸ਼ੀਨ/.test(s))return ask('quote',pick('Have you got a price from the supplier yet?','ਸਪਲਾਇਰ ਤੋਂ ਕੋਟ ਮਿਲ ਗਿਆ ਜਾਂ ਹਾਲੇ ਪ੍ਰਾਈਸ ਚੈੱਕ ਕਰ ਰਹੇ ਹੋ?'));
+ if(step==='quote')return end(pick('Check whether delivery and installation are included. ','ਚੈੱਕ ਕਰ ਲਿਓ, ਡਿਲਿਵਰੀ ਤੇ ਇੰਸਟਾਲੇਸ਼ਨ ਇਨਕਲੂਡਿਡ ਨੇ ਕਿ ਨਹੀਂ। ')+bye);
  if(step==='use'){
   const idea=/truck|equipment|machine|ਟਰੱਕ|ਮਸ਼ੀਨ|ਇਕੁਇਪਮੈਂਟ/.test(s)?pick('For equipment, I’d start with the supplier’s quote and check what’s included.','ਪਹਿਲਾਂ ਡੀਲਰ ਤੋਂ ਕੋਟ ਲੈ ਕੇ ਦੇਖੀਏ, ਉਸ ਵਿੱਚ ਕੀ ਕੁਝ ਸ਼ਾਮਲ ਹੈ।'):
-  /payroll|inventory|cash flow|ਤਨਖਾਹ|ਸਟਾਕ|ਕੈਸ਼/.test(s)?pick('For cash flow, I’d compare when your bills are due with when your customers pay.','ਫਿਰ ਪਹਿਲਾਂ ਦੇਖੀਏ ਜੀ ਕਿ ਬਿੱਲ ਕਦੋਂ ਦੇਣੇ ਨੇ ਤੇ ਪੇਮੈਂਟ ਕਦੋਂ ਆਉਣੀ ਹੈ।'):
+  /payroll|inventory|cash flow|ਤਨਖਾਹ|ਸਟਾਕ|ਕੈਸ਼/.test(s)?pick('For cash flow, I’d compare when your bills are due with when your customers pay.','ਕੈਸ਼ ਫਲੋ ਲਈ ਪੇਮੈਂਟ ਡੇਟਸ ਤੇ ਬਿੱਲਾਂ ਦੀਆਂ ਡਿਊ ਡੇਟਸ ਕੰਪੇਅਰ ਕਰੀਏ।'):
   pick('An advisor would review your bank statements and existing payments before discussing options.','ਅੱਗੇ ਆਪਾਂ ਬੈਂਕ ਸਟੇਟਮੈਂਟਾਂ ਤੇ ਚੱਲ ਰਹੀਆਂ ਕਿਸ਼ਤਾਂ ਦੇਖ ਕੇ ਹੀ ਆਪਸ਼ਨ ਦੱਸ ਸਕਾਂਗੇ।');
   return end(idea+' '+bye);
  }
@@ -86,10 +88,10 @@ export function script(base,step,lang,key,speech,turn=0){
  if(step==='credit'&&!(amounts.length&&(sales||correction.test(s))))return ask('use',credit+illustration+purpose);
  if(step==='credit')step='revonly';
  if(!amounts.length){
-  if(skip||step==='revenue'||step==='revonly')return ask('use',pick('We can leave the estimate open. ','ਕੋਈ ਗੱਲ ਨਹੀਂ ਜੀ, ਹਾਲੇ ਅੰਦਾਜ਼ਾ ਰਹਿਣ ਦਿੰਦੇ ਹਾਂ। ')+purpose);
-  return ask(score?'revonly':'revenue',credit+pick('What’s the monthly sales figure before expenses, in dollars?','ਖਰਚੇ ਕੱਢਣ ਤੋਂ ਪਹਿਲਾਂ, ਮਹੀਨੇ ਦੀ ਸੇਲ ਕਿੰਨੇ ਡਾਲਰ ਬਣਦੀ ਹੈ ਜੀ?'));
+  if(skip||step==='revenue'||step==='revonly')return ask('use',pick('We can leave the estimate open. ','ਨੋ ਪ੍ਰੌਬਲਮ, ਇਹ ਸਕਿੱਪ ਕਰ ਲੈਂਦੇ ਆਂ। ')+purpose);
+  return ask(score?'revonly':'revenue',credit+pick('What’s the monthly sales figure before expenses, in dollars?','ਮੈਨੂੰ ਬੱਸ ਰਫ਼ ਆਈਡੀਆ ਦੇ ਦਿਓ, ਐਕਸਪੈਂਸਿਜ਼ ਤੋਂ ਪਹਿਲਾਂ ਮੰਥਲੀ ਰੈਵਨਿਊ ਕਿੰਨਾ ਆ?'));
  }
  const money=p&&amounts.every(x=>x%1000===0)?amounts.map(x=>pa[x/1000]||x/1000).join(' ਤੋਂ ')+' ਹਜ਼ਾਰ':amounts.join(p?' ਤੋਂ ':' to ');
- const summary=pick('About '+money+' a month, got it. ','ਅੱਛਾ, ਮਹੀਨੇ ਦੇ '+money+' ਡਾਲਰ। ')+credit;
+ const summary=pick('So about '+money+' a month. ','ਸੋ, ਹਰ ਮਹੀਨੇ '+money+' ਡਾਲਰ। ')+credit;
  return !score&&!skip&&step!=='revonly'?ask('credit',summary+question):ask('use',summary+illustration+purpose);
 }
