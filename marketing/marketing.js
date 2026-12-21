@@ -24,26 +24,6 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
     ['ctaUrl', 'Custom button link', 500],
   ];
 
-  // Editable, unsent drafts. No borrower data or lender promises.
-  const templates = [
-    ['Cash flow','Planning for a gap between invoices and payroll?', 'Map the dates money comes in and payments go out.',
-     'When customers pay after payroll is due', 'A profitable month can still leave a gap in your account. Start with the next four weeks and list the dates you expect each invoice to clear.',
-     'Find the tightest week','Add payroll, rent and supplier payments to the same calendar. Mark the lowest expected balance and how long it lasts.',
-     'Talk through the timing','Reply with the approximate gap and when you expect it to close. We can review whether a credit line or another option fits your payment cycle.'],
-    ['Equipment','Buying equipment this year?', 'Three details to include when you ask for a quote.',
-     'What will the equipment cost to put to work?', 'A supplier quote is a good starting point. Delivery, installation and training can also affect how much cash you need on day one.',
-     'Build a complete estimate','List the purchase price, setup costs and expected delivery date. If you are replacing equipment, include the trade-in estimate.',
-     'Compare your options','Tell us what you plan to buy and when you need it. We can help you compare payment schedules with the income you expect the equipment to generate.'],
-    ['Seasonal inventory','Planning your next inventory order?', 'Work back from your busy season before placing a deposit.',
-     'Make a plan for the weeks before peak sales', 'Inventory often needs to be paid for well before the first sale. A few dates can help you decide how much cash to set aside.',
-     'Start with your supplier','Check the deposit, the balance due on shipment and any early payment discounts. Allow time for delivery delays.',
-     'Plan for a slower start','What if sales arrive two weeks later than expected? Reply with your order window and we can discuss ways to cover the gap.'],
-    ['Business expansion','Ready for a second location?', 'Separate opening costs from the first months of operating expenses.',
-     'A budget for opening day and beyond', 'The first rent payment is only part of the cost of expanding. Consider what you will need before opening and while sales build.',
-     'Before opening day','List lease deposits, renovations, permits and equipment. Note which expenses have firm quotes and which are still estimates.',
-     'After the doors open','Estimate payroll, supplies and rent for the first few months. Share your target opening date and we can discuss financing options for each stage.']
-  ];
-
   const starters = [
     ['Seasonal cash flow', 'Explain how business owners can prepare for a seasonal cash-flow gap. Include two practical steps and an invitation to discuss working capital options.'],
     ['Equipment financing', 'Help business owners plan an equipment purchase. Explain what to prepare before requesting a quote and invite them to discuss financing options.'],
@@ -135,11 +115,6 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
           <button type="button" data-view="preview" aria-pressed="false">Preview</button>
         </div>
         <div class="mk-compose">
-          <details class="mk-edit-fields mk-templates">
-            <summary>Start from a template</summary>
-            <p>Choose a starting point for a new, editable newsletter.</p>
-            <div class="mk-tiles">${templates.map(([topic,subject],i)=>`<button type="button" data-template="${i}"><strong>${escape(topic)}</strong><span>${escape(subject)}</span></button>`).join('')}</div>
-          </details>
           ${loadApprovals ? `<details class="mk-edit-fields mk-approval">
             <summary>Use an existing approval</summary>
             <label>Application<select class="mk-approval-deal"><option value="">Choose an application</option>
@@ -438,7 +413,7 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
     const generate = aiForm.querySelector('button[type=submit]');
     const starter = aiForm.elements.namedItem('starter');
     const artworkOption = aiForm.elements.namedItem('artwork').closest('label');
-    const isApprovalStory = content => ['Funding approval', 'Conditional funding approval', 'Business financing approved'].includes(content.edition);
+    const isApprovalStory = content => ['funding approval', 'conditional funding approval', 'business financing approved'].includes(String(content.edition || '').toLowerCase());
     function updateStoryControls(content) {
       const approval = isApprovalStory(content);
       starter.closest('label').hidden = approval;
@@ -717,7 +692,6 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
       if (asCopy) {
         markEdited();
         copyFields.open = true;
-        dialog.querySelector('.mk-templates').open = false;
         draftSelect.value = '';
         recipients.clear();
         queryInput.value = '';
@@ -731,13 +705,6 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
       updatePreview();
       preview.scrollTop = 0;
       if (asCopy) copyFields.scrollIntoView({block:'start'});
-    }
-    for (const button of dialog.querySelectorAll('[data-template]')) {
-      button.onclick = () => {
-        const [edition,subject,preheader,title,intro,firstTitle,firstBody,secondTitle,secondBody] = templates[button.dataset.template];
-        loadDraft({content:{...contactDefaults,edition,subject,preheader,title,intro,firstTitle,firstBody,secondTitle,secondBody,
-          layout:'editorial',ctaTarget:'contact'}},'edit',true);
-      };
     }
     dialog.querySelector('.mk-new').onclick = () => loadDraft(null);
     if (loadApprovals) {
@@ -779,7 +746,7 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
         const amount = currency.format(approval.amount);
         const min = Number(approval.amountMin);
         const amountText = min > 0 && min < Number(approval.amount) ? currency.format(min) + '–' + amount : amount;
-        const rows = [[conditional ? 'Conditionally approved amount' : 'Approved amount', amountText]];
+        const rows = [[conditional ? 'Conditionally Approved Amount' : 'Approved Amount', amountText]];
         if (typeof approval.term === 'string' && /^\d{1,3}\s*(days?|weeks?|months?|years?)$/i.test(approval.term.trim())) {
           rows.push(['Term', approval.term.trim()]);
         }
@@ -788,13 +755,13 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
           rows.push(['Payment', currency.format(approval.payment) +
             (['daily','weekly','biweekly','monthly'].includes(frequency) ? ' ' + frequency : '')]);
         }
-        const outcome = conditional ? 'Conditional funding approval' : 'Business financing approved';
-        const title = amountText + ' in business financing ' + (conditional ? 'conditionally approved' : 'approved');
+        const outcome = conditional ? 'Conditional Funding Approval' : 'Business Financing Approved';
+        const title = amountText + ' in Business Financing ' + (conditional ? 'Conditionally Approved' : 'Approved');
         const content = {
           subject:title, title, edition:outcome, layout:'spotlight', heroImage:approvalHeroImage,
           preheader:conditional ? 'A recent approval, subject to lender conditions.' : 'A recent business financing approval.',
           intro:'A business client received ' + (conditional ? 'conditional approval' : 'approval') + ' for ' + amountText + ' in financing.',
-          firstTitle:'Approval at a glance',
+          firstTitle:'Approval at a Glance',
           firstBody:['| Term | Value |', '| --- | --- |', ...rows.map(([key, value]) => `| ${key} | ${value} |`)].join('\n'),
           ctaTarget:ctaTarget.value, ctaLabel:form.elements.namedItem('ctaLabel').value,
           ctaUrl:ctaUrl.value,

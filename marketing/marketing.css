@@ -375,10 +375,7 @@ dialog.mk-studio.mk-broker {
 }
 
 /* Reusable campaigns and review tools */
-.mk-studio .mk-tiles {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:8px}
-.mk-studio .mk-tiles button {background:#faf9f6;color:#222;border:1px solid #dedcd6;border-radius:9px;text-align:left;padding:14px;display:grid;align-content:start;gap:6px;line-height:1.4;white-space:normal}
-.mk-studio .mk-tiles button:hover,.mk-studio .mk-tiles button:focus-visible {border-color:#262626;background:#fff}
-.mk-studio .mk-tiles span,.mk-studio .mk-templates p,.mk-studio .mk-totals {font-size:13px;color:#595959;font-weight:400}
+.mk-studio .mk-totals {font-size:13px;color:#595959;font-weight:400}
 .mk-studio .mk-preflight {font-size:13px;line-height:1.6;border-top:1px solid #ddd;margin-top:10px;padding-top:9px;overflow-wrap:anywhere}
 .mk-studio .mk-tools,.mk-studio .mk-draft-actions {display:flex;flex-wrap:wrap;gap:7px}
 .mk-studio .mk-draft-actions {grid-area:1/2/3/3}
