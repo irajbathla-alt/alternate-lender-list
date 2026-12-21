@@ -24,6 +24,26 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
     ['ctaUrl', 'Custom button link', 500],
   ];
 
+  // Editable, unsent drafts. No borrower data or lender promises.
+  const templates = [
+    ['Cash flow','Planning for a gap between invoices and payroll?', 'Map the dates money comes in and payments go out.',
+     'When customers pay after payroll is due', 'A profitable month can still leave a gap in your account. Start with the next four weeks and list the dates you expect each invoice to clear.',
+     'Find the tightest week','Add payroll, rent and supplier payments to the same calendar. Mark the lowest expected balance and how long it lasts.',
+     'Talk through the timing','Reply with the approximate gap and when you expect it to close. We can review whether a credit line or another option fits your payment cycle.'],
+    ['Equipment','Buying equipment this year?', 'Three details to include when you ask for a quote.',
+     'What will the equipment cost to put to work?', 'A supplier quote is a good starting point. Delivery, installation and training can also affect how much cash you need on day one.',
+     'Build a complete estimate','List the purchase price, setup costs and expected delivery date. If you are replacing equipment, include the trade-in estimate.',
+     'Compare your options','Tell us what you plan to buy and when you need it. We can help you compare payment schedules with the income you expect the equipment to generate.'],
+    ['Seasonal inventory','Planning your next inventory order?', 'Work back from your busy season before placing a deposit.',
+     'Make a plan for the weeks before peak sales', 'Inventory often needs to be paid for well before the first sale. A few dates can help you decide how much cash to set aside.',
+     'Start with your supplier','Check the deposit, the balance due on shipment and any early payment discounts. Allow time for delivery delays.',
+     'Plan for a slower start','What if sales arrive two weeks later than expected? Reply with your order window and we can discuss ways to cover the gap.'],
+    ['Business expansion','Ready for a second location?', 'Separate opening costs from the first months of operating expenses.',
+     'A budget for opening day and beyond', 'The first rent payment is only part of the cost of expanding. Consider what you will need before opening and while sales build.',
+     'Before opening day','List lease deposits, renovations, permits and equipment. Note which expenses have firm quotes and which are still estimates.',
+     'After the doors open','Estimate payroll, supplies and rent for the first few months. Share your target opening date and we can discuss financing options for each stage.']
+  ];
+
   const starters = [
     ['Seasonal cash flow', 'Explain how business owners can prepare for a seasonal cash-flow gap. Include two practical steps and an invitation to discuss working capital options.'],
     ['Equipment financing', 'Help business owners plan an equipment purchase. Explain what to prepare before requesting a quote and invite them to discuss financing options.'],
@@ -115,6 +135,11 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
           <button type="button" data-view="preview" aria-pressed="false">Preview</button>
         </div>
         <div class="mk-compose">
+          <details class="mk-edit-fields mk-templates">
+            <summary>Start from a template</summary>
+            <p>Choose a starting point for a new, editable newsletter.</p>
+            <div class="mk-tiles">${templates.map(([topic,subject],i)=>`<button type="button" data-template="${i}"><strong>${escape(topic)}</strong><span>${escape(subject)}</span></button>`).join('')}</div>
+          </details>
           ${loadApprovals ? `<details class="mk-edit-fields mk-approval">
             <summary>Use an existing approval</summary>
             <label>Application<select class="mk-approval-deal"><option value="">Choose an application</option>
@@ -203,7 +228,7 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
       <section class="mk-panel" data-panel="send" hidden><form class="mk-delivery">
         <h3>Send newsletter</h3>
         <label>Saved newsletter<select name="draft" required></select></label>
-        <p class="mk-sender"></p><div class="mk-send-inbox mk-inbox-card" hidden><p class="mk-preview-subject"></p><p class="mk-inbox-snippet"></p><p class="mk-inbox-review" role="status" hidden></p></div>
+        <p class="mk-sender"></p><div class="mk-send-inbox mk-inbox-card" hidden><p class="mk-preview-subject"></p><p class="mk-inbox-snippet"></p><div class="mk-preflight"></div><p class="mk-inbox-review" role="status" hidden></p></div>
         <details class="mk-send-preview" hidden><summary>Preview saved newsletter</summary>${broker ? '<div class="mk-inline-preview" role="region" aria-label="Saved newsletter preview" tabindex="0"></div>' : '<iframe title="Saved newsletter preview" sandbox></iframe>'}</details>
         <label>Find a subscriber<input type="search" name="query" placeholder="Name or email"></label>
         <div class="mk-selection"><span role="status">0 selected</span><button type="button" class="mk-select-all" disabled>Select all</button><button type="button" class="mk-clear" disabled>Clear selection</button></div>
@@ -211,7 +236,7 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
         <div class="mk-clients" aria-label="Newsletter recipients"></div>
         <button type="submit" disabled>Send newsletter</button><button type="button" class="mk-pause" hidden>Pause after this group</button><p class="mk-delivery-status" role="status"></p>
       </form></section>
-      <section class="mk-panel" data-panel="drafts" hidden><h3>Saved newsletters</h3><button type="button" class="mk-new">New draft</button><div class="mk-draft-list"></div></section>
+      <section class="mk-panel" data-panel="drafts" hidden><h3>Saved newsletters</h3><button type="button" class="mk-new">New draft</button><input class="mk-find" type="search" aria-label="Find draft" placeholder="Search subjects or headlines"><div class="mk-draft-list"></div></section>
       <section class="mk-panel" data-panel="audience" hidden><div class="mk-audience">
         <details class="mk-import"><summary>Import contacts <span>Paste emails or upload Excel or CSV</span></summary><div class="mk-import-body"></div></details>
         <form class="mk-subscribe"><h3>Add subscriber</h3>
@@ -221,9 +246,9 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
           <label>Consent record or source<textarea name="note" rows="3" minlength="5" maxlength="500" required></textarea></label>
           <label class="mk-check"><input name="confirmed" type="checkbox" required> This contact agreed to receive newsletters.</label>
           <button type="submit">Add subscriber</button>
-        </form><div><h3>Active audience</h3><div class="mk-audience-list"></div></div>
+        </form><div><h3>Active audience</h3><input class="mk-find" type="search" aria-label="Find subscriber" placeholder="Search names or emails"><div class="mk-audience-list"></div></div>
       </div></section>
-      <section class="mk-panel" data-panel="history" hidden><h3>Send history</h3><div class="mk-history"></div></section>
+      <section class="mk-panel" data-panel="history" hidden><h3>Send history</h3><div class="mk-totals"></div><div class="mk-tools"><input class="mk-find" type="search" aria-label="Search send history" placeholder="Search subjects or recipients"><select class="mk-outcome" aria-label="Delivery status"><option value="">All statuses</option><option value="accepted">Accepted by server</option><option value="other">Needs review</option></select></div><div class="mk-history"></div></section>
       <p class="mk-workspace-status" role="status"></p>`;
     const form = dialog.querySelector('.mk-editor');
     const status = form.querySelector('.mk-status');
@@ -661,10 +686,10 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
     }
     for (const button of dialog.querySelectorAll('[data-tab]')) button.onclick = () => tab(button.dataset.tab);
 
-    function loadDraft(item, view = 'edit') {
+    function loadDraft(item, view = 'edit', asCopy = false) {
       if (dirty && !confirm('Open another draft without saving your edits?')) return;
       clearTimeout(previewTimer);
-      setEditorRecord(item);
+      setEditorRecord(asCopy ? null : item);
       touchedContacts.clear();
       editSession++;
       revision++;
@@ -684,15 +709,35 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
         form.querySelector('.mk-design').open = !item;
         form.querySelector('.mk-button-fields').open = false;
         previewPanel.querySelector('.mk-design-check').open = false;
-        if (item) {
+        if (item && !asCopy) {
           draftSelect.value = currentId;
           updateSendPreview();
         }
+      }
+      if (asCopy) {
+        markEdited();
+        copyFields.open = true;
+        dialog.querySelector('.mk-templates').open = false;
+        draftSelect.value = '';
+        recipients.clear();
+        queryInput.value = '';
+        deliveryStatus.textContent = '';
+        updateSendPreview();
+        showClients();
+        status.textContent = 'Save this new draft to keep your changes.';
       }
       showComposerView(view);
       tab('composer');
       updatePreview();
       preview.scrollTop = 0;
+      if (asCopy) copyFields.scrollIntoView({block:'start'});
+    }
+    for (const button of dialog.querySelectorAll('[data-template]')) {
+      button.onclick = () => {
+        const [edition,subject,preheader,title,intro,firstTitle,firstBody,secondTitle,secondBody] = templates[button.dataset.template];
+        loadDraft({content:{...contactDefaults,edition,subject,preheader,title,intro,firstTitle,firstBody,secondTitle,secondBody,
+          layout:'editorial',ctaTarget:'contact'}},'edit',true);
+      };
     }
     dialog.querySelector('.mk-new').onclick = () => loadDraft(null);
     if (loadApprovals) {
@@ -820,6 +865,18 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
         inbox.querySelector('.mk-preview-subject').textContent = content.subject;
         inboxSnippet(inbox.querySelector('.mk-inbox-snippet'), content);
         const notes = designNotes(content).map(([,message]) => message);
+        // Inspect only the generated button, without opening links or loading images.
+        const markup = renderNewsletter(content,broker).match(/<a class="vfc-button" [^>]*>[^<]*<\/a>/);
+        const template = document.createElement('template');
+        template.innerHTML = markup?.[0] || '';
+        const link = template.content.querySelector('a');
+        const reviewBox = inbox.querySelector('.mk-preflight');
+        const words = [content.title,content.intro,content.firstBody,content.secondBody].join(' ').trim().split(/\s+/).length;
+        const heading = document.createElement('strong');
+        heading.textContent = newsletterLayouts[newsletterLayout(content.layout)]+' · '+words+' words · '+Math.max(1,Math.ceil(words/200))+' min read';
+        const destination = document.createElement('div');
+        destination.textContent = link ? link.textContent+' → '+link.getAttribute('href').replace(/^mailto:|^tel:/,'') : 'No contact button. Check sender details.';
+        reviewBox.replaceChildren(heading,destination);
         const review = inbox.querySelector('.mk-inbox-review');
         review.textContent = notes.join(' ');
         review.hidden = !notes.length;
@@ -872,6 +929,34 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
       send.textContent = pending ? 'Sending…' : recipients.size ? 'Send newsletter (' + recipients.size + ')' : 'Send newsletter';
     }
 
+    const outcome = dialog.querySelector('.mk-outcome');
+    function filterList(root) {
+      const section = root.parentElement;
+      const search = section.querySelector('.mk-find').value.trim().toLowerCase();
+      let total = 0, accepted = 0;
+      const rows = root.querySelectorAll('.mk-record');
+      for (const row of rows) {
+        const ok = row.dataset.delivery === 'accepted';
+        row.hidden = !(row.dataset.search || row.textContent).toLowerCase().includes(search) ||
+          (root === history && outcome.value && (outcome.value === 'accepted') !== ok);
+        if (!row.hidden) { total++; if (ok) accepted++; }
+      }
+      if (root === history) section.querySelector('.mk-totals').textContent =
+        total+' of '+rows.length+' recent records · '+accepted+' accepted · '+(total-accepted)+' to review';
+      let message = root.querySelector('.mk-no-match');
+      if (!message && rows.length) {
+        message = document.createElement('p');
+        message.className = 'mk-no-match';
+        message.textContent = 'No matches. Try a different search or filter.';
+        root.append(message);
+      }
+      if (message) message.hidden = total > 0;
+    }
+    for (const root of [draftList,audienceList,history]) {
+      root.parentElement.querySelector('.mk-find').oninput = () => filterList(root);
+    }
+    outcome.onchange = () => filterList(history);
+
     function renderWorkspace() {
       const selected = draftSelect.value || currentId;
       draftSelect.replaceChildren(new Option('Choose a saved newsletter',''));
@@ -883,14 +968,20 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
       for (const item of workspace.drafts) {
         const row = addRow(draftList,item.content.subject,new Date(item.updated_at).toLocaleString(),'Open',
           ()=>loadDraft(item, broker ? 'preview' : 'edit'));
-        if (broker) {
+        row.dataset.search = [item.content.subject,item.content.title].join(' ');
+        {
           const actions = document.createElement('div');
           actions.className = 'mk-draft-actions';
           const edit = document.createElement('button');
           edit.type = 'button';
           edit.textContent = 'Edit draft';
           edit.onclick = () => loadDraft(item);
-          actions.append(row.querySelector('button'),edit);
+          const copy = document.createElement('button');
+          copy.type = 'button';
+          copy.textContent = 'Duplicate';
+          copy.onclick = () => loadDraft(item,'edit',true);
+          actions.append(row.querySelector('button'),copy);
+          if (broker) actions.append(edit);
           row.append(actions);
         }
       }
@@ -905,7 +996,8 @@ import { brokerDetails, brokerIssue, brokerReplyAddress, newsletterImageUrl, new
       });
       clearList(history,workspace.history,'No newsletter sends recorded.');
       for (const row of workspace.history) addRow(history,row.subject,
-        row.recipient + ' · ' + ({accepted:'Accepted by mail server',failed:'Failed',sending:'Delivery unconfirmed'}[row.status] || row.status) + ' · ' + new Date(row.created_at).toLocaleString());
+        row.recipient + ' · ' + ({accepted:'Accepted by mail server',failed:'Failed',sending:'Delivery unconfirmed'}[row.status] || row.status) + ' · ' + new Date(row.created_at).toLocaleString()).dataset.delivery = row.status;
+      for (const root of [draftList,audienceList,history]) filterList(root);
       showClients();
       updateSendPreview();
     }
