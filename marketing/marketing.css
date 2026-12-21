@@ -272,7 +272,12 @@ dialog.mk-studio {
 }
 @media(max-width:760px) {
   dialog.mk-studio { scroll-padding-block-start: 160px; }
-  dialog.mk-studio:not(.mk-broker) { width: 100%; max-width: 100%; max-height: 100dvh; border: none; border-radius: 0; }
+  dialog.mk-studio:not(.mk-broker) {
+    width: min(94vw, calc(100% - 24px));
+    max-height: 92dvh;
+    margin: auto;
+    box-shadow: 0 12px 40px #0003;
+  }
   .mk-studio .mk-top header { padding: 10px 14px; }
   .mk-studio .mk-top header h2 { font-size: 22px; }
   .mk-studio .mk-tabs { scrollbar-width: thin; }
@@ -334,9 +339,9 @@ dialog.mk-studio.mk-broker {
 .vfc-marketing .mk-delivery > .mk-clear { margin-bottom: 10px; }
 .vfc-marketing .mk-restore { border-color: #444; font-weight: 600; }
 @media (max-width: 620px) {
-  .mk-broker .mk-tabs { gap: 3px; padding-inline: 6px; }
-  .mk-broker .mk-tabs button { flex: 1 0 auto; padding: 6px 4px; font-size: clamp(11px,3.25vw,14px); }
-  .mk-broker .mk-tabs button span { display: none; }
+  .mk-studio .mk-tabs { gap: 3px; padding-inline: 6px; }
+  .mk-studio .mk-tabs button { flex: 1 0 auto; padding: 6px 4px; font-size: clamp(11px,3.25vw,14px); }
+  .mk-studio .mk-tabs button span { display: none; }
 }
 @media (max-width: 520px) {
   .mk-broker .mk-draft-actions { grid-area: 3 / 1 / 4 / -1; }
