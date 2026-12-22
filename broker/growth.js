@@ -308,7 +308,8 @@ export function createGrowthPanel({db,current,permitted,openMarketing,revoked,st
     q('.vg-stats').innerHTML=stats.map(([k,name,n])=>'<button data-stage="'+k+'" aria-pressed="'+(stage.value===k)+'">'+name+'<strong>'+n+'</strong></button>').join('');
     const rows=library.filter(r=>(stage.value==='due'?due(r):stage.value==='all'?r.stage!=='archived':r.stage===stage.value)&&
       (r.business+' '+title(r)).toLowerCase().includes(query));
-    visible=rows.sort((a,b)=>(a.follow_up_on||'9999').localeCompare(b.follow_up_on||'9999'));
+    // Newest saved leads first; the Due filter still selects follow-ups independently.
+    visible=rows.sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||'')||String(b.id).localeCompare(String(a.id)));
     q('#vg-total').textContent=rows.length+' '+(rows.length===1?'lead':'leads');
     q('.vg-export').hidden=!rows.length;
     saved.innerHTML=rows.length?'<div class="vg-grid">'+rows.map(row=>{
