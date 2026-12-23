@@ -132,6 +132,35 @@ async function browserFlow(req: Request, url: URL) {
   return finish(error ? "failed" : "connected");
 }
 
+
+// Accept a Google refresh token returned by broker sign-in only after validating it
+// with the same OAuth client used for existing signed-document and marketing sends.
+async function connectFromGoogleLogin(person: {id:string;email?:string}, input: Record<string, unknown>) {
+  const {data:existing,error:lookupError}=await db.from("vfc_gmail_connections").select("email").eq("broker_id",person.id).maybeSingle();
+  if(lookupError)return {error:"Gmail connection status could not be checked."};
+  if(existing?.email)return {email:existing.email,connected:true};
+  const refresh=input.provider_refresh_token;
+  if(typeof refresh!=="string"||refresh.length<20||refresh.length>4096||!address(person.email))return {connected:false};
+  const token=await googleToken({grant_type:"refresh_token",refresh_token:refresh});
+  const granted=String(token.data.scope||"").split(/\s+/).filter(Boolean);
+  const allowed=new Set([scope,"openid","email","profile","https://www.googleapis.com/auth/userinfo.email","https://www.googleapis.com/auth/userinfo.profile"]);
+  if(!token.ok||typeof token.data.access_token!=="string"||!granted.includes(scope)||granted.some(s=>!allowed.has(s)))return {connected:false};
+  const identity=await fetch("https://openidconnect.googleapis.com/v1/userinfo",{
+    headers:{Authorization:"Bearer "+token.data.access_token},signal:AbortSignal.timeout(10000),
+  });
+  if(!identity.ok)return {connected:false};
+  const {email,email_verified}=await identity.json();
+  if(email_verified!==true||!address(email)||email.toLowerCase()!==person.email.toLowerCase())return {connected:false};
+  // Never replace an independently connected mailbox, even if a connection is
+  // created concurrently while this sign-in is being completed.
+  const {error}=await db.from("vfc_gmail_connections").upsert({
+    broker_id:person.id,email,encrypted_refresh_token:await encrypt(refresh,person.id)
+  },{onConflict:"broker_id",ignoreDuplicates:true});
+  if(error)return {connected:false};
+  const {data:stored}=await db.from("vfc_gmail_connections").select("email").eq("broker_id",person.id).maybeSingle();
+  return {email:stored?.email||null,connected:Boolean(stored?.email)};
+}
+
 function signingMessage(from: string, to: string, subject: string, description: string, link: string, pnwLink?: string) {
   const boundary = "vfc-" + crypto.randomUUID();
   const primaryLabel = link.includes("/pnw/#") ? "Please Review and Sign (Personal)" : "Please Review and Sign (Business)";
@@ -295,7 +324,7 @@ Deno.serve(async (req: Request) => {
     if (!person) return json(origin, 401, { error: "Broker sign-in required." });
     const input = await req.json();
     const approved = await activeBroker(person.id);
-    const setupAction = input.action === "status" || input.action === "connect";
+    const setupAction = ["status","connect","connect_from_google_login"].includes(input.action);
     if (!approved && !(setupAction && await pendingGmailSignup(person.id))) {
       return json(origin, 403, { error: "Broker access required." });
     }
@@ -305,6 +334,7 @@ Deno.serve(async (req: Request) => {
       if (error) return json(origin, 503, { error: "Gmail connection status is unavailable." });
       return json(origin, 200, { email: connection?.email || null });
     }
+    if (input.action === "connect_from_google_login") return json(origin, 200, await connectFromGoogleLogin(person,input));
     if (input.action === "connect") {
       const state = random();
       const { error } = await db.from("vfc_gmail_oauth_states").insert({
