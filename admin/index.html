@@ -931,6 +931,7 @@ const defaultLenderAttachments=lenderAttachmentText(['Client Information','Bank 
 const defaultBatchBody=lenderTemplate(lenderNamePlaceholder);
 $('lenderBody').value=defaultBatchBody;
 const lenderPresets={
+ afnbcc:{name:'AFN | BCC',email:'brokers@bccfund.com',subjectLabel:'Business Financing'},
  arbutus:{name:'Arbutus Capital',email:'credit@arbutuscapital.com'},
  bizcap:{name:'Bizcap Funding',emailName:'Bizcap',email:'TeamJS@bizcapfunding.com'},
  canacap:{name:'Canacap',email:'apps@canacap.ca'},
@@ -954,8 +955,15 @@ iCapitalReminder.setAttribute('role','status');
 iCapitalReminder.textContent='iCapital requires a signed application with phone, email and homeowner status. Use PDFs only. Bank statements must show the company name. Screenshots are not accepted.';
 iCapitalReminder.hidden=true;
 $('lenderBatch').after(iCapitalReminder);
+const afnBccReminder=document.createElement('p');
+afnBccReminder.className='subtle';
+afnBccReminder.setAttribute('role','status');
+afnBccReminder.textContent='AFN | BCC requires a signed application and the three most recent months of business bank statements.';
+afnBccReminder.hidden=true;
+iCapitalReminder.after(afnBccReminder);
 let customLender=false;
 function updateLenderSelection(){
+ afnBccReminder.hidden=customLender||!batchOptions.querySelector('input[value="afnbcc"]:checked');
  iCapitalReminder.hidden=customLender||!batchOptions.querySelector('input[value="icapital"]:checked');
  const selectedLenders=batchOptions.querySelectorAll('input:checked').length;
  $('lenderPickerCount').textContent=selectedLenders?selectedLenders+' selected':'Select lenders';
