@@ -152,7 +152,7 @@ async function refreshSigningGmailStatus(){
  if(!status)return;
  try{
   const {email}=await gmail('status');
-  showSigningGmailStatus(status,email?'Gmail connected as '+email:'Gmail is not connected.',email?null:'Connect Gmail');
+  showSigningGmailStatus(status,email?'Gmail connected as '+email:'Application invitations use the company email. Connect Gmail to send personal net worth forms.',email?null:'Connect Gmail');
  }catch{
   showSigningGmailStatus(status,'Gmail status is unavailable. Email drafts are available.');
  }
@@ -802,7 +802,14 @@ async function openFile(id,scroll=true){
  }
  const mailed=await db.functions.invoke('vfc-sign',{body:{action:'send_invitation',signing_id:record.id,token}});
  if(selected!==id)return;
- if(!mailed.error&&mailed.data?.email_status==='sent'){$('signingEmailPanel').innerHTML='<div class="broker-link-ready"><b>Signing email sent successfully through Apps Script.</b></div>';notice('Signing email sent and logged.')}else notice('Signing link created; open the email draft to send it.');
+ if(!mailed.error&&['sent','already_sent'].includes(mailed.data?.email_status)){
+  $('signingEmailPanel').innerHTML='<div class="broker-link-ready"><b>Signing invitation accepted by the email service.</b></div>';
+  notice(mailed.data.email_status==='already_sent'?'This invitation was already sent.':mailed.data.audit_recorded?'Signing email sent and logged.':'Email accepted; audit entry could not be confirmed.',mailed.data.audit_recorded===false);
+ }else{
+  const message=$('signingEmailPanel').querySelector('p');
+  if(message)message.textContent='Invitation delivery was not confirmed. Use the email draft if needed, or check with the client before resending.';
+  notice('Signing email was not confirmed. Check the client email or open the email draft.',true);
+ }
  }
  }).finally(()=>{sendButton.textContent='Send Selected Forms';updateSendButton();});
  };
