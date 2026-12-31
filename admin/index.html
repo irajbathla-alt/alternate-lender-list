@@ -1451,19 +1451,88 @@ function opsTermsView(item,full=false){
  if(group.childElementCount)group.append(inboxNode('p','Verify these terms before updating the file.','subtle'));
  return group;
 }
+function originalConversation(root,thread){
+ if(!/^[a-f0-9]{10,24}$/i.test(thread||''))return;
+ const link=inboxNode('a','View thread','ix-link');
+ link.href='https://mail.google.com/mail/u/?authuser=vancouverfinancecompany%40gmail.com#all/'+thread;
+ link.target='_blank';link.rel='noopener noreferrer';root.append(link);
+}
+async function prepareAdminReply(root,area,source,generate=null){
+ const owner=uid,status=inboxNode('p','Verifying original conversation…','subtle');
+ const live=()=>uid===owner&&root.isConnected&&$('intelligenceDialog').open&&status.isConnected;
+ status.setAttribute('role','status');root.append(status);area.maxLength=4000;
+ let preview;
+ try{
+  preview=await intelligenceAction({...source,action:'reply_preview'});
+  if(!live())return;
+  if(!preview.ticket||!preview.to||!preview.from||!preview.subject)throw Error('Original email unavailable. Check the thread before replying.');
+  }catch(e){
+  if(live()){
+   status.textContent=e.message;
+   if(source.source==='package'){
+    const fallback=inboxNode('button','Find sent thread','ix-link');fallback.type='button';root.append(fallback);
+    fallback.onclick=async()=>{
+     fallback.disabled=true;
+     try{
+      const r=await intelligenceAction({action:'package_thread',application_id:source.application_id,lender:source.lender});
+      if(!live())return;
+      if(r.thread){originalConversation(root,r.thread);fallback.remove();}
+      else{
+       const app=apps.find(a=>a.id===source.application_id);
+       if(!app)throw Error();
+       const link=inboxNode('a','Search Sent in Gmail','ix-link');link.rel='noopener noreferrer';link.target='_blank';
+       link.href='https://mail.google.com/mail/u/?authuser=vancouverfinancecompany%40gmail.com#search/'+encodeURIComponent('in:sent subject:"'+app.business_name.replace(/["\\\r\n]/g,' ')+'"');
+       fallback.replaceWith(link);
+      }
+     }catch{fallback.disabled=false;fallback.textContent='Retry lookup';}
+    };
+   }
+  }
+  return;
+ }
+ const info=inboxNode('div',null,'ix-copy');
+ info.style.overflowWrap='anywhere';
+ info.append(inboxNode('strong','To: '+preview.to),inboxNode('p','From: '+preview.from),inboxNode('p','Subject: '+preview.subject));
+ if(preview.newer)info.append(inboxNode('p','There are later messages. Review the thread before replying.','ix-warning'));
+ if(source.source==='package')originalConversation(info,preview.thread);
+ root.insertBefore(info,area);
+ status.textContent='Only the recipient above will receive this reply. No CC or attachments.';
+ const send=inboxNode('button','Send reply','btn');send.type='button';
+ root.append(send);
+ let locked=false;
+ const sync=()=>{send.disabled=locked||!area.value.trim()||!!generate?.disabled;};
+ area.addEventListener('input',sync);sync();
+ send.onclick=async()=>{
+  if(!live()||locked||generate?.disabled||!area.value.trim())return;
+  const body=area.value.trim();
+  if(!confirm(['Send this reply in the original lender thread?',preview.business,'From: '+preview.from,'To: '+preview.to,'Subject: '+preview.subject,preview.newer?'This conversation has newer messages.':'','',body].join('\n')))return;
+  locked=true;sync();area.readOnly=true;if(generate)generate.disabled=true;
+  send.textContent='Sending…';status.textContent='Waiting for Gmail confirmation…';
+  try{
+   const result=await intelligenceAction({...source,action:'reply_send',ticket:preview.ticket,body,confirm_send:true});
+   if(!live())return;
+   if(result.sent!==true)throw Error('Check Gmail Sent before retrying.');
+   send.textContent='Sent';status.textContent='Sent in the original thread.'+(result.logged===false?' Delivery log incomplete.':'');
+  }catch(e){
+   if(!live())return;
+   send.textContent='Send not confirmed';status.textContent=e.message+' Check Gmail Sent before reopening this reply.';
+   area.readOnly=false;
+  }
+ };
+}
 function renderOpsRows(){
  const root=$('inboxRows'),counts=$('opsCounts');root.replaceChildren();counts.replaceChildren();
  const search=intelDesk.norm($('ixMessageFilter').value);
- const visible=opsRows.filter(item=>!search||intelDesk.norm([item.lender,item.kind,item.application?.business,item.application?'VFC-'+String(item.application.number).padStart(4,'0'):''].join(' ')).includes(search));
+ const visible=opsRows.filter(item=>!search||intelDesk.norm([item.lender,item.kind,item.summary,item.application?.business,item.application?'VFC-'+String(item.application.number).padStart(4,'0'):''].join(' ')).includes(search));
  const matches=(item,key)=>key==='all'||(key==='unmatched'?!item.application:item.category===key);
  for(const [key,label] of opsCategories){const n=visible.filter(x=>matches(x,key)).length;if(!n&&key!=='all'&&key!==opsFilter)continue;const b=inboxNode('button',null,'ops-count');b.type='button';b.setAttribute('aria-pressed',String(opsFilter===key));b.append(inboxNode('small',label),inboxNode('strong',String(n)));b.onclick=()=>{opsFilter=key;inboxDetailSeq++;$('inboxPreview').hidden=true;$('inboxPreview').replaceChildren();renderOpsRows();};counts.append(b);}
  const selected=visible.filter(x=>matches(x,opsFilter));$('opsFilterLabel').textContent='Showing '+selected.length+' of '+opsRows.length+' updates on this page.';
  for(const item of selected){
  const card=inboxNode('article',null,'intel-offer inbox-message');
- card.append(inboxNode('strong',intelFullName(item.lender||'Lender update'),'inbox-sender'),inboxNode('p',item.kind,'inbox-subject'),inboxNode('p',[item.received_at?new Date(item.received_at).toLocaleString():null].filter(Boolean).join(' · '),'subtle'));
+ card.append(inboxNode('strong',intelFullName(item.lender||'Lender update'),'inbox-sender'),inboxNode('p',item.summary||item.kind,'inbox-subject'),inboxNode('p',[item.received_at?new Date(item.received_at).toLocaleString():null].filter(Boolean).join(' · '),'subtle'));
  card.append(inboxNode('p',item.application?'VFC-'+String(item.application.number).padStart(4,'0')+' · '+item.application.business+(item.reconciliation==='linked'?' · Linked':' · Possible match'):'Check borrower and file','inbox-identity'));
  const terms=opsTermsView(item);if(terms.childElementCount)card.append(terms);
- const actions=inboxNode('div',null,'intel-watch-tools'),view=inboxNode('button','Review details','btn secondary');view.type='button';view.onclick=()=>previewLenderInbox(item.id,opsPageLive);actions.append(view);
+ const actions=inboxNode('div',null,'intel-watch-tools'),view=inboxNode('button',item.application&&item.category!=='review'?'Review & reply':'Review details','btn secondary');view.type='button';view.onclick=()=>previewLenderInbox(item.id,opsPageLive);actions.append(view);
  if(item.application){const open=inboxNode('button','Open client file','btn secondary');open.type='button';open.onclick=()=>intelDesk.select(item.application.id);open.textContent='Review file';actions.append(open);}
  card.append(actions);root.append(card);}
  if(!selected.length)root.append(inboxNode('p','No updates in this category on the current page.','subtle'));
@@ -1501,6 +1570,8 @@ async function previewLenderInbox(id,pageLive){
  const owner=uid,detail=++inboxDetailSeq,root=$('inboxPreview'),live=()=>uid===owner&&detail===inboxDetailSeq&&pageLive();
  root.hidden=false;root.textContent='Retrieving lender details…';root.scrollIntoView({block:'start'});
  try{const item=await intelligenceAction({action:'inbox_preview',message_id:id});if(!live())return;root.replaceChildren();root.append(inboxNode('strong',intelFullName(item.lender||'Lender update')),inboxNode('p',item.kind+' · '+(item.received_at?new Date(item.received_at).toLocaleString():''),'subtle'),inboxNode('p',item.application?'Matched: VFC-'+String(item.application.number).padStart(4,'0')+' · '+item.application.business:'No unique application match. Verify the borrower before drafting.','inbox-identity'));
+ if(item.summary)root.append(inboxNode('p',item.summary,'inbox-subject'));
+ originalConversation(root,item.thread);
  const terms=opsTermsView(item,true);if(terms.childElementCount)root.append(terms);
  if(item.borrower_evidence?.length&&!item.application)root.append(inboxNode('p','Possible matches · '+item.borrower_evidence.join(' / '),'subtle'));
  if(!item.application&&item.category!=='review'&&item.reconciliation!=='dismissed'){
@@ -1511,8 +1582,9 @@ async function previewLenderInbox(id,pageLive){
 
  if(!item.application||!item.has_body||item.category==='review'){root.scrollIntoView({block:'nearest',behavior:'smooth'});return;}
  const label=inboxNode('label',null,'intel-form-field');label.append(inboxNode('span','Reply purpose'));const intent=document.createElement('select');for(const [v,k] of [['acknowledge','Acknowledge receipt'],['clarify','Clarify terms or conditions'],['follow_up','Follow up on status'],['decline_reply','Ask about decline / reconsideration']])intent.append(new Option(k,v));label.append(intent);root.append(label);
- const generate=inboxNode('button','Generate reply draft','btn');generate.type='button';const draftStatus=inboxNode('p','','subtle');const area=document.createElement('textarea');area.rows=8;area.maxLength=4000;area.placeholder='Editable draft — verify before sending';area.hidden=true;const copy=inboxNode('button','Copy draft','btn secondary');copy.type='button';copy.hidden=true;root.append(generate,draftStatus,area,copy);
- generate.onclick=async()=>{if(!live()||!confirm('Authorize OpenAI to draft a reply using the file name, lender update and terms? Nothing will be sent.'))return;generate.disabled=true;draftStatus.textContent='Generating draft…';try{const data=await intelligenceAction({action:'inbox_draft',message_id:id,intent:intent.value,confirm_authorized:true});if(!live())return;if(data.application?.id!==item.application.id)throw Error('Application match changed. Refresh the inbox.');area.value=data.draft||'';area.hidden=false;copy.hidden=false;draftStatus.textContent='Review and edit the draft. Send manually in Gmail if appropriate.';}catch(e){if(live())draftStatus.textContent=e.message;}finally{generate.disabled=false;}};
+ const generate=inboxNode('button','Generate reply draft','btn');generate.type='button';const draftStatus=inboxNode('p','','subtle');const area=document.createElement('textarea');area.rows=8;area.maxLength=4000;area.placeholder='Editable draft — verify before sending';area.hidden=false;area.setAttribute('aria-label','Reply to lender');area.placeholder='Write a reply or generate a draft';const copy=inboxNode('button','Copy draft','btn secondary');copy.type='button';copy.hidden=false;root.append(generate,draftStatus,area,copy);
+ void prepareAdminReply(root,area,{source:'inbox',application_id:item.application.id,message_id:id},generate);
+ generate.onclick=async()=>{if(!live()||!confirm('Authorize OpenAI to draft a reply using the file name, lender update and terms? Nothing will be sent.'))return;if(area.value.trim()&&!confirm('Replace your current text with a new draft?'))return;generate.disabled=true;area.readOnly=true;area.dispatchEvent(new Event('input'));draftStatus.textContent='Generating draft…';try{const data=await intelligenceAction({action:'inbox_draft',message_id:id,intent:intent.value,confirm_authorized:true});if(!live())return;if(data.application?.id!==item.application.id)throw Error('Application match changed. Refresh the inbox.');area.value=data.draft||'';area.hidden=false;copy.hidden=false;draftStatus.textContent='Check the draft and recipient before sending.';}catch(e){if(live())draftStatus.textContent=e.message;}finally{generate.disabled=false;area.readOnly=false;area.dispatchEvent(new Event('input'));}};
  copy.onclick=async()=>{try{await navigator.clipboard.writeText(area.value);if(live())draftStatus.textContent='Draft copied. Nothing was sent.';}catch(e){area.focus();area.select();draftStatus.textContent='Select and copy the draft manually.';}};
  root.scrollIntoView({block:'nearest',behavior:'smooth'});
  }catch(e){if(live())root.textContent=e.message;}
@@ -1594,5 +1666,5 @@ $('railMarketing').onclick=()=>run(async()=>{
  }});
 });
 $('railIntelligence').onclick=()=>{if(uid)intelDesk.open('operations');};
-</script><script src="operations.js?v=1"></script><script src="intelligence.js?v=9"></script><script>run(identity);setInterval(pollAdmin,5000);window.addEventListener('focus',resumeAdmin);window.addEventListener('online',resumeAdmin);document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeAdmin();});
+</script><script src="operations.js?v=1"></script><script src="intelligence.js?v=10"></script><script>run(identity);setInterval(pollAdmin,5000);window.addEventListener('focus',resumeAdmin);window.addEventListener('online',resumeAdmin);document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeAdmin();});
 </script><script src="admin-eligibility.js?v=2"></script></body></html>

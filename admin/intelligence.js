@@ -285,20 +285,18 @@ const intelDesk = (() => {
     return signal&&vfcOperations.day(signal.date)>=vfcOperations.day(t.date)?signal.note:'';
   }
   function threadButton(app,lender){
-    return button('Find sent thread',async e=>{
-      const b=e.currentTarget, owner=uid;
-      b.disabled=true;b.textContent='Finding thread…';
-      try{
-        const data=await intelligenceAction({action:'package_thread',application_id:app.id,lender});
-        if(!current(owner)||!b.isConnected)return;
-        const direct=/^[a-f0-9]{10,24}$/i.test(data.thread||'');
-        const link=el('a',direct?'Reply in Gmail':'Search Sent in Gmail','ix-link');
-        const business=String(app.business||app.business_name).replace(/["\\\r\n]/g,' ');
-        link.href='https://mail.google.com/mail/u/?authuser=vancouverfinancecompany%40gmail.com#'+(direct?'all/'+data.thread:'search/'+encodeURIComponent('in:sent subject:"'+business+'"'));
-        link.target='_blank';link.rel='noopener noreferrer';
-        b.replaceWith(link);
-        if(!direct)link.before(el('small','No unique package match. Verify the lender and file. '));
-      }catch{b.disabled=false;b.textContent='Retry thread lookup';}
+    return button('Reply to package',async e=>{
+      const b=e.currentTarget;
+      const box=el('div',null,'ix-followup-draft'),area=el('textarea');
+      area.rows=5;area.placeholder='Write a reply to the original submission';
+      area.setAttribute('aria-label','Reply to '+lender);
+      box.append(area);b.disabled=true;
+      const host=b.closest('.ix-task')||b.closest('article')||b;
+      host.after(box);
+      const close=button('Close reply',()=>{if(!area.value.trim()||area.readOnly||confirm('Discard this reply?')){box.remove();b.disabled=false;}});
+      box.append(close);
+      await prepareAdminReply(box,area,{source:'package',application_id:app.id,lender});
+      if(box.isConnected)box.scrollIntoView({block:'nearest'});
     });
   }
   function showFileTasks() {
@@ -343,7 +341,7 @@ const intelDesk = (() => {
     }
     $('ixFile').append(box);
   }
-  // Local template only. No mailbox access, recipient, send action or draft storage.
+  // Prepare a local draft and independently verify the original Gmail thread.
   function toggleDraft(b,t,item) {
     if(item.nextElementSibling?.classList.contains('ix-followup-draft')){
       item.nextElementSibling.remove();b.textContent='Draft follow-up';b.setAttribute('aria-expanded','false');return;
@@ -358,9 +356,9 @@ const intelDesk = (() => {
       try {await navigator.clipboard.writeText(area.value);msg.textContent='Draft copied.';}
       catch {area.select();msg.textContent='Text selected. Use Copy on your device.';}
     }));
-    bar.append(threadButton(t.application,t.title));
-    msg.textContent='Copy the draft, open the sent thread and verify recipients before replying.';
+    msg.textContent='Review your follow-up before sending.';
     box.append(area,bar);item.after(box);
+    void prepareAdminReply(box,area,{source:'package',application_id:t.application.id,lender:t.title});
     b.textContent='Close draft';b.setAttribute('aria-expanded','true');
   }
   async function loadSaved(app) {
@@ -679,7 +677,7 @@ const intelDesk = (() => {
             const names=v.borrower_keys||[];
             const company=app?.business||(names.length===1?companyName(names[0]):names.length?'Multiple companies':'Company unknown');
             heading.textContent=(intelFullName(v.lender)||'Lender unknown')+' · '+company+(app?.test?' · TEST':'');
-            summary.textContent=shortDecision(v.kind||t?.title)+(!t&&(v.conflict||names.length>1||v.references?.length>1)?' · Check match':'');
+            summary.textContent=(v.summary||shortDecision(v.kind||t?.title))+(!t&&(v.conflict||names.length>1||v.references?.length>1)?' · Check match':'');
           }catch{
             if(!live()||busy)return;
             heading.textContent=app?.business||'Unmatched email';
