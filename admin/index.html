@@ -417,7 +417,7 @@ input[type="search"]::-webkit-search-cancel-button{filter:grayscale(1)}
     <div id="intelViewOperations" class="intel-view" hidden>
       <section id="reconcilePanel">
         <div class="ix-bar"><h3>Lender alerts <span id="reconcileCount"></span></h3>
-          <button type="button" id="reconcileRefresh" class="ix-link">Refresh</button>
+          <button type="button" id="reconcileRefresh" class="ix-link">Check alerts</button>
         </div>
         <p class="intel-helper">Check the original email before saving a decision.</p>
         <p id="reconcileStatus" class="intel-helper" role="status"></p>
@@ -1390,7 +1390,7 @@ function renderIntelligenceReport(root,report,business,onDraft,assisted=true,fil
  if(!wrap.querySelector('.intel-report-section'))wrap.append(el('p','subtle','No lender updates found. Check the file and date range.'));
  root.append(wrap);
 }
-function intelCoverage(data){return data.analyzed_count===0?'Search complete':data.more?'Partial results':'Checked '+new Date().toLocaleString('en-CA',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});}
+function intelCoverage(data){return Number.isInteger(data.analyzed_count)?data.analyzed_count+(data.analyzed_count===1?' item checked':' items checked'):'Email check';}
 
 async function intelligenceProviderTest(provider,button){
  if(!uid||intelligenceBusy)return;intelligenceBusy=true;const owner=uid,root=$('intelDiagnosticResults');button.disabled=true;root.textContent='Testing '+provider+' using fictional data only…';
@@ -1594,5 +1594,5 @@ $('railMarketing').onclick=()=>run(async()=>{
  }});
 });
 $('railIntelligence').onclick=()=>{if(uid)intelDesk.open('operations');};
-</script><script src="operations.js?v=1"></script><script src="intelligence.js?v=8"></script><script>run(identity);setInterval(pollAdmin,5000);window.addEventListener('focus',resumeAdmin);window.addEventListener('online',resumeAdmin);document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeAdmin();});
+</script><script src="operations.js?v=1"></script><script src="intelligence.js?v=9"></script><script>run(identity);setInterval(pollAdmin,5000);window.addEventListener('focus',resumeAdmin);window.addEventListener('online',resumeAdmin);document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeAdmin();});
 </script><script src="admin-eligibility.js?v=2"></script></body></html>
