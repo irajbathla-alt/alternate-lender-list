@@ -693,6 +693,7 @@ async function notifications(poll=false){
  const snapshot=JSON.stringify([rows,markup]);
  if(poll&&previousInbox===snapshot)return;
  previousInbox=snapshot;$('inbox').innerHTML=markup;
+ if(!$('inbox').hidden)void showLenderNoticeRequests(rows,owner);
  $('inbox').querySelectorAll('button').forEach(button=>{
  button.onclick=()=>run(()=>openAdminNotification(rows.find(row=>row.id===button.dataset.n),owner));
 });
@@ -738,6 +739,23 @@ async function openAdminNotification(notification,owner){
  setNotificationPanel(false);
  await notifications();
  if(uid===owner&&message)$('notice').textContent=message;
+}
+// Resolve only verified lender notices while the admin bell is open. Never store mail in notifications.
+async function showLenderNoticeRequests(rows,owner){
+ const panel=$('inbox');
+ const pending=rows.filter(n=>n.event_type==='intelligence_candidate'&&n.application_id&&/^(Lender question|Possible document request|Possible contract update)$/.test(n.title))
+ .map(n=>[n,Array.from(panel.querySelectorAll('button')).find(b=>b.dataset.n===n.id)?.querySelector('small')]);
+ for(const [n,label] of pending){
+  if(!label||!label.isConnected||panel.hidden||uid!==owner)return;
+  try{
+   const v=await intelligenceAction({action:'alert_source',application_id:n.application_id,notification_id:n.id});
+   if(uid!==owner||!label.isConnected)return;
+   if(v.notification_id===n.id&&v.application_id===n.application_id&&v.summary&&v.lender){
+    label.style.overflowWrap='anywhere';
+    label.textContent=v.lender+' · '+v.summary+(n.read_at?'':' · New');
+   }
+  }catch{/* Keep the notification accessible if Gmail is unavailable. */}
+ }
 }
 function setNotificationPanel(open){$('inbox').hidden=!open;$('bell').setAttribute('aria-expanded',String(open));}
 $('bell').onclick=()=>{const open=$('inbox').hidden;setNotificationPanel(open);if(open)void run(notifications);};
