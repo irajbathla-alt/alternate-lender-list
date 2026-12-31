@@ -377,6 +377,48 @@ input[type="search"]::-webkit-search-cancel-button{filter:grayscale(1)}
 #intelligenceDialog .vfc-reply-docs>div>div>small{font-weight:600;margin-top:12px}
 #intelligenceDialog .vfc-selected-docs:empty{display:none}
 #intelligenceDialog .ix-copy .vfc-inline-mail p{display:block;overflow:visible}
+</style><style>
+#intelligenceDialog #ixDaily{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;margin:12px 0 8px}
+#intelligenceDialog [data-tone="green"]{--accent:#236544;--tint:#eaf5ed}
+#intelligenceDialog [data-tone="orange"]{--accent:#945009;--tint:#fff3e2}
+#intelligenceDialog [data-tone="red"]{--accent:#a13838;--tint:#fbecec}
+#intelligenceDialog [data-tone="grey"]{--accent:#555962;--tint:#f1f2f4}
+#intelligenceDialog #ixDaily button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;color:var(--accent);background:var(--tint);padding:12px;border:1px solid transparent;border-radius:10px;line-height:1.3;min-width:0;font:500 13px/1.35 "DM Sans",sans-serif}
+#intelligenceDialog #ixDaily button[aria-pressed=true]{border-color:currentColor}
+#intelligenceDialog #ixDaily strong{font-size:23px;line-height:1.2}
+#intelligenceDialog :is(#reconcileRows,#ixDue) article[data-tone]>.ix-bar>.ix-copy>p{color:var(--accent);font-weight:550}
+#intelligenceDialog :is(#reconcileRows,#ixDue) article[data-tone]>.ix-bar>.ix-copy>p:before{content:"";display:inline-block;width:8px;height:8px;background:var(--accent);border-radius:50%;margin-right:7px}
+#intelligenceDialog #reconcilePanel [hidden],#intelligenceDialog #ixBrief[hidden]{display:none!important}
+#intelligenceDialog #ixBrief{padding:15px 16px;border:1px solid #dededb;border-radius:12px;margin:12px 0;overflow-wrap:anywhere}
+#intelligenceDialog #ixBrief h3,#intelligenceDialog #ixDue h3{font-size:16px;margin:6px 0}
+#intelligenceDialog .ix-next{background:#f5f5f2;padding:12px;border-radius:8px;margin:10px 0;font-size:14px;line-height:1.5}
+#intelligenceDialog .ix-docs{font-size:13px;margin:6px 0 10px;line-height:1.65;overflow-wrap:anywhere}
+#intelligenceDialog .ix-docs div{color:var(--accent)}
+#intelligenceDialog .ix-save{margin:12px 0;padding:12px;background:#f8f8f6;border-radius:10px;display:grid;gap:10px;grid-template-columns:1fr 1fr}
+#intelligenceDialog .ix-save label{font-size:13px;display:grid;gap:4px;min-width:0}
+#intelligenceDialog .ix-save :is(input:not([type=checkbox]),select,textarea){width:100%;background:white;border:1px solid #ddd;border-radius:7px;padding:9px;font:inherit;box-sizing:border-box}
+#intelligenceDialog .ix-save .wide{grid-column:1/-1}
+#intelligenceDialog .ix-save .verify{display:flex;align-items:center;gap:8px}
+#intelligenceDialog .ix-save .verify input{width:18px;height:18px;flex:none}
+#intelligenceDialog #ixDue .ix-followup-draft{display:flex;flex-direction:column;gap:10px}
+#intelligenceDialog .ix-link.ix-group{display:block;margin:5px 0 12px}
+#intelligenceDialog .ix-more .vfc-inline-mail .ix-copy p{display:block}
+#intelligenceDialog #ixAdvanced summary{cursor:pointer;font-size:13px;text-decoration:underline;padding:10px 0}
+#intelligenceDialog .ix-record .ix-cta{min-height:36px;padding:7px 12px;font-size:13px}
+#intelligenceDialog #ixDue article{border-top:1px solid #e5e5e2}
+#intelligenceDialog .vfc-reply-docs label[data-suggested]{background:#edf6f0;border-radius:6px;padding:6px}
+@media(max-width:600px){
+#intelligenceDialog #ixDaily{gap:4px;grid-template-columns:repeat(5,minmax(0,1fr))}
+#intelligenceDialog #ixDaily button{font-size:11px;padding:8px 3px;overflow-wrap:anywhere}
+#intelligenceDialog #ixDaily strong{font-size:19px}
+#intelligenceDialog .intel-workspace-nav{gap:6px;padding:0 9px;overflow-x:auto}
+#intelligenceDialog .intel-workspace-nav button{font-size:12px;white-space:nowrap}
+#intelligenceDialog #reconcileRows .ix-bar{flex-wrap:nowrap}
+#intelligenceDialog #reconcileRows .ix-bar button{padding:7px;font-size:12px;max-width:100px;white-space:normal}
+#intelligenceDialog .ix-save{grid-template-columns:1fr}
+#intelligenceDialog #ixBrief{padding:10px}
+}
+@media(max-width:440px){#intelligenceDialog #ixDaily{grid-template-columns:repeat(3,minmax(0,1fr))}#intelligenceDialog #ixDaily button{padding:6px 8px;flex-direction:row;align-items:center;gap:5px;flex-wrap:wrap}#intelligenceDialog #ixDaily strong{font-size:16px}}
 </style></head>
 <body class="admin-restoring"><header class="tfc-top"><span class="tfc-brand">Vancouver Finance Company Inc. · Admin</span><div><a href="../">Website</a> <button id="bell" hidden aria-label="Notifications" aria-controls="inbox" aria-expanded="false">🔔 <span id="count"></span></button><div id="inbox" hidden></div><button id="logout" hidden>Log Out</button></div></header><main><p id="notice" class="notice" role="alert"></p><div id="adminLoading" role="status" style="padding:24px 0;color:#666;font-size:12px"><span class="admin-loading-dot" aria-hidden="true"></span><span class="admin-loading-label">Loading…</span></div><form id="login" class="login-card card" hidden><div class="eyebrow">Secure Operations</div><h1>Admin Login</h1><label>Email<input type="email" id="email" autocomplete="username" required></label><label>Password<input type="password" id="password" autocomplete="current-password" required></label><button>Log In</button><button type="button" id="adminReset" class="btn secondary">Set or reset password</button></form><form id="adminSetup" class="login-card card" hidden><h1>Set Admin password</h1><label>New password<input id="adminNewPassword" type="password" autocomplete="new-password" minlength="12" required></label><button>Set password</button></form><section id="app" hidden><aside id="adminRail" aria-label="Admin navigation"><nav><button type="button" id="railDashboard" aria-current="page"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Dashboard</span></button><button type="button" id="railApplications" aria-haspopup="dialog"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="15" rx="2"/><path d="M8 6V3h8v3M3 12h18m-11 0v2h4v-2"/></svg><span>Applications</span></button><button type="button" id="railIntelligence" aria-haspopup="dialog"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.8 6.2L21 11l-6.2 2.8L12 20l-2.8-6.2L3 11l6.2-2.8L12 2zM20 3v4M18 5h4M4 18v4M2 20h4"/></svg><span>Intelligence</span></button><button type="button" id="vfcRailEligibility" aria-haspopup="dialog" aria-label="Eligibility inquiries"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3"/><rect x="9" y="2" width="6" height="5" rx="1"/><path d="M8 14l3 3 5-6"/></svg><span>Eligibility</span><small id="elgBadge" hidden></small></button><button type="button" id="railMarketing" aria-haspopup="dialog"><span aria-hidden="true" style="font-size:20px;line-height:22px">✉</span><span>Marketing</span></button><button type="button" id="openMcaCalculator" aria-haspopup="dialog" aria-label="Cash advance calculator"><span aria-hidden="true" style="font-size:20px;line-height:22px">±</span><span>Calculator</span></button><button type="button" id="openBrokerDirectory" aria-haspopup="dialog"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v2"/></svg><span>Brokers</span><span id="brokerPendingCount" hidden></span></button></nav></aside><section class="hero-row"><div><div class="eyebrow">Operations Dashboard</div><h1>Application CRM</h1></div></section><div class="layout" id="adminApplications"><aside class="workspace card"><div class="admin-search-bar"><label class="admin-search-pill"><input id="search" type="search" aria-label="Search applications" placeholder="Search client, business or application ID"><span class="admin-search-icon" aria-hidden="true"></span></label><details id="adminSearchFilters"><summary aria-label="Application filters"><span class="admin-filter-icon" aria-hidden="true"></span><span>Filters</span><span id="adminFilterCount" class="admin-filter-count" hidden>1</span></summary><div class="admin-filter-panel"><label for="filter">Application status</label><select id="filter"><option value="">All statuses</option></select><button type="button" class="btn secondary" id="clearFilters">Clear Filters</button></div></details></div><div class="tablewrap" id="list"></div></aside></div></section></main><dialog id="applicationsDialog" aria-labelledby="applicationsDialogTitle"><div class="admin-overlay-head"><h2 id="applicationsDialogTitle">Application Overview</h2><form method="dialog"><button class="btn secondary" type="submit" autofocus>Close</button></form></div><div class="admin-overview-toolbar"><button class="btn secondary" id="refresh">Refresh Applications</button></div><div class="metrics"><div class="metric card"><small>All Applications</small><strong id="total">0</strong></div><div class="metric card"><small>Under Review</small><strong id="review">0</strong></div><div class="metric card"><small>Decisions</small><strong id="approved">0</strong></div><div class="metric card"><small>Action Required</small><strong id="action">0</strong></div><div class="metric card"><small>Ready for Review</small><strong id="ready">0</strong></div></div></dialog><dialog id="intelligenceDialog" aria-labelledby="intelligenceDialogTitle">
   <div class="ix-head">
@@ -386,14 +428,14 @@ input[type="search"]::-webkit-search-cancel-button{filter:grayscale(1)}
       <form method="dialog"><button type="submit" class="intel-close" aria-label="Close intelligence" autofocus>×</button></form>
     </div>
     <nav class="intel-workspace-nav" aria-label="Intelligence workspace">
-      <button type="button" data-intel-view="search" aria-pressed="true">Files</button>
-      <button type="button" data-intel-view="operations" aria-pressed="false">Alerts <small id="intelQueueTop" hidden></small></button>
-      <button type="button" data-intel-view="inbox" aria-pressed="false">Inbox</button>
-      <button type="button" data-intel-view="settings" aria-pressed="false">Settings</button>
+      <button type="button" data-intel-view="operations" aria-pressed="true">Action Required <small id="intelQueueTop" hidden></small></button>
+        <button type="button" data-intel-view="inbox" aria-pressed="false">Inbox</button>
+        <button type="button" data-intel-view="search" aria-pressed="false">Files</button>
+        <button type="button" data-intel-view="settings" aria-pressed="false">Settings</button>
     </nav>
   </div>
   <section id="vfcIntelligence">
-    <div id="intelViewSearch" class="intel-view">
+    <div id="intelViewSearch" class="intel-view" hidden>
       <form id="intelligenceSearchForm" autocomplete="off">
         <div class="ix-search">
           <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="7"/><path d="m15.5 15.5 6 6"/></svg>
@@ -401,8 +443,8 @@ input[type="search"]::-webkit-search-cancel-button{filter:grayscale(1)}
           <button type="button" id="ixClear" hidden>Clear</button>
         </div>
         <div id="ixMatches" aria-live="polite"></div>
-        <div id="ixFile" hidden></div>
-        <div id="ixAnalyze" hidden>
+        <div id="ixBrief" hidden></div><div id="ixFile" hidden></div>
+        <details id="ixAdvanced" hidden><summary>More email checks</summary><div id="ixAnalyze" hidden>
           <div id="ixAnalyzeBar">
             <div><strong id="ixTarget">Search lender emails</strong><p id="ixRange"></p></div>
             <div class="ix-check-actions">
@@ -411,7 +453,7 @@ input[type="search"]::-webkit-search-cancel-button{filter:grayscale(1)}
             </div>
           </div>
           <details class="intel-filter-details"><summary><span>Email filters</span><span aria-hidden="true" class="intel-filter-chevron"></span></summary><div class="intel-filter-grid"><label class="intel-form-field" for="intelligenceAliases"><span>Other verified business names</span><input id="intelligenceAliases" placeholder="Comma-separated trading names" maxlength="500"></label><label class="intel-form-field" for="intelligenceSender"><span>Lender email / domain</span><input id="intelligenceSender" maxlength="150" placeholder="All senders"></label><label class="intel-form-field" for="intelligenceDays"><span>Date range</span><select id="intelligenceDays"><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option><option value="365" selected>12 months</option><option value="0">All time</option></select></label></div><p class="intel-helper">Use verified trading names only. Up to eight aliases per search. Attachments are excluded.</p></details>
-        </div>
+        </div></details>
       </form>
       <div id="intelConnectHint" class="intel-empty-connection" hidden>
         <span>Connect the Admin inbox to analyze emails.</span>
@@ -431,14 +473,15 @@ input[type="search"]::-webkit-search-cancel-button{filter:grayscale(1)}
         <div id="workflowRows"></div>
       </section>
     </div>
-    <div id="intelViewOperations" class="intel-view" hidden>
+    <div id="intelViewOperations" class="intel-view">
       <section id="reconcilePanel">
-        <div class="ix-bar"><h3>Lender alerts <span id="reconcileCount"></span></h3>
-          <button type="button" id="reconcileRefresh" class="ix-link">Check alerts</button>
+        <div class="ix-bar"><h3>Daily overview <span id="reconcileCount" hidden></span></h3>
+          <button type="button" id="reconcileRefresh" class="ix-link">Check now</button>
         </div>
-        <p class="intel-helper">Open an alert to check the lender’s email.</p>
+        <div id="ixDaily" role="group" aria-label="Filter open items"></div>
+        <div class="ix-bar"><span id="ixHealth" class="intel-helper" role="status">Checking for updates…</span><button type="button" class="ix-link" id="ixAll" hidden>Show all</button></div>
         <p id="reconcileStatus" class="intel-helper" role="status"></p>
-        <div id="reconcileRows" aria-live="polite"></div>
+        <div id="reconcileRows" aria-live="polite"></div><div id="ixDue"></div>
       </section>
     </div>
     <div id="intelViewInbox" class="intel-view" hidden>
@@ -1517,7 +1560,23 @@ function lenderConversation(root,item){
  if(thread.partial)panel.append(inboxNode('p','Some messages are only available in Gmail.','subtle'));
  root.append(panel);
 }
-function clientReplyPicker(root,source,preview,live,onChange){
+function ixDocMatches(d,need){
+ const cat=String(d.category||'').toLowerCase().replaceAll('_',' '),name=String(d.name||d.filename||'').toLowerCase().replace(/[_-]/g,' ');
+ const value=cat+' '+name;
+ return ({
+ 'bank statements':/\bbank statements?\b|\bbanking\b|\bmtd\b/,
+ 'void cheque':/\b(?:void(?:ed)? che(?:que|ck)|vc)\b/,
+ 'ID':/\b(?:identification|id|driver'?s? licen[cs]e|passport|dl)\b/,
+ 'signed application':/\bsigned application\b/,
+ 'notice of assessment':/\b(?:noa|notice of assessment)\b/,
+ 'financials':/\b(?:financial statements?|financials|balance sheet|p&l)\b/,
+ 'tax documents':/\b(?:tax (?:returns?|documents?)|t1|t2|t4)\b/,
+ 'business records':/\b(?:registration|incorporation|business licen[cs]e)\b/,
+ 'payout letter':/\b(?:payoff|payout)\b/,
+ 'lease':/\blease\b/,'invoices':/\binvoices?\b/,'net worth statement':/\b(?:pnw|net worth)\b/
+ })[need]?.test(value)||false;
+}
+function clientReplyPicker(root,source,preview,live,onChange,requested=[]){
  const panel=inboxNode('details',null,'vfc-reply-docs'),toggle=inboxNode('summary','Attach from client file'),list=inboxNode('div'),selected=inboxNode('div',null,'vfc-selected-docs');
  const checked=new Map(),limit=12*1024*1024;
  let loaded=false,busy=false,locked=false;
@@ -1540,7 +1599,8 @@ function clientReplyPicker(root,source,preview,live,onChange){
   const groups=new Map(),notice=inboxNode('p','','subtle');
   notice.setAttribute('role','status');
   list.append(notice);
-  for(const d of docs){
+  const suggested=d=>requested.filter(n=>ixDocMatches(d,n));
+  for(const d of [...docs].sort((a,b)=>Number(!!suggested(b).length)-Number(!!suggested(a).length))){
    const title=String(d.category||'Other').replaceAll('_',' ').replace(/^./,x=>x.toUpperCase());
    if(!groups.has(title)){
     const section=inboxNode('div');section.append(inboxNode('small',title));groups.set(title,section);list.append(section);
@@ -1548,6 +1608,8 @@ function clientReplyPicker(root,source,preview,live,onChange){
    const line=inboxNode('label'),box=inboxNode('input'),desc=inboxNode('span',d.name);
    box.type='checkbox';box.checked=false;box.disabled=locked||d.size>limit;
    desc.append(inboxNode('small',[d.date?new Date(d.date).toLocaleDateString('en-CA'):'',d.size?size(d.size):'',d.size>limit?'Over 12 MB':''].filter(Boolean).join(' · ')));
+   const hits=suggested(d);
+   if(hits.length){line.dataset.suggested='true';desc.append(inboxNode('small','Possible match · '+hits.join(', ')+' · Verify before attaching'));}
    line.append(box,desc);groups.get(title).append(line);
    box.onchange=()=>{
     if(locked||!live())return;
@@ -1571,12 +1633,13 @@ function clientReplyPicker(root,source,preview,live,onChange){
   }catch(e){if(live())list.textContent=e.message+' Close and reopen to retry.';}
   finally{busy=false;if(live())onChange();}
  };
+ if(requested.length)panel.open=true;
  return {files:()=>[...checked.values()],busy:()=>busy,lock(value){
   locked=value;for(const box of list.querySelectorAll('input')){if(value){box.dataset.wasDisabled=String(box.disabled);box.disabled=true;}else box.disabled=box.dataset.wasDisabled==='true';}
   if(value)panel.open=false;
  }};
 }
-function inlineLenderReply(container,handle,appId){
+function inlineLenderReply(container,handle,appId,expand=false){
  if(!handle)return;
  const action=inboxNode('button','Reply & attach','btn secondary'),root=inboxNode('div',null,'vfc-inline-mail');
  action.type='button';root.hidden=true;container.append(action,root);
@@ -1587,8 +1650,9 @@ function inlineLenderReply(container,handle,appId){
   opened=true;const owner=uid;
   await renderLenderEmail(root,handle,()=>owner===uid&&root.isConnected&&$('intelligenceDialog').open,appId);
  };
+ if(expand)action.click();
 }
-async function prepareAdminReply(root,area,source,generate=null){
+async function prepareAdminReply(root,area,source,generate=null,requested=[]){
  const owner=uid,status=inboxNode('p','Verifying original conversation…','subtle');
  const live=()=>uid===owner&&root.isConnected&&$('intelligenceDialog').open&&status.isConnected;
  status.setAttribute('role','status');root.append(status);area.maxLength=4000;
@@ -1630,12 +1694,18 @@ async function prepareAdminReply(root,area,source,generate=null){
  status.textContent='Only the recipient above will receive this reply.';
  const send=inboxNode('button','Send reply','btn');send.type='button';
  let locked=false;
- const sync=()=>{send.disabled=locked||picker.busy()||!area.value.trim()||!!generate?.disabled;};
- const picker=clientReplyPicker(root,source,preview,live,sync);
+ const incomplete=()=>/\[(?:Enter your answer here|Confirm which documents you are providing)\]/i.test(area.value);
+ const sync=()=>{send.disabled=locked||picker.busy()||!area.value.trim()||incomplete()||!!generate?.disabled;};
+ const promptText='[Confirm which documents you are providing]',draftLine='Please find the selected documents attached for your review.';
+ const picker=clientReplyPicker(root,source,preview,live,()=>{
+  if(picker.files().length&&area.value.includes(promptText))area.value=area.value.replace(promptText,draftLine);
+  else if(!picker.files().length&&area.value.includes(draftLine))area.value=area.value.replace(draftLine,promptText);
+  sync();
+ },requested);
  root.append(send);
  area.addEventListener('input',sync);sync();
  send.onclick=async()=>{
-  if(!live()||locked||picker.busy()||generate?.disabled||!area.value.trim())return;
+  if(!live()||locked||incomplete()||picker.busy()||generate?.disabled||!area.value.trim())return;
   const body=area.value.trim(),docs=picker.files();
   if(!confirm(['Send this reply in the original lender thread?',preview.business,'From: '+preview.from,'To: '+preview.to,'Subject: '+preview.subject,docs.length?'Attachments ('+docs.length+')\n'+docs.map(d=>d.name+(d.date?' · '+new Date(d.date).toLocaleDateString('en-CA'):'')).join('\n')+'\nI verified these files are authorized for this lender.':'No attachments',preview.newer?'This conversation has newer messages.':'','',body].join('\n')))return;
   locked=true;picker.lock(true);sync();area.readOnly=true;if(generate)generate.disabled=true;
@@ -1722,7 +1792,11 @@ async function renderLenderEmail(root,id,live,expectedApp=null){
  const label=inboxNode('label',null,'intel-form-field');label.append(inboxNode('span','Reply purpose'));const intent=document.createElement('select');for(const [v,k] of [['acknowledge','Acknowledge receipt'],['clarify','Clarify terms or conditions'],['follow_up','Follow up on status'],['decline_reply','Ask about decline / reconsideration']])intent.append(new Option(k,v));label.append(intent);root.append(label);
  const generate=inboxNode('button','Generate reply draft','btn');generate.type='button';const draftStatus=inboxNode('p','','subtle');const area=document.createElement('textarea');area.rows=8;area.maxLength=4000;area.placeholder='Editable draft — verify before sending';area.hidden=false;area.setAttribute('aria-label','Reply to lender');area.placeholder='Write a reply or generate a draft';const copy=inboxNode('button','Copy draft','btn secondary');copy.type='button';copy.hidden=false;root.append(generate,draftStatus,area,copy);
  if(!item.has_body){generate.hidden=true;label.hidden=true;}
- void prepareAdminReply(root,area,{source:'inbox',application_id:item.application.id,message_id:id},generate);
+ if(item.kind==='Possible document request'||item.kind==='Lender question'){
+  area.value=['Hello,','Thank you for your message regarding '+item.application.business+'.',item.kind==='Lender question'?'[Enter your answer here]':'[Confirm which documents you are providing]','Kind regards,\nVancouver Finance Company Inc.'].join('\n\n');
+  draftStatus.textContent=item.kind==='Lender question'?'Complete the bracketed answer before sending.':'Select the documents and verify the draft before sending.';
+ }
+ void prepareAdminReply(root,area,{source:'inbox',application_id:item.application.id,message_id:id},generate,item.requested||[]);
  generate.onclick=async()=>{if(!live()||!confirm('Authorize OpenAI to draft a reply using the file name, lender update and terms? Nothing will be sent.'))return;if(area.value.trim()&&!confirm('Replace your current text with a new draft?'))return;generate.disabled=true;area.readOnly=true;area.dispatchEvent(new Event('input'));draftStatus.textContent='Generating draft…';try{const data=await intelligenceAction({action:'inbox_draft',message_id:id,intent:intent.value,confirm_authorized:true});if(!live())return;if(data.application?.id!==item.application.id)throw Error('Application match changed. Refresh the inbox.');area.value=data.draft||'';area.hidden=false;copy.hidden=false;draftStatus.textContent='Check the draft and recipient before sending.';}catch(e){if(live())draftStatus.textContent=e.message;}finally{generate.disabled=false;area.readOnly=false;area.dispatchEvent(new Event('input'));}};
  copy.onclick=async()=>{try{await navigator.clipboard.writeText(area.value);if(live())draftStatus.textContent='Draft copied. Nothing was sent.';}catch(e){area.focus();area.select();draftStatus.textContent='Select and copy the draft manually.';}};
  root.scrollIntoView({block:'nearest',behavior:'smooth'});
@@ -1805,5 +1879,5 @@ $('railMarketing').onclick=()=>run(async()=>{
  }});
 });
 $('railIntelligence').onclick=()=>{if(uid)intelDesk.open('operations');};
-</script><script src="operations.js?v=2"></script><script src="intelligence.js?v=15"></script><script>run(identity);setInterval(pollAdmin,5000);window.addEventListener('focus',resumeAdmin);window.addEventListener('online',resumeAdmin);document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeAdmin();});
+</script><script src="operations.js?v=2"></script><script src="intelligence.js?v=16"></script><script>run(identity);setInterval(pollAdmin,5000);window.addEventListener('focus',resumeAdmin);window.addEventListener('online',resumeAdmin);document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeAdmin();});
 </script><script src="admin-eligibility.js?v=2"></script></body></html>
