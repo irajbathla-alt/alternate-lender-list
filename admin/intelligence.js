@@ -607,7 +607,7 @@ const intelDesk = (() => {
           status.textContent='Checking lender email…';
           try{
             const result=await intelligenceAction({action:'watch_scan_now'});
-            scanNote=result.skipped?'A scan is already running.':!result.ok?'Scan unavailable. Showing saved alerts.':result.partial?'Some emails still need checking.':(result.count||0)+' new alerts';
+            scanNote=result.skipped?'A scan is already running.':!result.ok?'Scan unavailable. Showing saved alerts.':result.partial?'Some emails still need checking.':result.receipts===false?'Alerts checked. Receipt check incomplete.':(result.count||0)+' new alerts';
             if(live()){void notifications();void loadIntelWatch();}
           }catch{scanNote='Could not scan email. Showing saved alerts.';}
         }else scanNote='Showing saved alerts. Check alert settings to enable scanning.';
@@ -624,7 +624,7 @@ const intelDesk = (() => {
       countAlerts(data?.count??work?.counts?.reconcile??pending?.length??0,matched.length);
       if(work)renderWork();
       const warnings=[];
-      if(scanNote)warnings.push(scanNote);
+      if(scanNote&&!/^0 new alerts/.test(scanNote))warnings.push(scanNote);
       if(!pending)warnings.push('Unmatched alerts unavailable. Refresh to retry.');
       if(!work)warnings.push('Linked alerts unavailable. Refresh to retry.');
       if(work?.limited)warnings.push('Recent records only. Check Inbox for older messages.');
@@ -641,18 +641,23 @@ const intelDesk = (() => {
         bar.append(copy);box.append(bar,body);root.append(box);body.hidden=true;
         const cacheKey=[owner,t?'linked':'pending',item.id,app?.id].join('|');
         let preview=null,busy=false;
-        const review=button(t?'Open file':'Review',async()=>{
-          if(t){await select(app.id);if(live())status.textContent='File unavailable. Refresh and try again.';return;}
-          if(!preview){await populate();if(!preview||!live())return;}
+        body.className='ix-more';
+        const review=button('Review',async()=>{
+          if(!preview&&!body.childElementCount){await populate();if(!live())return;}
           body.hidden=!body.hidden;review.textContent=body.hidden?'Review':'Hide';
           if(body.hidden||body.childElementCount)return;
+          if(t)body.append(button('Open file',()=>select(app.id),'btn secondary'));
+          if(preview)body.append(el('p',preview.summary||shortDecision(preview.kind||t?.title)));
+          if(preview)originalConversation(body,preview.thread);
+          body.append(button(t?'Mark reviewed':'Dismiss',()=>resolve(null),'ix-link'));
+          if(!preview){body.append(button('Retry',()=>{body.replaceChildren();body.hidden=true;review.click();},'ix-link'));return;}
+          if(t)return;
           const names=preview.borrower_keys||[],refs=preview.references||[];
-          originalConversation(body,preview.thread);
           if(preview.report){
             body.append(el('p','This report covers multiple clients. Review it in Gmail or dismiss this alert.','ix-info'));return;
           }
           const labels=preview.display_names?.length?preview.display_names:names;
-          if(labels.length)body.append(el('p','Lender named: '+labels.map(companyName).join(' / '),'ix-info'));
+          if(labels.length>1)body.append(el('p',labels.map(companyName).join(' / '),'ix-info'));
           if(refs.length)body.append(el('p',refs.map(reference).join(' · ')));
           if(preview.conflict||names.length>1||refs.length>1){
             body.append(el('p',refs.length>1?'The email has more than one VFC number. Check the original thread.':preview.issue||'The details do not agree. Verify the original email before matching.','ix-warning'));return;
@@ -679,10 +684,10 @@ const intelDesk = (() => {
             if(live()){busy=false;controls.forEach(b=>b.disabled=false);status.textContent=error.message||'Unable to update alert. Please retry.';}
           }
         }
-        bar.append(review,button(t?'Mark reviewed':'Dismiss',()=>resolve(null),'ix-link'));
+        bar.append(review);
         async function populate(){
           if(!live()||busy)return;
-          if(!t)review.disabled=true;
+          review.disabled=true;
           try{
             const v=alertCache.get(cacheKey)||await intelligenceAction(t?
               {action:'alert_source',application_id:app.id,notification_id:item.id}:
@@ -690,25 +695,40 @@ const intelDesk = (() => {
             if(!live()||busy)return;
             if(!v||v.connected===false||(t&&(v.application_id!==app.id||v.notification_id!==item.id)))throw Error();
             preview=v;alertCache.set(cacheKey,v);
-            if(t&&v.thread)originalConversation(copy,v.thread);
+
             const names=v.borrower_keys||[];
             const company=app?.business||(v.report?'Inventory report':names.length===1?companyName(names[0]):v.display_names?.length?v.display_names.map(companyName).join(' / '):names.length?'Multiple companies':'Unidentified borrower');
             heading.textContent=(intelFullName(v.lender)||'Lender unknown')+' · '+company+(app?.test?' · TEST':'');
-            summary.textContent=(v.summary||shortDecision(v.kind||t?.title))+(!t&&(v.conflict||names.length>1||v.references?.length>1)?' · Check match':'');
+            summary.textContent=(v.summary||shortDecision(v.kind||t?.title)).replace(/^Possible lender /,'Possible ').replace(/^Possible approval or offer/,'Possible approval').replace(/^(Possible decline — [^,]+),.*/,'$1');
+            summary.title=v.summary||summary.textContent;
+            if(v.thread&&company!=='Unidentified borrower'&&!v.report)box.dataset.group=JSON.stringify([v.thread,heading.textContent,v.summary||v.kind,app?.id||'',!!v.conflict]);
           }catch{
             if(!live()||busy)return;
             heading.textContent=app?.business||'Unmatched email';
             summary.textContent=t?.title||'Details unavailable. Retry or check Inbox.';
-            if(!t)review.textContent='Retry';
-          }finally{if(live()&&!busy&&!t)review.disabled=false;}
+            review.textContent='Review';
+          }finally{if(live()&&!busy)review.disabled=false;}
         }
-        if(!t)review.disabled=true;
+        review.disabled=true;
         const job=async()=>{await populate();if(live()&&item.id===focusId&&!t&&preview){review.click();box.scrollIntoView({block:'nearest'});}};
         if(item.id===focusId)jobs.unshift(job);else jobs.push(job);
       }
       // Bound concurrent mailbox lookups. Switching tabs cancels queued work.
       async function worker(){while(live()&&jobs.length)await jobs.shift()();}
       await Promise.all([worker(),worker(),worker()]);
+      if(!live()||focusId)return;
+      const groups=new Map();
+      for(const box of [...root.children]){
+        const key=box.dataset.group;
+        if(!key)continue;
+        if(!groups.has(key)){groups.set(key,{box,count:1});continue;}
+        const entry=groups.get(key);
+        if(!entry.more){
+          entry.more=el('details');entry.label=el('summary',null,'ix-link');entry.more.append(entry.label);entry.box.after(entry.more);
+        }
+        entry.label.textContent=(entry.count++)+' more in this thread';
+        entry.more.append(box);
+      }
     }catch(error){if(live())status.textContent=error.message;}
     finally{if(req===alertSeq)refresh.disabled=false;}
   }
