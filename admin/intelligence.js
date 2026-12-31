@@ -313,6 +313,7 @@ const intelDesk = (() => {
       alertCache.set(cacheKey,data);
       const note=el('p',[intelFullName(data.lender),data.summary||data.kind].filter(Boolean).join(' · '));
       b.replaceWith(note);if(data.thread)originalConversation(note.parentNode,data.thread);
+      if(data.message_id)inlineLenderReply(note.parentNode,data.message_id,id);
     }catch(error){
       if(!live())return;
       b.disabled=false;b.textContent='Retry';
@@ -706,6 +707,7 @@ const intelDesk = (() => {
           if(t)body.append(button('Open file',()=>select(app.id),'btn secondary'));
           if(preview)body.append(el('p',preview.summary||shortDecision(preview.kind||t?.title)));
           if(preview)originalConversation(body,preview.thread);
+          if(t&&preview?.message_id)inlineLenderReply(body,preview.message_id,app.id);
           body.append(button(t?'Mark reviewed':'Dismiss',()=>resolve(null),'ix-link'));
           if(!preview){body.append(button('Retry',()=>{body.replaceChildren();body.hidden=true;review.click();},'ix-link'));return;}
           if(t)return;
