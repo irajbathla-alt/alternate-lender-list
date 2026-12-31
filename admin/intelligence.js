@@ -37,7 +37,7 @@ const intelDesk = (() => {
     try {
       const snapshot=check(await db.rpc('vfc_admin_operations_brief'));
       const summary=vfcOperations.summary(snapshot);
-      if(live() && summary)checkTime.textContent='Last bot check '+summary.time;
+      if(live() && summary)checkTime.textContent='Last check '+summary.time;
     } catch { /* The live queue is independent of scheduled counts. */ }
   }
   function tick() {
@@ -141,7 +141,7 @@ const intelDesk = (() => {
   }
   function invalidate() {
     aiSeq++; aiBusy=false; results.replaceChildren();
-    $('ixRun').textContent='Full AI analysis';$('ixProgress').textContent='Check status';
+    $('ixRun').textContent='AI summary';$('ixProgress').textContent='Check status';
   }
   function resetFile() {
     focused=null; savedLatest=null; fileSeq++; invalidate();
@@ -184,7 +184,7 @@ const intelDesk = (() => {
     $('ixAnalyze').hidden=!connected || !(focused ? target?.length>=3 && target.length<=100 : manual);
     $('ixProgress').hidden=!focused;
     $('ixProgress').disabled=$('ixRun').disabled=aiBusy||intelligenceBusy;
-    $('ixTarget').textContent=focused?'Lender updates · '+reference(focused.application_number):'Search without a file';
+    $('ixTarget').textContent=focused?'Lender updates · '+reference(focused.application_number):'Email search only';
     const days=$('intelligenceDays').selectedOptions[0]?.textContent;
     $('ixRange').textContent=[days,$('intelligenceSender').value.trim()||'All senders',$('intelligenceAliases').value.trim()?'Aliases included':null].filter(Boolean).join(' · ');
   }
@@ -195,7 +195,7 @@ const intelDesk = (() => {
     $('workflowPanel').hidden=!!value;
     syncAnalyze();
     if(!value){renderWork();return;}
-    let hint=found.length?'Choose a submitted file to see saved decisions.':'No matching submitted file.';
+    let hint=found.length?'Choose a file to see its decisions.':'No matching submitted file.';
     if(exact.length>1)hint='Multiple files match. Choose the correct VFC number before analyzing emails.';
     else if(!found.length&&referenceOnly)hint='No matching VFC number. Check the reference or search by business name.';
     else if(!found.length&&manual)hint+=' Check the full business name before searching email.';
@@ -283,7 +283,7 @@ const intelDesk = (() => {
       const copy=row(taskName(t),taskDetail(t));
       item.append(copy);
       if(t.notification_id){
-        copy.append(button('View lender update',e=>showUpdate(e.currentTarget,t)));
+        copy.append(button('View alert',e=>showUpdate(e.currentTarget,t)));
         item.append(button('Mark reviewed',async e=>{
           const b=e.currentTarget,owner=uid;
           b.disabled=true;
@@ -296,8 +296,8 @@ const intelDesk = (() => {
         }));
       }else if(t.kind==='documents')item.append(button('Documents',()=>goToFile(t.application.id,'adminDocumentDisclosure')));
       else if(t.bucket==='followup'&&t.action&&!workflow.limited&&!workError){
-        if(!vfcOperations.stillPending(t,savedLatest))copy.append(el('p',savedLatest?'Check the updated lender history before following up.':'Confirm the latest lender status below.'));
-        else if(tasks.some(other=>other.kind==='review'))copy.append(el('p','Review the new lender alert before following up.'));
+        if(!vfcOperations.stillPending(t,savedLatest))copy.append(el('p',savedLatest?'Check the latest decision first.':'Confirm the latest lender status below.'));
+        else if(tasks.some(other=>other.kind==='review'))copy.append(el('p','Review the alert first.'));
         else item.append(button('Draft follow-up',e=>toggleDraft(e.currentTarget,t,item)));
       }
       box.append(item);
@@ -313,7 +313,7 @@ const intelDesk = (() => {
     const lender=intelFullName(t.title);
     area.setAttribute('aria-label','Follow-up draft for '+lender);
     area.value=['Hello '+lender+' team,','Could you please share a status update on the financing application for '+t.application.business+'? Please let us know if you need anything further from us.','Thank you,\nVancouver Finance Company Inc.'].join('\n\n');
-    const bar=el('div',null,'ix-bar'), msg=el('p','Review the latest correspondence before using this draft.','ix-info');
+    const bar=el('div',null,'ix-bar'), msg=el('p','Check the latest email first.','ix-info');
     msg.setAttribute('role','status');
     bar.append(msg,button('Copy draft',async()=>{
       try {await navigator.clipboard.writeText(area.value);msg.textContent='Draft copied.';}
@@ -334,10 +334,10 @@ const intelDesk = (() => {
       const rows=[...latestLenderRecords(data.events||[]).values()].map(list=>list[0]);
       savedLatest=rows;showFileTasks();
       const head=el('div',null,'ix-bar');
-      head.append(el('h3','Saved lender decisions'),button('Refresh',()=>loadSaved(app)));
+      head.append(el('h3','Saved decisions'),button('Refresh',()=>loadSaved(app)));
       snapshot.replaceChildren(head);
-      if(!rows.length){snapshot.append(el('p','No saved lender decisions for this file.','ix-info'));return;}
-      snapshot.append(el('p','Latest saved update per lender'+(data.events.length>=200?' · Latest 200 records only':''),'ix-info'));
+      if(!rows.length){snapshot.append(el('p','No decisions saved yet.','ix-info'));return;}
+      if(data.events.length>=200)snapshot.append(el('p','Latest 200 updates only.','ix-info'));
       for (const event of rows) {
         const card=el('article',null,'ix-record'), line=el('div',null,'ix-bar');
         const status=el('span',label(event.status),'ix-tag');
@@ -358,8 +358,8 @@ const intelDesk = (() => {
     if(t.bucket==='verify')return 'Verify date · '+intelFullName(t.title);
     if(t.kind==='review')return t.title||'Lender alert';
     if(t.kind==='documents')return t.checklist?'Collect '+t.title:'Documents requested by '+intelFullName(t.title);
-    if(t.kind==='funding')return 'Check funding with '+intelFullName(t.title);
-    if(t.kind==='followup')return (t.bucket==='upcoming'?'Waiting for ':'Follow up with ')+intelFullName(t.title);
+    if(t.kind==='funding')return 'Confirm funding with '+intelFullName(t.title);
+    if(t.kind==='followup')return (t.bucket==='upcoming'?'Waiting for ':'Ask for an update from ')+intelFullName(t.title);
     return intelFullName(t.title)+' · '+t.detail.replace(/^Saved offer [—–-] /i,'');
   }
   function taskDetail(t) {
@@ -427,7 +427,7 @@ const intelDesk = (() => {
     if(!live())return;
     void showCheckTime(live);
     const b=$('workflowRefresh'), status=$('workflowStatus');
-    b.disabled=true;if(!quiet)status.textContent='Checking alerts and saved records…';
+    b.disabled=true;if(!quiet)status.textContent='Loading files…';
     try{
       const data=await intelligenceAction({action:'workflow_actions'});
       if(!live())return;
@@ -459,7 +459,7 @@ const intelDesk = (() => {
         renderIntelligenceReport(root,'REVIEW NOTES\nNo verified update matched this application. Check the file reference and date range.',business,null,false,true);
         return;
       }
-      root.append(row('No verified lender update','Check the business name, file reference and date range.','ix-empty'));
+      root.append(row('No matching update','Check the business name, file reference and date range.','ix-empty'));
       return;
     }
     renderIntelligenceReport(root,data.summary,data.business||business,draft,data.assisted!==false,fileReview);
@@ -499,7 +499,7 @@ const intelDesk = (() => {
       report(results,data,business,app&&!statusOnly?entry=>goToFile(app.id,'lenderDecisionDisclosure',entry):null);
       if(active==='search')results.scrollIntoView({block:'nearest'});
     }catch(error){if(live())results.textContent=error.message;}
-    finally{if(live()){aiBusy=false;$('ixRun').textContent='Full AI analysis';$('ixProgress').textContent='Check status';syncAnalyze();}}
+    finally{if(live()){aiBusy=false;$('ixRun').textContent='AI summary';$('ixProgress').textContent='Check status';syncAnalyze();}}
   }
 
   // Never preselect or link an application. Rank exact name/reference evidence for manual verification.
@@ -509,8 +509,8 @@ const intelDesk = (() => {
     const candidates=appList.filter(a=>(identifiers.length||keys.length) &&
       identifiers.every(ref=>ref===String(a.application_number))&&keys.every(name=>name===key(a.business_name)));
     const hint=candidates.length===1?'Possible match · '+fileLabel(candidates[0]):
-      candidates.length?'Several files have this name. Verify the VFC number.':
-      keys.length && identifiers.length?'Name and reference do not match a single file. Verify the legal name and file number.':'No exact match. Verify the borrower before linking.';
+      candidates.length?'Several matches. Check the VFC number.':
+      keys.length && identifiers.length?'Name and VFC number don’t match. Check both before linking.':'No exact match. Verify the borrower before linking.';
     parent.append(el('p',hint,candidates.length===1?'ix-info':'ix-warning'));
     const filterInput=el('input');filterInput.type='search';filterInput.autocomplete='off';
     filterInput.placeholder='Find a business or VFC number';filterInput.setAttribute('aria-label','Filter client files');
@@ -520,7 +520,7 @@ const intelDesk = (() => {
       const value=filterInput.value.trim();
       const list=value?findFiles(value,ranked).map(x=>x.a):ranked;
       choice.replaceChildren(new Option(list.length?'Choose a client file':'No matching files',''));
-      for(const a of list)choice.add(new Option(fileLabel(a),a.id));
+      for(const a of list)choice.add(new Option((candidates.length===1&&a===candidates[0]?'Suggested · ':'')+fileLabel(a),a.id));
     }
     filterInput.oninput=update;
     update();parent.append(filterInput,choice);return choice;
@@ -536,13 +536,13 @@ const intelDesk = (() => {
       const items=[...(data.items||[])];countAlerts(data.count??items.length);
       if(focusId&&!items.some(x=>x.id===focusId))items.unshift({id:focusId});
       status.textContent=reviewCount>items.length?'Showing the newest '+items.length+' pending alerts.':'';
-      if(!items.length)root.append(row('No unmatched alerts','New messages that need a file match will appear here.','ix-empty'));
+      if(!items.length)root.append(row('No unmatched alerts','','ix-empty'));
       for(const item of items){
         const box=el('article',null,'ix-record'), bar=el('div',null,'ix-bar'), body=el('div');
         const title=el('strong',when(item.created_at)||'Selected alert');
         async function resolve(dismiss,app){
           if(!live())return;
-          const question=dismiss?'Dismiss this alert without linking a client?':'I independently verified this email belongs to '+fileLabel(app)+'. Link it for review only?';
+          const question=dismiss?'Dismiss this alert without linking it?':'Have you verified this email belongs to '+fileLabel(app)+'? Link for review only?';
           if(!confirm(question))return;
           const controls=[...box.querySelectorAll('button,input,select')];
           controls.forEach(b=>b.disabled=true);
@@ -553,22 +553,22 @@ const intelDesk = (() => {
             void notifications();void loadWork();await loadUnmatched();
           }catch(error){if(live()){controls.forEach(b=>b.disabled=false);warning.textContent=error.message;}}
         }
-        const review=button('Review match',async()=>{
-          if(!body.hidden && body.childElementCount){body.hidden=true;review.textContent='Review match';return;}
+        const review=button('Find file',async()=>{
+          if(!body.hidden && body.childElementCount){body.hidden=true;review.textContent='Find file';return;}
           body.hidden=false;
-          if(body.childElementCount){review.textContent='Collapse';return;}
-          review.disabled=true;body.textContent='Checking the file match…';
+          if(body.childElementCount){review.textContent='Hide';return;}
+          review.disabled=true;body.textContent='Finding files…';
           try{
             const v=await intelligenceAction({action:'reconcile_preview',queue_id:item.id});
             if(!live())return;
             const names=v.borrower_keys||[],refs=v.references||[];
-            title.textContent=v.kind;body.replaceChildren();review.textContent='Collapse';
-            body.append(el('p',[intelFullName(v.lender),when(v.received_at),...names,...refs.map(reference)].filter(Boolean).join(' · ')));
+            title.textContent=[intelFullName(v.lender),v.kind].filter(Boolean).join(' · ')||'Lender alert';body.replaceChildren();review.textContent='Hide';
+            body.append(el('p',[when(v.received_at),...names,...refs.map(reference)].filter(Boolean).join(' · ')));
             if(v.conflict||names.length>1||refs.length>1){
-              body.append(el('p','Conflicting borrower names or references. Ask the account owner to verify this update.','ix-warning'));return;
+              body.append(el('p','Conflicting names or file numbers. Ask the account owner to verify.','ix-warning'));return;
             }
             const choice=picker(body,names,refs);
-            body.append(button('Verify and link',()=>{
+            body.append(button('Link to file',()=>{
               if(!choice.reportValidity())return;
               const a=apps.find(x=>x.id===choice.value);if(a)void resolve(false,a);
             },'btn'));
