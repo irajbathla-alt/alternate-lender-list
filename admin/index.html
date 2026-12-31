@@ -370,7 +370,7 @@ input[type="search"]::-webkit-search-cancel-button{filter:grayscale(1)}
     </div>
     <nav class="intel-workspace-nav" aria-label="Intelligence workspace">
       <button type="button" data-intel-view="search" aria-pressed="true">Files</button>
-      <button type="button" data-intel-view="operations" aria-pressed="false">Unmatched <small id="intelQueueTop" hidden></small></button>
+      <button type="button" data-intel-view="operations" aria-pressed="false">Alerts <small id="intelQueueTop" hidden></small></button>
       <button type="button" data-intel-view="inbox" aria-pressed="false">Inbox</button>
       <button type="button" data-intel-view="settings" aria-pressed="false">Settings</button>
     </nav>
@@ -416,10 +416,10 @@ input[type="search"]::-webkit-search-cancel-button{filter:grayscale(1)}
     </div>
     <div id="intelViewOperations" class="intel-view" hidden>
       <section id="reconcilePanel">
-        <div class="ix-bar"><h3>Unmatched alerts <span id="reconcileCount"></span></h3>
+        <div class="ix-bar"><h3>Lender alerts <span id="reconcileCount"></span></h3>
           <button type="button" id="reconcileRefresh" class="ix-link">Refresh</button>
         </div>
-        <p class="intel-helper">Check the business name and VFC number. Linking an email won’t save a decision.</p>
+        <p class="intel-helper">Check the original email before saving a decision.</p>
         <p id="reconcileStatus" class="intel-helper" role="status"></p>
         <div id="reconcileRows" aria-live="polite"></div>
       </section>
@@ -1593,6 +1593,6 @@ $('railMarketing').onclick=()=>run(async()=>{
   return data;
  }});
 });
-$('railIntelligence').onclick=()=>{if(uid)intelDesk.open();};
-</script><script src="operations.js?v=1"></script><script src="intelligence.js?v=7"></script><script>run(identity);setInterval(pollAdmin,5000);window.addEventListener('focus',resumeAdmin);window.addEventListener('online',resumeAdmin);document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeAdmin();});
+$('railIntelligence').onclick=()=>{if(uid)intelDesk.open('operations');};
+</script><script src="operations.js?v=1"></script><script src="intelligence.js?v=8"></script><script>run(identity);setInterval(pollAdmin,5000);window.addEventListener('focus',resumeAdmin);window.addEventListener('online',resumeAdmin);document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeAdmin();});
 </script><script src="admin-eligibility.js?v=2"></script></body></html>
