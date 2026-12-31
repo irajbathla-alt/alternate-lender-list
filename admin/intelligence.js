@@ -280,6 +280,7 @@ const intelDesk = (() => {
   }
   const checks=new Map();
   function replyFor(t){
+    if(t.next)return '';
     const check=checks.get(t.application.id);
     const signal=check?.signals?.[intelFullName(t.title)];
     return signal&&vfcOperations.day(signal.date)>=vfcOperations.day(t.date)?signal.note:'';
@@ -321,6 +322,11 @@ const intelDesk = (() => {
             countAlerts(reviewCount);showFileTasks();renderWork();void notifications();
           }catch{b.disabled=false;b.textContent='Retry review';}
         }));
+      }else if(t.next){
+        if(t.next.state==='contracts'&&t.bucket==='followup'&&t.action&&!workflow.limited&&!workError&&vfcOperations.stillPending(t,savedLatest)&&!tasks.some(other=>other.kind==='review')){
+          item.append(button('Draft follow-up',e=>toggleDraft(e.currentTarget,t,item)));
+        }else if(t.next.state==='unchecked')item.append(button('Retry check',()=>loadWork()));
+        else item.append(threadButton(t.application,t.title));
       }else if(t.kind==='documents')item.append(button('Documents',()=>goToFile(t.application.id,'adminDocumentDisclosure')));
       else if(t.bucket==='followup'&&t.action&&!workflow.limited&&!workError){
         if(!vfcOperations.stillPending(t,savedLatest))copy.append(el('p',savedLatest?'Check the latest decision first.':'Confirm the latest lender status below.'));
@@ -349,7 +355,7 @@ const intelDesk = (() => {
     const box=el('div',null,'ix-followup-draft'), area=el('textarea');
     const lender=intelFullName(t.title);
     area.setAttribute('aria-label','Follow-up draft for '+lender);
-    area.value=['Hello '+lender+' team,','Could you please share a status update on the financing application for '+t.application.business+'? Please let us know if you need anything further from us.','Thank you,\nVancouver Finance Company Inc.'].join('\n\n');
+    area.value=['Hello '+lender+' team,',t.next?.state==='contracts'?'Could you please confirm whether the contracts for '+t.application.business+' have been issued for signature? Please let us know if anything is still outstanding.':'Could you please share a status update on the financing application for '+t.application.business+'? Please let us know if you need anything further from us.','Thank you,\nVancouver Finance Company Inc.'].join('\n\n');
     const bar=el('div',null,'ix-bar'), msg=el('p','Check the latest email first.','ix-info');
     msg.setAttribute('role','status');
     bar.append(msg,button('Copy draft',async()=>{
@@ -395,6 +401,7 @@ const intelDesk = (() => {
     }catch(error){if(live())snapshot.replaceChildren(el('p',error.message,'ix-warning'),button('Retry saved decisions',()=>loadSaved(app)));}
   }
   function taskName(t) {
+    if(t.next)return vfcOperations.nextLabel(t.next,t.bucket==='followup')+' · '+intelFullName(t.title);
     if(t.kind==='followup'&&replyFor(t))return replyFor(t)+' · '+intelFullName(t.title);
     if(t.bucket==='verify')return 'Verify date · '+intelFullName(t.title);
     if(t.kind==='review')return t.title||'Lender alert';
@@ -404,6 +411,10 @@ const intelDesk = (() => {
     return intelFullName(t.title)+' · '+t.detail.replace(/^Saved offer [—–-] /i,'');
   }
   function taskDetail(t) {
+    if(t.next){
+      if(t.due)return [t.next.state==='contracts'?'Proceed confirmation sent':'Reply sent',fmtDate(t.next.at),vfcOperations.dueLabel(t.due,vfcOperations.day(Date.now()))].join(' · ');
+      return t.next.state==='unchecked'?'Refresh to check the current conversation.':fmtDate(t.next.at);
+    }
     if(t.kind==='review')return '';
     if(t.kind==='followup'&&replyFor(t))return 'Review email';
       if(t.bucket==='verify')return 'Date missing or invalid';
@@ -447,13 +458,13 @@ const intelDesk = (() => {
     const dueCount=counts.get('today')?.size||0;
     const dayText=new Date(today).toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
     $('ixDailyLine').textContent=dayText+' · '+dueCount+' '+(dueCount===1?'file needs':'files need')+' attention'+(reviewCount?' · '+reviewCount+' unmatched alert'+(reviewCount===1?'':'s'):'');
-    $('ixRule').hidden=!list.some(t=>t.kind==='followup'&&(filter==='all'||filter===t.bucket||filter==='today'&&t.action));
+    $('ixRule').hidden=!list.some(t=>t.kind==='followup'&&t.due&&(filter==='all'||filter===t.bucket||filter==='today'&&t.action));
     $('workflowStatus').textContent=[workError,workflow.limited?'Recent records only. Search by file number to check other files.':''].filter(Boolean).join(' ');
     for(const tasks of [...group.values()].slice(0,shown)){
       const t=tasks[0], a=t.application;
       const b=button('',()=>select(a.id),'ix-work');
       const meta=el('div',null,'ix-meta');
-      const tag=el('span',({review:'Lender alert',offers:'Saved offer',followup:'Follow-up due'})[t.bucket]||filters[t.bucket],'ix-tag');
+      const tag=el('span',({review:'Lender alert',offers:'Saved offer',followup:t.next?.state==='contracts'?'Contracts due for review':'Follow-up due'})[t.bucket]||filters[t.bucket],'ix-tag');
       tag.dataset.kind=t.bucket;
       meta.append(tag,el('span',reference(a.number)+(a.test?' · TEST':'')));
       const copy=row(a.business,taskName(t));
@@ -471,7 +482,7 @@ const intelDesk = (() => {
     if(!live())return;
     void showCheckTime(live);
     const b=$('workflowRefresh'), status=$('workflowStatus');
-    b.disabled=true;if(!quiet)status.textContent='Loading files…';
+    b.disabled=true;if(!quiet)status.textContent='Checking files and lender replies…';
     try{
       const data=await intelligenceAction({action:'workflow_actions'});
       if(!live())return;

@@ -409,7 +409,7 @@ input[type="search"]::-webkit-search-cancel-button{filter:grayscale(1)}
         </div>
         <p class="intel-helper ix-daily"><span id="ixDailyLine"></span><span id="ixBotCheck"></span></p>
         <div id="ixFilters" role="group" aria-label="Filter files"></div>
-        <p id="ixRule" class="intel-helper" hidden>Follow up 3 weekdays after submission or the latest underwriting update (Vancouver time).</p>
+        <p id="ixRule" class="intel-helper" hidden>Reminders use three weekdays from the latest relevant update. After you confirm the client wants to proceed, the next check is for contracts.</p>
         <p id="workflowStatus" class="intel-helper" role="status"></p>
         <div id="workflowRows"></div>
       </section>
@@ -1543,7 +1543,7 @@ async function loadOpsMetrics(){
  try{const data=await intelligenceAction({action:'inbox_metrics'});if(!live())return;root.replaceChildren();root.append(inboxNode('p','Latest saved status per lender and active application. Not a historical approval rate.','subtle'));
  for(const e of data.lenders||[]){const row=inboxNode('div',null,'ops-metric-row');row.append(inboxNode('strong',intelFullName(e.lender)),inboxNode('p','Approved / offered '+e.approved+' · Declined '+e.declined+' · Pending '+e.pending+' · Funded '+e.funded+' · Other '+e.other,'subtle'));root.append(row);}
  if(!(data.lenders||[]).length)root.append(inboxNode('p','No verified lender records yet.','subtle'));
- root.append(inboxNode('strong','Pending lender updates · oldest first'));
+ root.append(inboxNode('strong','Pending lender updates'));
  for(const e of data.followups||[]){const row=inboxNode('div',null,'ops-metric-row');row.append(inboxNode('p',e.application.business+' · '+intelFullName(e.lender)),inboxNode('small',vfcOperations.pendingLabel(e)));const btn=inboxNode('button','Open file','btn secondary');btn.type='button';btn.onclick=()=>{$('intelligenceDialog').close();void openDeal(e.application.id);};row.append(btn);root.append(row);}
  if(!(data.followups||[]).length)root.append(inboxNode('p','No pending recorded lender statuses.','subtle'));if(data.limited)root.append(inboxNode('p','Limited to latest 500 lender records and 50 follow-ups.','subtle'));
  }catch(e){if(live())root.textContent=e.message;}
@@ -1666,5 +1666,5 @@ $('railMarketing').onclick=()=>run(async()=>{
  }});
 });
 $('railIntelligence').onclick=()=>{if(uid)intelDesk.open('operations');};
-</script><script src="operations.js?v=1"></script><script src="intelligence.js?v=10"></script><script>run(identity);setInterval(pollAdmin,5000);window.addEventListener('focus',resumeAdmin);window.addEventListener('online',resumeAdmin);document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeAdmin();});
+</script><script src="operations.js?v=2"></script><script src="intelligence.js?v=11"></script><script>run(identity);setInterval(pollAdmin,5000);window.addEventListener('focus',resumeAdmin);window.addEventListener('online',resumeAdmin);document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeAdmin();});
 </script><script src="admin-eligibility.js?v=2"></script></body></html>

@@ -36,7 +36,15 @@ const vfcOperations = (() => {
     if (due === today) return 'Due today';
     return (due < today ? 'Overdue · ' : 'Due ') + shortDate.format(new Date(due));
   }
+  function nextLabel(next,due=false){
+    return ({contracts:due?'Check contract status':'Awaiting contracts',response:due?'Check lender response':'Awaiting lender response',issued:'Review contract notice',contract_reply:'Review lender reply about contracts',review:'Review lender update',documents:'Review document request',unchecked:'Check email · scan incomplete'})[next?.state]||'';
+  }
   function pendingLabel(event,now=Date.now()){
+    if(event.next){
+      const waiting=['contracts','response'].includes(event.next.state);
+      const due=waiting?followupDate(event.next.at):'',today=day(now);
+      return [nextLabel(event.next,!!due&&due<=today),due?dueLabel(due,today):''].filter(Boolean).join(' · ');
+    }
     const status=String(event.status||'').replaceAll('_',' ');
     const display=status.charAt(0).toUpperCase()+status.slice(1);
     if(!['submitted','underwriting'].includes(event.status))
@@ -58,9 +66,10 @@ const vfcOperations = (() => {
       // A genuine unread alert remains reviewable even if the file was closed.
       if (inactive && t.kind!=='review') continue;
       const test=!!(t.application.test || file?.qa_test);
-      const due=t.kind==='followup' ? followupDate(t.date) : day(t.due_at);
+      const reviewEmail=t.next&&!['contracts','response'].includes(t.next.state);
+      const due=reviewEmail?'':t.kind==='followup' ? followupDate(t.next?.at||t.date) : day(t.due_at);
       const verify=!due && (t.kind==='followup' || !!t.due_at);
-      const bucket=verify?'verify':due>today?'upcoming':t.kind;
+      const bucket=t.next?.state==='documents'?'documents':verify?'verify':due>today?'upcoming':t.kind;
       const action=!test && !inactive && !['upcoming','offers'].includes(bucket);
       const priority=test||inactive?9:
         bucket==='review'?0:verify?1:due && due<=today?2:
@@ -89,6 +98,6 @@ const vfcOperations = (() => {
     if(next>day(now))parts.push('Next follow-up '+shortDate.format(new Date(next)));
     return {text:parts.join(' · '),time:clock.format(new Date(checked))+' PT'};
   }
-  return Object.freeze({day,followupDate,dueLabel,pendingLabel,stillPending,plan,summary});
+  return Object.freeze({nextLabel,day,followupDate,dueLabel,pendingLabel,stillPending,plan,summary});
 })();
 if (typeof module!=='undefined' && module.exports) module.exports=vfcOperations;
