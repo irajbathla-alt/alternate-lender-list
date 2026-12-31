@@ -40,19 +40,56 @@ const intelDesk = (() => {
       if(live() && summary)checkTime.textContent='Last check '+summary.time;
     } catch { /* The live queue is independent of scheduled counts. */ }
   }
+  let syncBusy=false, syncStamp=0, feedKey='', inboxPending=false, syncTimer;
   function tick() {
-    if(!uid||document.hidden)return;
-    if(modal.open&&active==='operations'&&workChecked&&Date.now()-workChecked>=5*60000&&!$('reconcileRefresh').disabled){
-      const rows=$('reconcileRows');
-      if(!rows.contains(document.activeElement)&&!rows.querySelector('article > div:nth-child(2):not([hidden])')&&!rows.querySelector('button:disabled'))void loadUnmatched();
-      return;
-    }
-    if(!modal.open||active!=='search'||focused||search.value||$('workflowRefresh').disabled)return;
-    if(!workChecked||Date.now()-workChecked<5*60000)return;
-    if(queue.contains(document.activeElement))return;
+    if(!uid||!modal.open||document.hidden||!navigator.onLine||syncBusy)return;
+    if(Date.now()-syncStamp>=14000&&!$('reconcileRefresh').disabled)void syncAlerts();
+    if(active!=='search'||focused||search.value||$('workflowRefresh').disabled)return;
+    if(!workChecked||Date.now()-workChecked<5*60000||queue.contains(document.activeElement))return;
     void loadWork(true);
   }
-
+  function reflectScan(data){
+    if(!data)return;
+    watch(data);
+    if(data.enabled&&(!data.last_scan_at||Date.now()-time(data.last_scan_at)>180000||/unavailable|partial scan/i.test(data.last_result||''))){
+      $('intelWatchTop').textContent='Sync delayed';
+    }
+  }
+  function feedSignature(feed){
+    return JSON.stringify([feed.count,feed.items.map(x=>x.id),feed.tasks.map(x=>[x.notification_id,x.application.id])]);
+  }
+  async function syncAlerts(){
+    const owner=uid,seq=alertSeq,tab=active;
+    syncBusy=true;syncStamp=Date.now();
+    try{
+      const feed=await intelligenceAction({action:'alert_feed'});
+      if(!current(owner)||seq!==alertSeq||tab!==active||!Array.isArray(feed.tasks)||!Array.isArray(feed.items))return;
+      reflectScan(feed.watch);
+      const key=feedSignature(feed);
+      const changed=key!==feedKey;
+      if(active==='operations'){
+        if(changed||[...$('reconcileRows').querySelectorAll('[data-retry]')].some(n=>Number(n.dataset.retry)<Date.now()&&n.children[1]?.hidden))await loadUnmatched(null,false,feed);
+        return;
+      }
+      countAlerts(feed.count,feed.tasks.length);
+      if(active==='inbox'){
+        if(changed&&feedKey)inboxPending=true;
+        if(inboxPending&&!inboxBusy&&$('inboxPreview').hidden&&!$('ixMessageFilter').value&&opsFilter==='all'&&!inboxPaged){
+          inboxPending=false;void loadLenderInbox();
+        }
+      }
+      if(workflow&&changed){
+        const section=$('ixFile').querySelector('.ix-file-tasks');
+        if($('workflowRefresh').disabled||aiBusy||section?.querySelector('textarea,button:disabled')||section?.contains(document.activeElement)||queue.contains(document.activeElement))return;
+        workflow.tasks=[...feed.tasks,...workflow.tasks.filter(t=>t.kind!=='review')];
+        workflow.counts={...workflow.counts,review:feed.tasks.length,reconcile:feed.count};
+        renderWork();showFileTasks();
+      }
+      feedKey=key;
+    }catch{
+      if(current(owner)&&tab===active&&seq===alertSeq)$('intelWatchTop').textContent='Sync delayed';
+    }finally{syncBusy=false;}
+  }
   let deskBusy=false,deskState=null,deskSeq=0;
   async function loadVoiceDesk(enable=null,number=null) {
     const owner=uid;
@@ -110,10 +147,12 @@ const intelDesk = (() => {
     if (next==='operations') void loadUnmatched(focusId);
     if (next==='settings') void loadVoiceDesk();
     if (next==='search' && !workflow) void loadWork();
+    else if(next==='search'&&focused&&!$('ixFile').querySelector('textarea'))showFileTasks();
   }
   function open(initialView="search") {
     if (modal.open) return;
     modal.showModal();
+    clearInterval(syncTimer);syncTimer=setInterval(tick,15000);
     view(initialView);
     void intelligenceConnectionAction('status');
     void loadIntelWatch();
@@ -266,11 +305,14 @@ const intelDesk = (() => {
     if(!live())return;
     b.disabled=true;b.textContent='Checking update…';
     try{
-      const data=await intelligenceAction({action:'alert_source',application_id:id,notification_id:t.notification_id});
+      const cacheKey=[owner,'linked',t.notification_id,id].join('|');
+      const data=alertCache.get(cacheKey)||await intelligenceAction({action:'alert_source',application_id:id,notification_id:t.notification_id});
       if(!live())return;
       if(data.connected===false)throw Error('Connect the admin inbox in Settings.');
       if(!data.lender||data.application_id!==id||data.notification_id!==t.notification_id)throw Error('Update unavailable. Please refresh.');
-      b.replaceWith(el('p',[intelFullName(data.lender),data.kind].filter(Boolean).join(' · ')));
+      alertCache.set(cacheKey,data);
+      const note=el('p',[intelFullName(data.lender),data.summary||data.kind].filter(Boolean).join(' · '));
+      b.replaceWith(note);if(data.thread)originalConversation(note.parentNode,data.thread);
     }catch(error){
       if(!live())return;
       b.disabled=false;b.textContent='Retry';
@@ -311,7 +353,9 @@ const intelDesk = (() => {
       const copy=row(taskName(t),taskDetail(t));
       item.append(copy);
       if(t.notification_id){
-        copy.append(button('View alert',e=>showUpdate(e.currentTarget,t)));
+        const viewAlert=button('View alert',e=>showUpdate(e.currentTarget,t));
+        copy.append(viewAlert);
+        if(['Lender question','Possible document request'].includes(t.title)&&tasks.filter(x=>x.notification_id).indexOf(t)<3)queueMicrotask(()=>{if(viewAlert.isConnected&&active==='search')void showUpdate(viewAlert,t);});
         item.append(button('Mark reviewed',async e=>{
           const b=e.currentTarget,owner=uid;
           b.disabled=true;
@@ -595,11 +639,11 @@ const intelDesk = (() => {
     'Possible approval with revision declined':'Possible approval — revision may be declined'
   })[kind]||kind||'Possible lender update';
   const companyName=name=>String(name).replace(/\b\w/g,c=>c.toUpperCase()).replace(/\b(bc|usa|llc|ab|on)\b/gi,c=>c.toUpperCase());
-  async function loadUnmatched(focusId,scan=false){
-    const owner=uid,req=++alertSeq,root=$('reconcileRows');
+  async function loadUnmatched(focusId,scan=false,feed=null){
+    const owner=uid,req=feed?alertSeq:++alertSeq,root=$('reconcileRows');
     const live=()=>current(owner)&&active==='operations'&&req===alertSeq;
     const status=$('reconcileStatus'),refresh=$('reconcileRefresh');
-    status.textContent='Loading alerts…';root.replaceChildren();refresh.disabled=true;
+    if(!feed){status.textContent='Loading alerts…';root.replaceChildren();}refresh.disabled=true;
     try{
       let scanNote='';
       if(scan){
@@ -613,16 +657,23 @@ const intelDesk = (() => {
         }else scanNote='Showing saved alerts. Check alert settings to enable scanning.';
         if(!live())return;
       }
-      const [queueResult,workResult]=await Promise.allSettled([intelligenceAction({action:'reconcile_list'}),loadWork(true)]);
+      const data=feed||await intelligenceAction({action:'alert_feed'});
       if(!live())return;
-      const data=queueResult.value,work=workResult.value;
-      const pending=Array.isArray(data?.items)?data.items:null;
-      const matched=(work?.tasks||[]).filter(t=>t.kind==='review'&&t.notification_id);
-      const items=[...(pending||[]),...matched.map(task=>({id:task.notification_id,created_at:task.date,task}))];
+      if(!data||!Array.isArray(data.items)||!Array.isArray(data.tasks))throw Error('Could not sync alerts. Retrying automatically.');
+      reflectScan(data.watch);syncStamp=Date.now();feedKey=feedSignature(data);
+      const pending=data.items,matched=data.tasks,work=data;
+      if(workflow){
+        workflow.tasks=[...matched,...workflow.tasks.filter(t=>t.kind!=='review')];
+        workflow.counts={...workflow.counts,review:matched.length,reconcile:data.count};
+      }
+      const items=[...pending.map(x=>({...x,created_at:x.lender_received_at||x.created_at})),...matched.map(task=>({id:task.notification_id,created_at:task.date,task}))];
+      const old=new Map([...root.querySelectorAll('article[data-alert]')].map(box=>[box.dataset.alert,box]));
+      for(const box of old.values())if(!items.some(x=>x.id===box.dataset.alert&&!!x.task===(box.dataset.linked==='true'))) {old.delete(box.dataset.alert);box.remove();}
+      for(const blank of root.querySelectorAll('.ix-empty'))blank.remove();
       items.sort((a,b)=>time(b.created_at)-time(a.created_at));
       if(focusId&&!items.some(i=>i.id===focusId))items.unshift({id:focusId});
       countAlerts(data?.count??work?.counts?.reconcile??pending?.length??0,matched.length);
-      if(work)renderWork();
+      if(workflow)renderWork();
       const warnings=[];
       if(scanNote&&!/^0 new alerts/.test(scanNote))warnings.push(scanNote);
       if(!pending)warnings.push('Unmatched alerts unavailable. Refresh to retry.');
@@ -634,11 +685,17 @@ const intelDesk = (() => {
       const jobs=[];
       for(const item of items){
         const t=item.task,app=t?.application;
+        const prev=old.get(String(item.id));
+        if(prev&&(!prev.dataset.retry||Number(prev.dataset.retry)>Date.now()||!prev.children[1].hidden))continue;
+        prev?.remove();
         const box=el('article',null,'ix-record'),bar=el('div',null,'ix-bar'),body=el('div');
+        box.dataset.alert=String(item.id);box.dataset.linked=String(!!t);box.dataset.received=String(time(item.created_at));
         const heading=el('strong',app?.business||'Checking lender…');
         const summary=el('p',t?.title||'Checking email…');
         const copy=el('div',null,'ix-copy');copy.append(heading,summary);
-        bar.append(copy);box.append(bar,body);root.append(box);body.hidden=true;
+        bar.append(copy);box.append(bar,body);
+        const before=[...root.children].find(n=>+n.dataset.received<+box.dataset.received);
+        root.insertBefore(box,before||null);body.hidden=true;
         const cacheKey=[owner,t?'linked':'pending',item.id,app?.id].join('|');
         let preview=null,busy=false;
         body.className='ix-more';
@@ -695,6 +752,8 @@ const intelDesk = (() => {
             if(!live()||busy)return;
             if(!v||v.connected===false||(t&&(v.application_id!==app.id||v.notification_id!==item.id)))throw Error();
             preview=v;alertCache.set(cacheKey,v);
+            delete box.dataset.retry;
+            if(time(v.received_at))box.dataset.received=String(time(v.received_at));
 
             const names=v.borrower_keys||[];
             const company=app?.business||(v.report?'Inventory report':names.length===1?companyName(names[0]):v.display_names?.length?v.display_names.map(companyName).join(' / '):names.length?'Multiple companies':'Unidentified borrower');
@@ -704,7 +763,7 @@ const intelDesk = (() => {
             if(v.thread&&company!=='Unidentified borrower'&&!v.report)box.dataset.group=JSON.stringify([v.thread,heading.textContent,v.summary||v.kind,app?.id||'',!!v.conflict]);
           }catch{
             if(!live()||busy)return;
-            heading.textContent=app?.business||'Unmatched email';
+            box.dataset.retry=String(Date.now()+120000);heading.textContent=app?.business||'Unmatched email';
             summary.textContent=t?.title||'Details unavailable. Retry or check Inbox.';
             review.textContent='Review';
           }finally{if(live()&&!busy)review.disabled=false;}
@@ -716,7 +775,12 @@ const intelDesk = (() => {
       // Bound concurrent mailbox lookups. Switching tabs cancels queued work.
       async function worker(){while(live()&&jobs.length)await jobs.shift()();}
       await Promise.all([worker(),worker(),worker()]);
-      if(!live()||focusId)return;
+      if(!live())return;
+      const rows=[...root.querySelectorAll('article[data-alert]')].sort((a,b)=>+b.dataset.received-+a.dataset.received);
+      if(root.querySelector('.ix-more:not([hidden]),details[open]')||root.contains(document.activeElement))return;
+      if(rows.length)root.replaceChildren(...rows);
+      else for(const group of root.querySelectorAll('details'))group.remove();
+      if(focusId)return;
       const groups=new Map();
       for(const box of [...root.children]){
         const key=box.dataset.group;
@@ -729,7 +793,7 @@ const intelDesk = (() => {
         entry.label.textContent=(entry.count++)+' more in this thread';
         entry.more.append(box);
       }
-    }catch(error){if(live())status.textContent=error.message;}
+    }catch(error){if(live()){feedKey='';status.textContent=error.message;}}
     finally{if(req===alertSeq)refresh.disabled=false;}
   }
   modal.querySelectorAll('[data-intel-view]').forEach(b=>b.onclick=()=>view(b.dataset.intelView));
@@ -745,6 +809,7 @@ const intelDesk = (() => {
     $(id).oninput=()=>{invalidate();syncAnalyze();};
   }
   modal.addEventListener('close',()=>{
+    clearInterval(syncTimer);feedKey='';syncStamp=0;inboxPending=false;
     checks.clear();alertCache.clear();$('reconcileRefresh').disabled=false;
     active='search'; workSeq++;alertSeq++; workflow=null;filter='all';shown=12;connected=false;
     workChecked=0;workError='';$('ixBotCheck').textContent='';$('ixDailyLine').textContent='';$('ixRule').hidden=true;
