@@ -647,10 +647,15 @@ const intelDesk = (() => {
           body.hidden=!body.hidden;review.textContent=body.hidden?'Review':'Hide';
           if(body.hidden||body.childElementCount)return;
           const names=preview.borrower_keys||[],refs=preview.references||[];
-          if(names.length>1)body.append(el('p',names.join(' · ')));
+          originalConversation(body,preview.thread);
+          if(preview.report){
+            body.append(el('p','This report covers multiple clients. Review it in Gmail or dismiss this alert.','ix-info'));return;
+          }
+          const labels=preview.display_names?.length?preview.display_names:names;
+          if(labels.length)body.append(el('p','Lender named: '+labels.map(companyName).join(' / '),'ix-info'));
           if(refs.length)body.append(el('p',refs.map(reference).join(' · ')));
           if(preview.conflict||names.length>1||refs.length>1){
-            body.append(el('p','Conflicting details. Verify the original email before matching.','ix-warning'));return;
+            body.append(el('p',refs.length>1?'The email has more than one VFC number. Check the original thread.':preview.issue||'The details do not agree. Verify the original email before matching.','ix-warning'));return;
           }
           const choice=picker(body,names,refs);
           body.append(button('Link to file',()=>{
@@ -685,8 +690,9 @@ const intelDesk = (() => {
             if(!live()||busy)return;
             if(!v||v.connected===false||(t&&(v.application_id!==app.id||v.notification_id!==item.id)))throw Error();
             preview=v;alertCache.set(cacheKey,v);
+            if(t&&v.thread)originalConversation(copy,v.thread);
             const names=v.borrower_keys||[];
-            const company=app?.business||(names.length===1?companyName(names[0]):names.length?'Multiple companies':'Company unknown');
+            const company=app?.business||(v.report?'Inventory report':names.length===1?companyName(names[0]):v.display_names?.length?v.display_names.map(companyName).join(' / '):names.length?'Multiple companies':'Unidentified borrower');
             heading.textContent=(intelFullName(v.lender)||'Lender unknown')+' · '+company+(app?.test?' · TEST':'');
             summary.textContent=(v.summary||shortDecision(v.kind||t?.title))+(!t&&(v.conflict||names.length>1||v.references?.length>1)?' · Check match':'');
           }catch{
