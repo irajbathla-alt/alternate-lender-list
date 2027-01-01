@@ -150,7 +150,7 @@ const intelDesk = (() => {
       const id=box.dataset.group||box.dataset.alert||box.dataset.task;
       if(box.dataset.retry||box.dataset.incomplete)failed=true;
       const cat=box.dataset.category||'review';
-      if(!box.dataset.category)pending=true;
+      if(!box.dataset.category||box.dataset.loading)pending=true;
       if(!unique.has(id)&&Object.hasOwn(counts,cat))counts[cat]++;
       unique.add(id);
       box.hidden=!!activeFilter&&cat!==activeFilter;
@@ -169,7 +169,7 @@ const intelDesk = (() => {
     const watchOK=lastWatch?.enabled&&lastWatch.last_result==='Scan complete'&&Date.now()-time(lastWatch.last_scan_at)<180000;
     const issue=failed||syncFault||actionError||actionData?.limited||!watchOK||$('reconcileStatus').dataset.limited;
     const health=$('ixHealth');
-    health.textContent=activeFilter?counts[activeFilter]+' '+tileLabels[activeFilter].toLowerCase()+' to review':actionError?'Some checks failed. Retrying automatically.':waiting?'Checking for updates…':!lastWatch?.enabled?'Alerts paused · Showing saved items':issue?'Some checks are incomplete. Retrying automatically.':unique.size?unique.size+' open '+(unique.size===1?'item':'items')+' · Updated automatically':'Everything is up to date';
+    health.textContent=activeFilter?counts[activeFilter]+' '+tileLabels[activeFilter].toLowerCase()+' to review':actionError?'Some checks failed. Retrying automatically.':waiting?(unique.size?unique.size+' items · Updating details…':'Checking for updates…'):!lastWatch?.enabled?'Alerts paused · Showing saved items':issue?'Some checks are incomplete. Retrying automatically.':unique.size?unique.size+' open '+(unique.size===1?'item':'items')+' · Updated automatically':'Everything is up to date';
 
     $('intelQueueTop').textContent=String(unique.size);$('intelQueueTop').hidden=!unique.size;
     const blank=$('reconcileRows').querySelector('.ix-empty');if(blank)blank.hidden=true;
@@ -340,7 +340,8 @@ const intelDesk = (() => {
         refreshOverview();return;
       }
       countAlerts(feed.count,feed.tasks.length);
-      if(active==='inbox'){
+      if(active==='inbox'&&mailFolder!=='lenders')void updateBusinessList();
+      if(active==='inbox'&&mailFolder==='lenders'){
         if(changed&&feedKey)inboxPending=true;
         if(inboxPending&&!inboxBusy&&$('inboxPreview').hidden&&!$('ixMessageFilter').value&&opsFilter==='all'&&!inboxPaged){
           inboxPending=false;void loadLenderInbox();
@@ -411,7 +412,7 @@ const intelDesk = (() => {
     for (const b of modal.querySelectorAll('[data-intel-view]')) b.setAttribute('aria-pressed',String(b.dataset.intelView===next));
     modal.scrollTop=0;
     if (previous==='inbox' && next!=='inbox') resetLenderInbox();
-    if (next==='inbox' && !inboxLoaded && !inboxBusy) void loadLenderInbox();
+    if (next==='inbox' && !inboxLoaded && !inboxBusy) void openMailFolder(mailFolder);
     if (next==='operations'){activeFilter='';void loadUnmatched(focusId);void refreshActions(true);}
     if (next==='settings') void loadVoiceDesk();
     if (next==='search' && !workflow) void loadWork();
@@ -917,7 +918,7 @@ const intelDesk = (() => {
     const owner=uid,req=feed?alertSeq:++alertSeq,root=$('reconcileRows');
     const live=()=>current(owner)&&active==='operations'&&req===alertSeq;
     const status=$('reconcileStatus'),refresh=$('reconcileRefresh');
-    if(!feed){status.textContent='Loading alerts…';root.replaceChildren();$('ixHealth').textContent='Checking for updates…';}refresh.disabled=true;
+    if(!feed){status.textContent='Loading alerts…';if(scan)root.replaceChildren();$('ixHealth').textContent='Checking for updates…';}refresh.disabled=true;
     try{
       let scanNote='';
       if(scan){
@@ -962,11 +963,12 @@ const intelDesk = (() => {
       for(const item of items){
         const t=item.task,app=t?.application;
         const prev=old.get(String(item.id));
-        if(prev&&(!prev.dataset.retry||Number(prev.dataset.retry)>Date.now()||!prev.children[1].hidden))continue;
+        if(prev&&!prev.dataset.loading&&(!prev.dataset.retry||Number(prev.dataset.retry)>Date.now()||!prev.children[1].hidden))continue;
         prev?.remove();
         const box=el('article',null,'ix-record'),bar=el('div',null,'ix-bar'),body=el('div');
         box.dataset.alert=String(item.id);box.dataset.linked=String(!!t);box.dataset.received=String(time(item.created_at));
         box.dataset.file=app?.id||'';
+        if(t?.title){box.dataset.category=category(t.title);box.dataset.tone=toneFor[box.dataset.category];}
         const heading=el('strong',app?.business||'Checking lender…');
         const summary=el('p',t?.title||'Checking email…');
         const copy=el('div',null,'ix-copy');copy.append(heading,summary);
@@ -1068,14 +1070,30 @@ const intelDesk = (() => {
             review.textContent='Review';
           }finally{if(live()&&!busy)review.disabled=false;}
         }
-        review.disabled=true;
-        const job=async()=>{await populate();if(live()&&item.id===focusId&&!t&&preview){review.click();box.scrollIntoView({block:'nearest'});}};
+        review.disabled=true;box.dataset.loading='true';
+        const job=async()=>{await populate();delete box.dataset.loading;if(live()&&item.id===focusId&&!t&&preview){review.click();box.scrollIntoView({block:'nearest'});}};
+        job.key=cacheKey;job.request={id:item.id,app:app?.id||null};
         if(item.id===focusId)jobs.unshift(job);else jobs.push(job);
       }
       // Bound concurrent mailbox lookups. Switching tabs cancels queued work.
       renderReminders();refreshOverview();
-      async function worker(){while(live()&&jobs.length)await jobs.shift()();}
-      await Promise.all([worker(),worker(),worker()]);
+      async function worker(){
+        while(live()&&jobs.length){
+          const group=jobs.splice(0,5);
+          const missing=group.filter(j=>!alertCache.has(j.key));
+          if(missing.length>1){
+            try{
+              const res=await intelligenceAction({action:'alert_batch',items:missing.map(j=>j.request)});
+              if(!live())return;
+              if(res.results?.length===missing.length)missing.forEach((j,i)=>{if(res.results[i])alertCache.set(j.key,res.results[i]);});
+            }catch{/* Individual source checks remain available. */}
+          }
+          if(!live())return;
+          await Promise.all(group.map(job=>job()));
+          if(live())refreshOverview();
+        }
+      }
+      await Promise.all([worker(),worker()]);
       if(!live())return;
       const rows=[...root.querySelectorAll('article[data-alert]')].sort((a,b)=>+b.dataset.received-+a.dataset.received);
       if(root.querySelector('.ix-more:not([hidden]),details[open]')||root.contains(document.activeElement))return;
@@ -1111,6 +1129,7 @@ const intelDesk = (() => {
     $(id).oninput=()=>{invalidate();syncAnalyze();};
   }
   modal.addEventListener('close',()=>{
+    resetLenderInbox();mailFolder='inbox';
     actionsSeq++;actionsBusy=false;actionData=null;actionError=false;actionsTime=0;lastWatch=null;activeFilter='';
     histories.clear();docLists.clear();summaries.clear();$('ixDue').replaceChildren();$('ixDaily').replaceChildren();$('ixHealth').textContent='Checking for updates…';
     clearInterval(syncTimer);feedKey='';syncStamp=0;inboxPending=false;
