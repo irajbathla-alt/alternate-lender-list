@@ -50,7 +50,7 @@ const intelDesk = (() => {
     if(/question|contract/i.test(kind))return 'questions';
     return 'review';
   }
-  const byLender=value=>norm(intelFullName(value)).replace(/^(advance funds network( llc)?|afn bcc|afn)$/,'afn bcc');
+  const byLender=value=>norm(intelFullName(String(value||'').replace(/^ccp funding group(?: *\(ccp\))?$/i,'Canacap Funding'))).replace(/^icapital financial$/,'icapital').replace(/^(advance funds network( llc)?|afn bcc|afn)$/,'afn bcc');
   const histories=new Map(),docLists=new Map(),summaries=new Map();
   function recent(cache,id,read,ttl=90000){
     const record=cache.get(id);
@@ -70,6 +70,43 @@ const intelDesk = (() => {
   function currentDecision(rows,lender){
     const matched=rows.filter(r=>byLender(r.lender)===byLender(lender));
     return matched.length===1?matched[0]:null;
+  }
+  // Only compare a lender's own latest saved offer on this application.
+  function approvalState(saved,v){
+    if(!saved||!offerStatus(saved)||!v.lender||/^(other lender|unknown)$/i.test(v.lender)||v.conflict||v.report)return '';
+    if(v.hasRequest||v.requested?.length||/requested:|check the lender.s request|attachment identity differs/i.test(v.summary||''))return 'request';
+    const received=time(v.received_at), recorded=time(saved.created_at);
+    if(!received||!recorded)return 'check';
+    if(received<=recorded)return 'saved';
+    const fields=v.terms?.fields||[];
+    if(v.offerHint&&saved.amount!=null&&!fields.some(f=>f.key==='gross')&&Number(saved.amount)!==v.offerHint)return 'updated';
+    if(v.revised||/\b(?:revised|updated|amended|increased) (?:approval|terms|offer)\b/i.test(v.kind+' '+v.summary))return 'updated';
+    let comparable=false,unclear=false;
+    const numberList=value=>String(value).replace(/,/g,'').match(/\d+(?:\.\d+)?/g)?.map(Number)||[];
+    const normalize=value=>String(value).toLowerCase().replace(/\d+(?:\.\d+)?/g,x=>String(Number(x))).replace(/\s+/g,'').replace(/[–—]/g,'-');
+    for(const {key,value,label} of fields){
+      const name=({gross:'amount',net:'net_funding',fee:'fees'})[key]||key;
+      if(!['amount','net_funding','repayment','fees','payment','term','factor','commission'].includes(name))continue;
+      if(saved[name]==null||saved[name]===''||fields.filter(x=>x.key===key).length>1){unclear=true;continue;}
+      const nums=numberList(value);
+      if(!nums.length||/USD/i.test(value)){unclear=true;continue;}
+      if(name==='term'||name==='factor'){
+        if(normalize(value)!==normalize(saved[name]))return 'updated';
+      }else if(name==='amount'){
+        if(nums.length>2){unclear=true;continue;}
+        if(Math.max(...nums)!==Number(saved.amount)||nums.length===2&&Math.min(...nums)!==Number(saved.amount_min??saved.amount))return 'updated';
+      }else if(name==='payment'){
+        const periods=(value+' '+label).toLowerCase().match(/\b(daily|weekly|biweekly|monthly)\b/g)||[];
+        const ix=periods.indexOf(saved.frequency);
+        if(saved.frequency&&periods.length&&ix<0)return 'updated';
+        if(nums.length>1&&(ix<0||periods.length!==nums.length)){unclear=true;continue;}
+        if(nums[Math.max(0,ix)]!==Number(saved.payment))return 'updated';
+      }else if(nums.length!==1||/%/.test(value)){unclear=true;continue;}
+      else if(nums[0]!==Number(saved[name]))return 'updated';
+      comparable=true;
+    }
+    if(/attachment/i.test(v.summary||'')||unclear)return 'check';
+    return comparable||v.revised===false?'saved':'check';
   }
   function compareDecision(saved,kind){
     if(!saved)return '';
@@ -147,6 +184,7 @@ const intelDesk = (() => {
     let failed=false,pending=false;
     const all=[...$('reconcileRows').querySelectorAll('article[data-alert]'),...$('ixDue').querySelectorAll('article[data-task]')];
     for(const box of all){
+      if(box.dataset.saved){box.hidden=true;continue;}
       const id=box.dataset.group||box.dataset.alert||box.dataset.task;
       if(box.dataset.retry||box.dataset.incomplete)failed=true;
       const cat=box.dataset.category||'review';
@@ -171,6 +209,7 @@ const intelDesk = (() => {
     const health=$('ixHealth');
     health.textContent=activeFilter?counts[activeFilter]+' '+tileLabels[activeFilter].toLowerCase()+' to review':actionError?'Some checks failed. Retrying automatically.':waiting?(unique.size?unique.size+' items · Updating details…':'Checking for updates…'):!lastWatch?.enabled?'Alerts paused · Showing saved items':issue?'Some checks are incomplete. Retrying automatically.':unique.size?unique.size+' open '+(unique.size===1?'item':'items')+' · Updated automatically':'Everything is up to date';
 
+    $('reconcileCount').textContent='('+unique.size+')';
     $('intelQueueTop').textContent=String(unique.size);$('intelQueueTop').hidden=!unique.size;
     const blank=$('reconcileRows').querySelector('.ix-empty');if(blank)blank.hidden=true;
   }
@@ -179,7 +218,7 @@ const intelDesk = (() => {
     const root=$('ixDue');
     if(root.querySelector('textarea')||root.contains(document.activeElement))return;
     const {list}=vfcOperations.plan(actionData.tasks||[],apps);
-    const notices=[...$('reconcileRows').querySelectorAll('article[data-alert]')];
+    const notices=[...$('reconcileRows').querySelectorAll('article[data-alert]:not([data-saved])')];
     const used=new Set();root.replaceChildren();
     for(const t of list){
       if(!t.action||!['documents','followup','funding'].includes(t.kind))continue;
@@ -336,7 +375,7 @@ const intelDesk = (() => {
       if(changed&&focused&&active==='search'&&!briefBusy&&feed.tasks.some(t=>t.application.id===focused.id))void brief(focused,true);
       if(active==='operations'){
         if(changed)void refreshActions(true);
-        if(changed||[...$('reconcileRows').querySelectorAll('[data-retry]')].some(n=>Number(n.dataset.retry)<Date.now()&&n.children[1]?.hidden))await loadUnmatched(null,false,feed);
+        if(changed||[...$('reconcileRows').querySelectorAll('[data-compared]')].some(n=>Number(n.dataset.compared)<Date.now()-90000&&n.children[1]?.hidden)||[...$('reconcileRows').querySelectorAll('[data-retry]')].some(n=>Number(n.dataset.retry)<Date.now()&&n.children[1]?.hidden))await loadUnmatched(null,false,feed);
         refreshOverview();return;
       }
       countAlerts(feed.count,feed.tasks.length);
@@ -445,7 +484,7 @@ const intelDesk = (() => {
   }
   function countAlerts(count,matched=workflow?.tasks?.filter(t=>t.kind==='review').length||0) {
     reviewCount=Number(count)||0;
-    const total=reviewCount+matched;
+    const total=Math.max(0,reviewCount+matched-$('reconcileRows').querySelectorAll('article[data-saved]').length);
     $('intelQueueTop').textContent=String(total);
     $('intelQueueTop').hidden=!total;
     $('reconcileCount').textContent='('+total+')';
@@ -963,7 +1002,8 @@ const intelDesk = (() => {
       for(const item of items){
         const t=item.task,app=t?.application;
         const prev=old.get(String(item.id));
-        if(prev&&!prev.dataset.loading&&(!prev.dataset.retry||Number(prev.dataset.retry)>Date.now()||!prev.children[1].hidden))continue;
+        const recheck=prev?.dataset.compared&&prev.children[1]?.hidden&&(!histories.has(prev.dataset.comparedFile)||Number(prev.dataset.compared)<Date.now()-90000);
+        if(prev&&!recheck&&!prev.dataset.loading&&(!prev.dataset.retry||Number(prev.dataset.retry)>Date.now()||!prev.children[1].hidden))continue;
         prev?.remove();
         const box=el('article',null,'ix-record'),bar=el('div',null,'ix-bar'),body=el('div');
         box.dataset.alert=String(item.id);box.dataset.linked=String(!!t);box.dataset.received=String(time(item.created_at));
@@ -1051,14 +1091,29 @@ const intelDesk = (() => {
             heading.textContent=(intelFullName(v.lender)||'Lender unknown')+' · '+company+(app?.test?' · TEST':'');
             summary.textContent=(v.summary||shortDecision(v.kind||t?.title)).replace(/^Possible lender /,'Possible ').replace(/^Possible approval or offer/,'Possible approval').replace(/^(Possible decline — [^,]+),.*/,'$1');
             summary.title=v.summary||summary.textContent;
-            if(t&&['approvals','declines'].includes(cat)){
+            // A suggested file alone isn't proof. Require an unambiguous reference or exact legal name.
+            const suggestion=!t&&cat==='approvals'&&!v.issue&&!v.conflict&&!v.report&&v.suggested_id&&apps.find(a=>a.id===v.suggested_id&&!a.qa_test);
+            const exact=suggestion&&((v.references?.length===1&&Number(v.references[0])===Number(suggestion.application_number))||
+              (names.length===1&&norm(names[0])===norm(suggestion.business_name)&&apps.filter(a=>norm(a.business_name)===norm(names[0])).length===1));
+            const fileId=app?.id||(exact?suggestion.id:null);
+            if(fileId&&['approvals','declines'].includes(cat)){
+              box.dataset.comparedFile=fileId;
+              box.dataset.compared=String(Date.now());
               try{
-                const saved=currentDecision(await historyFor(app.id),v.lender);
+                const saved=currentDecision(await historyFor(fileId),v.lender);
                 if(!live())return;
                 if(saved){
                   const same=cat==='approvals'?offerStatus(saved):saved.status==='declined';
-                  summary.textContent=(same?'Compare saved terms · ':'Saved '+label(saved.status)+' · ')+summary.textContent;
-                  if(same){cta='Compare';review.textContent=cta;}
+                  const state=cat==='approvals'?approvalState(saved,v):'';
+                  if(state==='saved'&&item.id!==focusId){
+                    box.dataset.saved='true';box.hidden=true;return;
+                  }
+                  const prefix={updated:'Updated approval',request:'Lender request',check:'Check possible update',saved:'Already saved'}[state];
+                  if(state==='request'){box.dataset.category='documents';box.dataset.tone=toneFor.documents;}
+                  const detail=prefix?summary.textContent.replace(/^Possible approval(?: · |$)/,''):summary.textContent;
+                  const title=prefix||(same?'Compare saved terms':'Saved '+label(saved.status));
+                  summary.textContent=detail?title+' · '+detail:title;
+                  if(same&&t&&state!=='request'){cta='Compare';review.textContent=cta;}
                 }
               }catch{box.dataset.incomplete='true';}
             }
@@ -1102,6 +1157,7 @@ const intelDesk = (() => {
       if(focusId)return;
       const groups=new Map();
       for(const box of [...root.children]){
+        if(box.dataset.saved)continue;
         const key=box.dataset.group;
         if(!key)continue;
         if(!groups.has(key)){groups.set(key,{box,count:1});continue;}
@@ -1144,5 +1200,9 @@ const intelDesk = (() => {
     $('intelDiagnosticResults').replaceChildren();$('intelWatchTop').removeAttribute('data-on');$('intelWatchTop').title='';
     modal.querySelectorAll('details[open]').forEach(el=>el.open=false);
   });
-  return {open,view,select,connection,watch,report,picker,norm,syncAnalyze,tick,refresh:refreshDesk,inboxOpen:()=>active==='inbox'};
+  function decisionSaved(id){
+    histories.delete(id);summaries.delete(id);actionsTime=0;
+    if(modal.open&&active==='operations')void loadUnmatched();
+  }
+  return {decisionSaved,open,view,select,connection,watch,report,picker,norm,syncAnalyze,tick,refresh:refreshDesk,inboxOpen:()=>active==='inbox'};
 })();

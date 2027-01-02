@@ -887,7 +887,7 @@ $('ldForm').onsubmit=async e=>{e.preventDefault();if(lenderBusy||!lenderCurrent(
  // Use the submitted lender's original key so an update stays on the same timeline.
  const existing=[...$('ldRows').querySelectorAll('.ld-add')].find(b=>intelFullName(b.dataset.lender)===event.lender);
  if(existing)event.lender=existing.dataset.lender;
- const signature=JSON.stringify(event);if(lenderSaveSignature!==signature||!lenderSaveKey){lenderSaveSignature=signature;lenderSaveKey=crypto.randomUUID();}event.request_id=lenderSaveKey;if(!confirm('Save '+intelFullName(event.lender)+' · '+label(event.status)+' for '+a.business_name+' on '+event.decision_date+'? This stays internal.'))return;lenderBusy=true;button.disabled=true;try{await intelligenceAction({action:'lender_event_save',application_id:id,event,confirm_authorized:true});if(!lenderCurrent())return;form.reset();lenderSaveKey=null;lenderSaveSignature='';$('ldDate').value=ldToday();$('ldStatusMessage').textContent='Decision saved. No client update sent.';await loadLenderEvents();}catch(err){if(lenderCurrent())$('ldStatusMessage').textContent=err.message;}finally{lenderBusy=false;button.disabled=false;}};
+ const signature=JSON.stringify(event);if(lenderSaveSignature!==signature||!lenderSaveKey){lenderSaveSignature=signature;lenderSaveKey=crypto.randomUUID();}event.request_id=lenderSaveKey;if(!confirm('Save '+intelFullName(event.lender)+' · '+label(event.status)+' for '+a.business_name+' on '+event.decision_date+'? This stays internal.'))return;lenderBusy=true;button.disabled=true;try{await intelligenceAction({action:'lender_event_save',application_id:id,event,confirm_authorized:true});intelDesk.decisionSaved(id);if(!lenderCurrent())return;form.reset();lenderSaveKey=null;lenderSaveSignature='';$('ldDate').value=ldToday();$('ldStatusMessage').textContent='Decision saved. No client update sent.';await loadLenderEvents();}catch(err){if(lenderCurrent())$('ldStatusMessage').textContent=err.message;}finally{lenderBusy=false;button.disabled=false;}};
 $('lenderDecisionDisclosure').ontoggle=()=>{if($('lenderDecisionDisclosure')?.open)void loadLenderEvents();};
 void loadLenderEvents();
 
@@ -1628,7 +1628,7 @@ function formattedMail(m){
  const template=document.createElement('template');template.innerHTML=m.html;
  const host=inboxNode('div',null,'ix-message-body'),shadow=host.attachShadow({mode:'closed'});
  const style=document.createElement('style');
- style.textContent=':host{display:block;overflow-x:auto;max-width:100%;margin:12px 0;background:white;color:#212121;line-height:1.45;font:14px/1.45 Arial,sans-serif;overflow-wrap:anywhere;contain:content}table{border-collapse:collapse;max-width:100%}td,th{padding:4px;vertical-align:top;overflow-wrap:normal}td>p,th>p{margin:0}blockquote{border-left:2px solid #ddd;margin:8px;padding-left:10px}a{color:#175cad;text-decoration:underline}pre{white-space:pre-wrap}';
+ style.textContent=':host{display:block;text-align:start;overflow-x:auto;max-width:100%;margin:12px 0;background:white;color:#212121;line-height:1.45;font:14px/1.45 Arial,sans-serif;overflow-wrap:anywhere;contain:content}table{border-collapse:collapse;max-width:100%}td,th{padding:4px;vertical-align:top;overflow-wrap:normal}td>p,th>p{margin:0}blockquote{border-left:2px solid #ddd;margin:8px;padding-left:10px}a{color:#175cad;text-decoration:underline}pre{white-space:pre-wrap}';
  shadow.append(style);
  const content=document.createElement('div');shadow.append(content);
  const allowed=new Set('div p span b strong i em u s strike small big sub sup mark br hr pre code blockquote center table thead tbody tfoot tr td th caption ul ol li h1 h2 h3 h4 h5 h6 a font'.split(' '));
@@ -1647,7 +1647,10 @@ function formattedMail(m){
     const v=src.style.getPropertyValue(prop);
     if(v&&v.length<100&&!/url|var\(|attr\(|expression|\\|@|\/\*/i.test(v))node.style.setProperty(prop,v);
    }
-   if(src.getAttribute('align')&&/^(left|center|right)$/i.test(src.getAttribute('align')))node.style.textAlign=src.getAttribute('align');
+   // HTML table alignment positions the table. Sender styles control the text inside it.
+   const align=(src.getAttribute('align')||'').toLowerCase();
+   if(tag==='table'&&align==='center'){if(!node.style.marginLeft)node.style.marginLeft='auto';if(!node.style.marginRight)node.style.marginRight='auto';}
+   else if(!node.style.textAlign&&/^(left|center|right|justify)$/.test(align))node.style.textAlign=align;
    for(const a of ['colspan','rowspan','border','cellspacing','cellpadding','start'])if(/^\d{1,2}$/.test(src.getAttribute(a)))node.setAttribute(a,src.getAttribute(a));
    if(tag==='a'){
     try{const u=new URL(src.getAttribute('href'));if(u.protocol==='https:'&&!u.username&&!u.password){
@@ -2192,5 +2195,5 @@ $('railMarketing').onclick=()=>run(async()=>{
  }});
 });
 $('railIntelligence').onclick=()=>{if(uid)intelDesk.open('operations');};
-</script><script src="operations.js?v=2"></script><script src="intelligence.js?v=17"></script><script>run(identity);setInterval(pollAdmin,5000);window.addEventListener('focus',resumeAdmin);window.addEventListener('online',resumeAdmin);document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeAdmin();});
+</script><script src="operations.js?v=2"></script><script src="intelligence.js?v=18"></script><script>run(identity);setInterval(pollAdmin,5000);window.addEventListener('focus',resumeAdmin);window.addEventListener('online',resumeAdmin);document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeAdmin();});
 </script><script src="admin-eligibility.js?v=2"></script></body></html>
